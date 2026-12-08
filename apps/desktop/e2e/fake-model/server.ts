@@ -13,11 +13,12 @@ export const H06_THEME = 'Президенты мира';
 export const H06_KEY = 'sk-h06-only-in-authorization';
 
 /**
- * Apply script the fake model sends in one `siqraft_apply` call. It mirrors the
- * command help example: a theme named with `as` and five questions that refer
- * to it through `$ref`.
+ * Apply steps the fake model sends inline in one `siqraft_apply` call. It
+ * mirrors the command help example: a theme named with `as` and five questions
+ * that refer to it through `$ref`. The embedded agent has no filesystem, so the
+ * steps travel as the native `steps` array.
  */
-export const H06_APPLY_SCRIPT = [
+export const H06_APPLY_STEPS = [
   { cmd: 'theme add', args: { round: 'r1', name: H06_THEME }, as: 'pres' },
   {
     cmd: 'question add',
@@ -83,14 +84,13 @@ interface ScriptedTool {
 
 /**
  * Tool calls the model makes, in order, before it writes the final answer.
- * `siqraft_apply` takes a script path (`apply <script.json|->`), so the spec
- * writes {@link H06_APPLY_SCRIPT} to a temp file and passes that absolute path.
+ * `siqraft_apply` takes the steps array directly.
  */
-function script(applyScriptPath: string): readonly ScriptedTool[] {
+function script(): readonly ScriptedTool[] {
   return [
     { name: 'siqraft_get_guide', args: {} },
     { name: 'siqraft_tree', args: {} },
-    { name: 'siqraft_apply', args: { script: applyScriptPath } },
+    { name: 'siqraft_apply', args: { steps: H06_APPLY_STEPS } },
     { name: 'siqraft_validate', args: {} },
   ];
 }
@@ -115,6 +115,8 @@ export interface FakeModelServer {
   readonly requests: RecordedRequest[];
   /** Requests that carried a non-empty tool list (i.e. real turns). */
   offeredTools(): readonly RecordedRequest[];
+  /** JSON Schema of one offered tool, as the request advertised it. */
+  toolParameters(name: string): unknown;
   /** True when every request carried exactly `Authorization: Bearer <key>`. */
   keyOnlyInAuthorization(expectedKey: string): boolean;
   close(): Promise<void>;
@@ -123,8 +125,6 @@ export interface FakeModelServer {
 export interface FakeModelOptions {
   /** Delay before a scripted tool call; keeps the turn visible for screenshots. */
   readonly toolDelayMs?: number;
-  /** Absolute path to the JSON taken by the scripted `siqraft_apply` call. */
-  readonly applyScriptPath: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -143,6 +143,20 @@ function toolNames(body: Record<string, unknown>): string[] {
     }
     return typeof tool['name'] === 'string' ? [tool['name']] : [];
   });
+}
+
+function toolParameters(body: Record<string, unknown>, name: string): unknown {
+  const tools = Array.isArray(body['tools']) ? body['tools'] : [];
+  for (const tool of tools) {
+    if (!isRecord(tool)) {
+      continue;
+    }
+    const fn = tool['function'];
+    if (isRecord(fn) && fn['name'] === name) {
+      return fn['parameters'];
+    }
+  }
+  return undefined;
 }
 
 function collect(request: IncomingMessage): Promise<string> {
@@ -277,7 +291,7 @@ function answerText(response: ServerResponse, stream: boolean, id: string, text:
 export async function startFakeModel(options: FakeModelOptions): Promise<FakeModelServer> {
   const requests: RecordedRequest[] = [];
   const delayMs = options.toolDelayMs ?? 0;
-  const steps = script(options.applyScriptPath);
+  const steps = script();
   let step = 0;
   let seq = 0;
 
@@ -358,6 +372,18 @@ export async function startFakeModel(options: FakeModelOptions): Promise<FakeMod
     baseURL: `http://127.0.0.1:${String(address.port)}/v1`,
     requests,
     offeredTools: () => requests.filter((entry) => entry.toolNames.length > 0),
+    toolParameters: (name) => {
+      for (const entry of requests) {
+        if (entry.body === undefined) {
+          continue;
+        }
+        const parameters = toolParameters(entry.body, name);
+        if (parameters !== undefined) {
+          return parameters;
+        }
+      }
+      return undefined;
+    },
     keyOnlyInAuthorization: (expectedKey) =>
       requests.length > 0 &&
       requests.every(

@@ -225,5 +225,22 @@ describe('generic registry CLI builder', () => {
     expect(human.code).toBe(0);
     expect(human.stdout).toContain('1. theme add → r1.t2');
     expect(human.stdout).toContain('2. question add → r1.t2.q1');
+
+    const inlineFile = workspace();
+    const inlineSteps = JSON.stringify([
+      { cmd: 'theme add', args: { round: 'r1', name: 'Встроенная' }, as: 't' },
+    ]);
+    const inline = await run(
+      ['apply', '--steps', inlineSteps, '--file', inlineFile, '--json'],
+      commandRegistry,
+    );
+    expect(inline.code).toBe(0);
+    const inlineBody = JSON.parse(inline.stdout) as {
+      readonly steps: readonly { readonly created?: { readonly path: string } }[];
+    };
+    expect(inlineBody.steps.map((step) => step.created?.path)).toEqual(['r1.t2']);
+    expect(FileBackend.open({ file: inlineFile }).pkg.rounds[0]?.themes[1]?.name).toBe(
+      'Встроенная',
+    );
   });
 });

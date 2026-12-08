@@ -236,7 +236,19 @@ const stepSchema = z.strictObject({
   as: z.string().min(1).optional(),
 });
 
+/**
+ * One steps array. The file script, the inline CLI value and the native MCP
+ * argument all end up here, so validation stays in one place.
+ */
+const stepsSchema = z.array(stepSchema).min(1);
+
 type Step = z.infer<typeof stepSchema>;
+
+/**
+ * MCP passes a native array; `siqraft apply --steps '<json>'` passes the same
+ * array as JSON text. Everything else rejects the parameter.
+ */
+const stepsParamSchema = z.union([stepsSchema, z.string().min(1)]);
 
 function readScript(source: string): string {
   try {
@@ -249,6 +261,22 @@ function readScript(source: string): string {
       exitCode: 3,
     });
   }
+}
+
+/** Validates a decoded steps value with the one shared schema. */
+function checkedSteps(raw: unknown, source: string): Step[] {
+  const parsed = stepsSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new CommandError(
+      'apply.script',
+      `Invalid apply steps in ${source}: ${parsed.error.issues[0]?.message ?? 'invalid value'}`,
+      {
+        hint: 'Every step is `{cmd, args?, as?}`; `cmd` is a mutating command name.',
+        see: 'siqraft help apply',
+      },
+    );
+  }
+  return parsed.data;
 }
 
 function parseScript(source: string): Step[] {
@@ -265,19 +293,21 @@ function parseScript(source: string): Step[] {
       cause: error,
     });
   }
+  return checkedSteps(raw, `script ${source}`);
+}
 
-  const parsed = z.array(stepSchema).min(1).safeParse(raw);
-  if (!parsed.success) {
-    throw new CommandError(
-      'apply.script',
-      `Invalid apply script: ${parsed.error.issues[0]?.message ?? 'invalid value'}`,
-      {
-        hint: 'Every step is `{cmd, args?, as?}`; `cmd` is a mutating command name.',
-        see: 'siqraft help apply',
-      },
-    );
+function parseStepsJson(text: string): Step[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new CommandError('apply.script', 'The --steps value is not valid JSON.', {
+      hint: 'Pass a JSON array of `{cmd, args, as?}` steps, or a script file path.',
+      see: 'siqraft help apply',
+      cause: error,
+    });
   }
-  return parsed.data;
+  return checkedSteps(raw, '--steps');
 }
 
 /** Adds the step number and command to a failure raised by a command handler. */
@@ -389,29 +419,73 @@ export const APPLY_EXAMPLE_SCRIPT = [
   },
 ] as const;
 
+/** The same full example as one CLI `--steps` argument, for help and MCP. */
+const APPLY_EXAMPLE_STEPS_CLI = `siqraft apply --steps '${JSON.stringify(
+  APPLY_EXAMPLE_SCRIPT,
+)}' --file fixtures/examples/example.siq`;
+
 export const applyCommand = defineCommand({
   name: ['apply'],
   summary:
-    'Run a JSON script of mutating commands atomically; `as` names a created node and ' +
-    '`$name` (or `$name.path`) refers to it in later steps.',
-  params: z.strictObject({ script: z.string().min(1) }),
+    'Run mutating commands atomically from inline `steps` or a JSON `script`; `as` names a created ' +
+    'node and `$name` (or `$name.path`) refers to it in later steps.',
+  params: z.strictObject({
+    steps: stepsParamSchema.optional(),
+    script: z.string().min(1).optional(),
+  }),
   examples: [
     {
-      cli: 'siqraft apply fixtures/examples/presidents.json --file fixtures/examples/example.siq',
+      cli: APPLY_EXAMPLE_STEPS_CLI,
       description:
         'Add the theme «Президенты мира» with five questions of different types and an ' +
-        'image by media name in one atomic script.',
+        'image by media name in one atomic `steps` array with `$ref` names.',
+    },
+    {
+      cli: 'siqraft apply fixtures/examples/presidents.json --file fixtures/examples/example.siq',
+      description: 'The same script from a JSON file; `-` reads it from stdin instead.',
     },
   ],
   mutates: true,
   cli: {
     positionals: [
-      { key: 'script', description: 'JSON script path, or - for stdin', required: true },
+      {
+        key: 'script',
+        description: 'JSON script path, or - for stdin; omit when using --steps',
+      },
+    ],
+    options: [
+      {
+        key: 'steps',
+        flags: '--steps <json>',
+        description: 'inline JSON array of {cmd, args, as?} steps for a short script',
+      },
     ],
   },
   async run(backendArg, params, context): Promise<CommandResult> {
     const backend = requireBackend(backendArg);
-    const steps = parseScript(params.script);
+    const hasSteps = params.steps !== undefined;
+    const hasScript = params.script !== undefined;
+    if (hasSteps === hasScript) {
+      throw new CommandError(
+        'apply.arguments',
+        hasSteps
+          ? 'Pass either inline `steps` or a `script` file, not both.'
+          : 'apply needs inline `steps` or a `script` file.',
+        {
+          hint: 'Use `steps` for a native array, or a JSON file path (or `-` for stdin).',
+          see: 'siqraft help apply',
+        },
+      );
+    }
+    let steps: Step[];
+    if (params.steps !== undefined) {
+      steps = typeof params.steps === 'string' ? parseStepsJson(params.steps) : params.steps;
+    } else if (params.script !== undefined) {
+      steps = parseScript(params.script);
+    } else {
+      // Unreachable: the guard above rejects a call without either parameter.
+      throw new CommandError('internal', 'apply has neither steps nor a script.');
+    }
     const transaction = new TransactionBackend(backend);
     const names = new Map<string, CreatedRefView>();
     const reports: MutationStepReport[] = [];

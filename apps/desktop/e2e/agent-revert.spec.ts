@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 
 import {
@@ -12,7 +12,6 @@ import {
   type LaunchedApp,
 } from './harness.ts';
 import {
-  H06_APPLY_SCRIPT,
   H06_KEY,
   H06_MODEL,
   H06_MODEL_NAME,
@@ -153,6 +152,14 @@ function expectTools(fake: FakeModelServer): void {
     ),
     `unexpected tools: ${[...names].join(', ')}`,
   ).toBe(true);
+
+  // K10: the agent has no filesystem, so `apply` advertises the native steps
+  // array only; the script path must not be visible to the model.
+  const applyParameters = fake.toolParameters('siqraft_apply') as
+    { readonly properties?: Record<string, unknown> } | undefined;
+  const properties = applyParameters?.properties ?? {};
+  expect(properties, 'apply must accept steps').toHaveProperty('steps');
+  expect(properties, 'apply must not expose script').not.toHaveProperty('script');
 }
 
 /**
@@ -166,14 +173,7 @@ function expectTools(fake: FakeModelServer): void {
 test('bundled OpenCode + scripted model: theme, five questions, turn rollback', async () => {
   test.setTimeout(300_000);
 
-  // BUG (reported, not fixed): the embedded agent has no file tools, while
-  // MCP `apply` only accepts a script path. The scripted model therefore gets a
-  // path this spec wrote; a real agent cannot produce one itself.
-  const applyDirectory = await mkdtemp(join(tmpdir(), 'siqraft-h06-apply-'));
-  const applyPath = join(applyDirectory, 'apply.json');
-  await writeFile(applyPath, JSON.stringify(H06_APPLY_SCRIPT), 'utf8');
-
-  const fake = await startFakeModel({ toolDelayMs: 1_200, applyScriptPath: applyPath });
+  const fake = await startFakeModel({ toolDelayMs: 1_200 });
   const realDirs = userOpencodeDirs();
   const realBefore = new Map(realDirs.map((dir) => [dir, JSON.stringify(snapshot(dir))]));
   const launched = await launchP03App({ openPath: H06_FIXTURE, isolatedHome: true });
@@ -218,7 +218,7 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
 
     // The fake model delays each step, so the turn is still running when the
     // apply card is on screen: the screenshot shows the chat mid-turn.
-    await expect(page.getByText('siqraft_apply', { exact: true })).toBeVisible({
+    await expect(page.getByText('Applied changes', { exact: true })).toBeVisible({
       timeout: 180_000,
     });
     await expect(page.getByText('The agent is thinking…', { exact: true })).toBeVisible();
@@ -227,8 +227,13 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
     const revert = page.getByRole('button', { name: 'Roll back turn' });
     await expect(revert).toBeVisible({ timeout: 240_000 });
 
-    for (const name of ['siqraft_get_guide', 'siqraft_tree', 'siqraft_apply', 'siqraft_validate']) {
-      await expect(page.getByText(name, { exact: true })).toBeVisible();
+    for (const card of [
+      'Read the guide',
+      'Read the tree',
+      'Applied changes',
+      'Checked the package',
+    ]) {
+      await expect(page.getByText(card, { exact: true })).toBeVisible();
     }
 
     // --- the tree got the theme and its five questions ----------------------
@@ -261,7 +266,6 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
   } finally {
     await launched.close();
     await fake.close();
-    await rm(applyDirectory, { recursive: true, force: true });
   }
 
   // The real user directories are checked after shutdown. A concurrent agent
