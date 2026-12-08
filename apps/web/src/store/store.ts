@@ -1,5 +1,6 @@
 import type {
   Issue,
+  JournalEntry,
   MediaListItem,
   NodeGetResult,
   OpCall,
@@ -20,6 +21,9 @@ export interface DocState {
   readonly seq: number;
   readonly selectedId: string | null;
   readonly issues: readonly Issue[];
+  readonly history: readonly JournalEntry[];
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
   readonly dirty: boolean;
   readonly busy: boolean;
   readonly error: string | null;
@@ -36,7 +40,9 @@ export interface DocStore {
   applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>>;
   search(text: string): Promise<readonly SearchMatch[]>;
   select(id: string): void;
-  undo(): Promise<void>;
+  undo(): Promise<boolean>;
+  redo(): Promise<boolean>;
+  revertGroup(group: string): Promise<boolean>;
   nodeGet(id: string): Promise<NodeGetResult | null>;
   mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
@@ -51,6 +57,9 @@ const INITIAL: DocState = {
   seq: 0,
   selectedId: null,
   issues: [],
+  history: [],
+  canUndo: false,
+  canRedo: false,
   dirty: false,
   busy: false,
   error: null,
@@ -67,6 +76,8 @@ export class BackendDocStore implements DocStore {
   private unsubscribeEvents: (() => void)[] = [];
   private refreshing = false;
   private refreshQueued = false;
+  /** Number of successful undos not followed by a redo or a new operation. */
+  private redoDepth = 0;
 
   getState = (): DocState => this.state;
 
@@ -125,8 +136,11 @@ export class BackendDocStore implements DocStore {
       if (this.state.docId !== null) {
         return false;
       }
-      const tree = await this.loadTree(backend, entry.docId);
-      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty);
+      const [tree, history] = await Promise.all([
+        this.loadTree(backend, entry.docId),
+        backend['doc.history']({ docId: entry.docId }),
+      ]);
+      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty, history);
       return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
@@ -152,7 +166,13 @@ export class BackendDocStore implements DocStore {
   async applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>> {
     const backend = this.requireBackend();
     const docId = this.requireDocId();
-    return backend['doc.apply']({ docId, call, ...(group === undefined ? {} : { group }) });
+    const result = await backend['doc.apply']({
+      docId,
+      call,
+      ...(group === undefined ? {} : { group }),
+    });
+    this.resetRedo();
+    return result;
   }
 
   async search(text: string): Promise<readonly SearchMatch[]> {
@@ -178,6 +198,7 @@ export class BackendDocStore implements DocStore {
         call,
         ...(group === undefined ? {} : { group }),
       });
+      this.resetRedo();
       return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
@@ -185,13 +206,57 @@ export class BackendDocStore implements DocStore {
     }
   }
 
-  async undo(): Promise<void> {
+  async undo(): Promise<boolean> {
     const backend = this.requireBackend();
     const docId = this.requireDocId();
     try {
-      await backend['doc.undo']({ docId });
+      const result = await backend['doc.undo']({ docId });
+      if (result === null) {
+        this.redoDepth = 0;
+        this.set({ canRedo: false });
+        return false;
+      }
+      this.redoDepth += 1;
+      this.set({ canRedo: true });
+      await this.refresh();
+      return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
+      return false;
+    }
+  }
+
+  async redo(): Promise<boolean> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    try {
+      const result = await backend['doc.redo']({ docId });
+      if (result === null) {
+        this.redoDepth = 0;
+        this.set({ canRedo: false });
+        return false;
+      }
+      this.redoDepth = Math.max(0, this.redoDepth - 1);
+      this.set({ canRedo: this.redoDepth > 0 });
+      await this.refresh();
+      return true;
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+      return false;
+    }
+  }
+
+  async revertGroup(group: string): Promise<boolean> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    try {
+      await backend['doc.revertGroup']({ docId, group });
+      this.resetRedo();
+      await this.refresh();
+      return true;
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+      return false;
     }
   }
 
@@ -289,11 +354,16 @@ export class BackendDocStore implements DocStore {
         }
         const snapshot = await backend['doc.snapshot']({ docId });
         if (snapshot.package.id === this.state.snapshot?.id) {
-          const tree = await this.loadTree(backend, docId);
+          const [tree, history] = await Promise.all([
+            this.loadTree(backend, docId),
+            backend['doc.history']({ docId }),
+          ]);
           this.set({
             snapshot: snapshot.package,
             tree,
             seq: snapshot.seq,
+            history,
+            canUndo: history.length > 0,
             selectedId: this.reselect(snapshot.package, this.state.selectedId),
             dirty: true,
           });
@@ -312,6 +382,7 @@ export class BackendDocStore implements DocStore {
     tree: TreeNode | null,
     issues: readonly Issue[],
     dirty: boolean,
+    history: readonly JournalEntry[] = [],
   ): void {
     this.set({
       docId,
@@ -320,9 +391,13 @@ export class BackendDocStore implements DocStore {
       seq: snapshot.seq,
       selectedId: this.reselect(snapshot.package, null),
       issues,
+      history,
+      canUndo: history.length > 0,
+      canRedo: false,
       dirty,
       error: null,
     });
+    this.redoDepth = 0;
   }
 
   /** Reads the C12 `tree` query; a failed query clears the panel data. */
@@ -344,6 +419,13 @@ export class BackendDocStore implements DocStore {
       return current;
     }
     return firstNodeId(pkg);
+  }
+
+  private resetRedo(): void {
+    this.redoDepth = 0;
+    if (this.state.canRedo) {
+      this.set({ canRedo: false });
+    }
   }
 
   private set(patch: Partial<DocState>): void {

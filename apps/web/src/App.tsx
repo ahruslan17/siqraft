@@ -10,6 +10,8 @@ import { EmptyState } from './components/EmptyState.js';
 import { Icon } from './components/Icon.js';
 import styles from './components/App.module.css';
 import { EditorPane } from './editor/EditorPane.js';
+import { HistoryPanel } from './history/HistoryPanel.js';
+import { useHistoryHotkeys } from './history/hotkeys.js';
 import { useT } from './i18n/index.js';
 import { downloadBase64 } from './lib/download.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
@@ -25,6 +27,7 @@ export function App() {
   const [backend] = useState<UiBackend>(createBackend);
   const [themeMode, setThemeMode] = useThemeMode();
   const [chatOpen, setChatOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -35,6 +38,15 @@ export function App() {
     (text: string): Promise<readonly SearchMatch[]> => docStore.search(text),
     [],
   );
+  const undo = useCallback(() => {
+    void docStore.undo();
+  }, []);
+  const redo = useCallback(() => {
+    void docStore.redo();
+  }, []);
+  const revertGroup = useCallback((group: string) => docStore.revertGroup(group), []);
+
+  useHistoryHotkeys(undo, redo, state.docId !== null);
 
   useEffect(() => {
     docStore.attach(backend);
@@ -74,8 +86,12 @@ export function App() {
           doc={state.snapshot === null ? null : state}
           themeMode={themeMode}
           canOpenFile={canOpenFile}
+          historyOpen={historyOpen}
           onOpenFile={() => fileInput.current?.click()}
           onSave={handleSave}
+          onUndo={undo}
+          onRedo={redo}
+          onToggleHistory={() => setHistoryOpen((open) => !open)}
           onValidate={() => void docStore.validate()}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
         />
@@ -115,7 +131,17 @@ export function App() {
               onSearch={searchTree}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
-              <EditorPane store={docStore} />
+              {historyOpen ? (
+                <HistoryPanel
+                  pkg={state.snapshot}
+                  history={state.history}
+                  selectedId={state.selectedId}
+                  onSelect={(id) => docStore.select(id)}
+                  onRevertGroup={revertGroup}
+                />
+              ) : (
+                <EditorPane store={docStore} />
+              )}
             </div>
             <ChatPanel open={chatOpen} node={node} onToggle={() => setChatOpen((open) => !open)} />
           </div>
