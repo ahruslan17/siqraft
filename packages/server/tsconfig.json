@@ -3,8 +3,9 @@
   "compilerOptions": {
     "composite": true,
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "types": ["node"]
   },
   "include": ["src"],
-  "references": [{ "path": "./test-agent" }]
+  "references": [{ "path": "../core" }, { "path": "./test-agent" }]
 }
