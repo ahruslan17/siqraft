@@ -1,0 +1,88 @@
+/**
+ * Bridge to the Electron preload script. In the browser (`siqraft serve` and
+ * the standalone Web build) `window.siqraftDesktop` is absent and every helper
+ * here is a no-op (D07 keeps the path field for that case).
+ */
+export type DesktopMenuCommand =
+  'file.new' | 'file.open' | 'file.save' | 'file.saveAs' | 'edit.undo' | 'edit.redo';
+
+export interface SiqraftDesktopApi {
+  /** Native open dialog; resolves to an absolute path or `null` on cancel. */
+  readonly openDialog: () => Promise<string | null>;
+  /** Native save dialog; resolves to an absolute path or `null` on cancel. */
+  readonly saveDialog: (defaultName: string) => Promise<string | null>;
+  /** Tells the main process whether closing the window needs a confirmation. */
+  readonly setDirty: (dirty: boolean) => void;
+  /** Clears a pending "save then close" request after a cancelled or failed save. */
+  readonly cancelPendingClose: () => void;
+  readonly onMenuCommand: (listener: (command: DesktopMenuCommand) => void) => () => void;
+  readonly onOpenFile: (listener: (path: string) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    readonly siqraftDesktop?: SiqraftDesktopApi;
+  }
+}
+
+export interface DesktopHandlers {
+  readonly onNew: () => void;
+  readonly onOpen: () => void;
+  readonly onSave: () => void;
+  readonly onSaveAs: () => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly onOpenFile: (path: string) => void;
+}
+
+export function getDesktopApi(): SiqraftDesktopApi | null {
+  return window.siqraftDesktop ?? null;
+}
+
+/**
+ * Subscribes the UI to menu commands and `.siq` paths opened from the command
+ * line or a second app instance. Returns an unsubscribe function.
+ */
+export function connectDesktop(handlers: DesktopHandlers): () => void {
+  const api = getDesktopApi();
+  if (api === null) {
+    return () => {};
+  }
+
+  const unsubscribeMenu = api.onMenuCommand((command) => {
+    switch (command) {
+      case 'file.new':
+        handlers.onNew();
+        return;
+      case 'file.open':
+        handlers.onOpen();
+        return;
+      case 'file.save':
+        handlers.onSave();
+        return;
+      case 'file.saveAs':
+        handlers.onSaveAs();
+        return;
+      case 'edit.undo':
+        handlers.onUndo();
+        return;
+      case 'edit.redo':
+        handlers.onRedo();
+        return;
+    }
+  });
+  const unsubscribeOpen = api.onOpenFile((path) => {
+    handlers.onOpenFile(path);
+  });
+
+  return () => {
+    unsubscribeMenu();
+    unsubscribeOpen();
+  };
+}
+
+/** Last path segment, for the recent-files list. */
+export function fileNameOf(path: string): string {
+  const segments = path.split(/[\\/]/);
+  return segments[segments.length - 1] ?? path;
+}

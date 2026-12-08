@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Issue } from '@siqraft/core';
+import type { PackageJson } from '@siqraft/protocol';
 
 import type { BackendKind } from '../backend/types.js';
 import { downloadBase64 } from '../lib/download.js';
@@ -14,6 +15,12 @@ export type SaveDialog =
     }
   | { readonly kind: 'validation'; readonly issues: readonly Issue[] }
   | { readonly kind: 'changedOnDisk'; readonly path: string | null };
+
+/** Absolute draft path; the Web UI cannot see the server home directory. */
+function suggestedPath(pkg: PackageJson | null): string {
+  const stem = (pkg?.name.trim() || 'package').replace(/[\\/]/g, '_');
+  return `/${stem.toLowerCase().endsWith('.siq') ? stem : `${stem}.siq`}`;
+}
 
 export interface SaveFlow {
   readonly dialog: SaveDialog | null;
@@ -37,7 +44,7 @@ export function useSaveFlow(store: DocStore, kind: BackendKind, state: DocState)
   const run = useCallback(
     async (options: SaveOptions): Promise<void> => {
       pendingPath.current = options.path;
-      const outcome = await store.save(options);
+      const outcome = await store.saveChecked(options);
       switch (outcome.kind) {
         case 'saved': {
           const bytes = outcome.result.bytes;
@@ -69,7 +76,7 @@ export function useSaveFlow(store: DocStore, kind: BackendKind, state: DocState)
         return;
       }
       if (kind === 'remote' && state.path === null) {
-        setDialog({ kind: 'path', value: '', invalid: false, force });
+        setDialog({ kind: 'path', value: suggestedPath(state.snapshot), invalid: false, force });
         return;
       }
       void run(force ? { force: true } : {});

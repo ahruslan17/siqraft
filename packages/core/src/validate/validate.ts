@@ -10,6 +10,7 @@ import type {
   Round,
   Theme,
 } from '../model/index.js';
+import { MEDIA_QUALITY_EXTENSIONS, MEDIA_QUALITY_SIZE_LIMITS } from './limits.js';
 import { RULES_BY_CODE, type ValidationCode } from './rules.js';
 import type { Issue, Severity, ValidateOptions } from './types.js';
 
@@ -27,21 +28,6 @@ const LIMIT_PARAMS = 30;
 const LIMIT_CONTENT_ITEMS = 30;
 const LIMIT_TEXT = 350;
 const LIMIT_VALUE = 1500;
-
-/** SIPackages `Models/Quality.cs` sizes and extensions (game-rules.md §4). */
-const QUALITY_SIZE_LIMITS: Record<MediaCategory, number> = {
-  Images: 1 * MB,
-  Audio: 5 * MB,
-  Video: 10 * MB,
-  Html: 10 * MB,
-};
-
-const QUALITY_EXTENSIONS: Record<MediaCategory, readonly string[]> = {
-  Images: ['.jpg', '.jpe', '.jpeg', '.png', '.gif', '.webp', '.avif'],
-  Audio: ['.mp3', '.opus'],
-  Video: ['.mp4'],
-  Html: ['.html'],
-};
 
 const ITEM_TYPE_TO_CATEGORY: Readonly<Record<string, MediaCategory>> = {
   image: 'Images',
@@ -264,7 +250,7 @@ function validateMediaEntries(ctx: Context): void {
       }
 
       const extension = extensionOf(entry.name);
-      if (!QUALITY_EXTENSIONS[category].includes(extension)) {
+      if (!MEDIA_QUALITY_EXTENSIONS[category].includes(extension)) {
         ctx.emit(0, 'media.badExtension', path, {
           name: entry.name,
           category,
@@ -272,7 +258,7 @@ function validateMediaEntries(ctx: Context): void {
         });
       }
 
-      const limit = QUALITY_SIZE_LIMITS[category];
+      const limit = MEDIA_QUALITY_SIZE_LIMITS[category];
       if (entry.size > limit) {
         ctx.emit(0, 'media.tooLarge', path, { name: entry.name, size: entry.size, limit });
       }

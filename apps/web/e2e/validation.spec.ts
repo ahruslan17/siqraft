@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { demoPackageBytes } from './demo-package.js';
+import { demoPackageWithIssuesBytes } from './demo-package.js';
 
 /**
  * D07 review screenshots: the validation panel with errors and warnings and the
@@ -24,7 +24,7 @@ async function openPackageWithIssues(page: Page): Promise<void> {
   await page.getByTestId('open-file').setInputFiles({
     name: 'demo-issues.siq',
     mimeType: 'application/x-siq',
-    buffer: Buffer.from(demoPackageBytes({ withIssues: true })),
+    buffer: Buffer.from(demoPackageWithIssuesBytes()),
   });
   await expect(page.getByTestId('tree-panel')).toContainText('Раунд 1');
   await page.getByRole('button', { name: 'Свернуть' }).click();

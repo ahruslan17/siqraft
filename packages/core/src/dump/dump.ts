@@ -165,11 +165,29 @@ function dumpRoot(pkg: Package): object {
   };
 }
 
+const ASTRAL = /[\u{10000}-\u{10ffff}]/gu;
+
+/**
+ * `System.Text.Json` with `UnsafeRelaxedJsonEscaping` still writes characters
+ * outside the BMP as two `\uXXXX` surrogate escapes, while `JSON.stringify`
+ * emits them literally. The dump is compared as a string (docs/format/dump.md),
+ * so the core output must escape them the same way.
+ */
+function escapeAstral(json: string): string {
+  return json.replace(ASTRAL, (char) => {
+    const codePoint = char.codePointAt(0) ?? 0;
+    const high = Math.floor((codePoint - 0x10000) / 0x400) + 0xd800;
+    const low = ((codePoint - 0x10000) % 0x400) + 0xdc00;
+    const hex = (value: number): string => value.toString(16).toUpperCase().padStart(4, '0');
+    return `\\u${hex(high)}\\u${hex(low)}`;
+  });
+}
+
 /**
  * Canonical JSON dump of a package, byte-compatible with `oracle dump`
  * (docs/format/dump.md). Key order, string newline normalization, effective
  * placement, media hashes and rounding all follow that document.
  */
 export function dumpPackage(pkg: Package): string {
-  return `${JSON.stringify(dumpRoot(pkg), null, 2)}\n`;
+  return `${escapeAstral(JSON.stringify(dumpRoot(pkg), null, 2))}\n`;
 }

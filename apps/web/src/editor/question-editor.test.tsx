@@ -41,7 +41,7 @@ async function setup(): Promise<{ store: BackendDocStore; backend: InProcessBack
   store.select(id);
   render(
     <I18nProvider>
-      <EditorPane store={store} />
+      <EditorPane store={store} backend={backend} />
     </I18nProvider>,
   );
   await screen.findByTestId('question-editor');

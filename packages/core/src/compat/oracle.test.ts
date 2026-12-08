@@ -6,95 +6,30 @@ import { decodeUtf8 } from '../container/utf8.js';
 import { dumpPackage } from '../dump/index.js';
 import type { Package } from '../model/index.js';
 import { readPackage } from '../xml/index.js';
-
-/**
- * INV-M6 keeps `packages/core` free of `node:*` imports, so the suite obtains
- * Node built-ins through `process.getBuiltinModule` (Node 22) with local types.
- */
-interface FsModule {
-  existsSync(path: string): boolean;
-  readFileSync(path: string): Uint8Array;
-  writeFileSync(path: string, data: string | Uint8Array): void;
-  mkdirSync(path: string, options: { recursive: boolean }): void;
-  mkdtempSync(prefix: string): string;
-  rmSync(path: string, options: { recursive: boolean; force: boolean }): void;
-}
-
-interface PathModule {
-  join(...parts: string[]): string;
-  dirname(path: string): string;
-  relative(from: string, to: string): string;
-}
-
-interface OsModule {
-  homedir(): string;
-  tmpdir(): string;
-}
-
-interface SpawnResult {
-  status: number | null;
-  stdout: string | Uint8Array | null;
-  stderr: string | Uint8Array | null;
-}
-
-interface ChildProcessModule {
-  spawnSync(
-    file: string,
-    args: readonly string[],
-    options: { maxBuffer: number; encoding: 'utf8' },
-  ): SpawnResult;
-}
-
-interface NodeProcess {
-  cwd(): string;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  getBuiltinModule?(id: string): unknown;
-}
-
-interface ConsoleLike {
-  info(...args: unknown[]): void;
-  warn(...args: unknown[]): void;
-}
-
-const nodeProcess = (globalThis as { process?: NodeProcess }).process;
-const nodeConsole = (globalThis as { console?: ConsoleLike }).console;
-const fs = nodeProcess?.getBuiltinModule?.('node:fs') as FsModule | undefined;
-const path = nodeProcess?.getBuiltinModule?.('node:path') as PathModule | undefined;
-const os = nodeProcess?.getBuiltinModule?.('node:os') as OsModule | undefined;
-const childProcess = nodeProcess?.getBuiltinModule?.('node:child_process') as
-  ChildProcessModule | undefined;
-
-/** docs/tickets/C07.md: the suite runs only on demand or in `make oracle-test`. */
-const SKIP_ENV = nodeProcess?.env.SIQRAFT_ORACLE === '0';
-const IS_CI = nodeProcess?.env.CI === 'true';
+import {
+  DOTNET,
+  IS_CI,
+  ORACLE_DLL_PATH,
+  REPO_ROOT,
+  dumpDifference,
+  dumpDifferences,
+  firstDifference,
+  fs,
+  nodeConsole,
+  nodeProcess,
+  oracleCheck,
+  oracleDump,
+  oraclePlay,
+  oracleSkipReason,
+  os,
+  path,
+  repoArtifacts,
+  type PlayReport,
+} from './test-utils.js';
 
 const MANIFEST_PATH = 'fixtures/manifest.json';
-const ORACLE_DLL = 'tools/oracle/bin/Release/net10.0/oracle.dll';
-
-function findRepoRoot(): string {
-  const start = nodeProcess?.cwd();
-  if (start === undefined || fs === undefined || path === undefined) {
-    return '';
-  }
-  let dir = start;
-  while (true) {
-    if (fs.existsSync(path.join(dir, MANIFEST_PATH))) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      return start;
-    }
-    dir = parent;
-  }
-}
-
-const REPO_ROOT = findRepoRoot();
 const MANIFEST = path === undefined ? MANIFEST_PATH : path.join(REPO_ROOT, MANIFEST_PATH);
-const ORACLE_DLL_PATH = path === undefined ? ORACLE_DLL : path.join(REPO_ROOT, ORACLE_DLL);
-const ARTIFACTS_DIR =
-  nodeProcess?.env.ARTIFACTS_DIR ??
-  (path === undefined ? 'Artifacts/C07' : path.join(REPO_ROOT, 'Artifacts/C07'));
+const ARTIFACTS_DIR = repoArtifacts('C07');
 const EXTERNAL_DIR =
   nodeProcess?.env.FIXTURES_EXTERNAL ??
   (os === undefined || path === undefined
@@ -105,43 +40,6 @@ const BUILT_DIR =
   (os === undefined || path === undefined
     ? ''
     : path.join(os.homedir(), '.cache/siqraft/fixtures-built'));
-
-function findDotnet(): string | undefined {
-  if (fs === undefined || os === undefined || path === undefined || childProcess === undefined) {
-    return undefined;
-  }
-  const local = path.join(os.homedir(), '.dotnet/dotnet');
-  const candidate = fs.existsSync(local) ? local : 'dotnet';
-  const probe = childProcess.spawnSync(candidate, ['--version'], {
-    maxBuffer: 8 * 1024 * 1024,
-    encoding: 'utf8',
-  });
-  return probe.status === 0 ? candidate : undefined;
-}
-
-const DOTNET = findDotnet();
-
-function skipReason(): string | undefined {
-  if (
-    fs === undefined ||
-    path === undefined ||
-    os === undefined ||
-    childProcess === undefined ||
-    nodeProcess === undefined
-  ) {
-    return 'Node built-ins are not available';
-  }
-  if (SKIP_ENV) {
-    return 'SIQRAFT_ORACLE=0';
-  }
-  if (DOTNET === undefined) {
-    return 'dotnet not found (see tools/oracle/README.md)';
-  }
-  if (!fs.existsSync(ORACLE_DLL_PATH)) {
-    return 'oracle is not built (run make oracle)';
-  }
-  return undefined;
-}
 
 type Origin = 'repo' | 'external' | 'built';
 
@@ -162,6 +60,7 @@ function loadFixtures(): Fixture[] {
   if (fs === undefined || path === undefined || !fs.existsSync(MANIFEST)) {
     return [];
   }
+  const join = path.join.bind(path);
   const entries = JSON.parse(decodeUtf8(fs.readFileSync(MANIFEST), false)) as ManifestEntry[];
   const roots: Record<Origin, string> = {
     repo: REPO_ROOT,
@@ -170,7 +69,7 @@ function loadFixtures(): Fixture[] {
   };
   return entries.map((entry) => ({
     entry,
-    source: path.join(roots[entry.origin], entry.path),
+    source: join(roots[entry.origin], entry.path),
   }));
 }
 
@@ -235,168 +134,6 @@ interface PhaseResult {
 
 const phaseResults: PhaseResult[] = [];
 
-interface OracleRun {
-  readonly status: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-function oracle(args: readonly string[]): OracleRun {
-  if (DOTNET === undefined || childProcess === undefined) {
-    throw new Error('dotnet is not available');
-  }
-  const result = childProcess.spawnSync(DOTNET, [ORACLE_DLL_PATH, ...args], {
-    maxBuffer: 512 * 1024 * 1024,
-    encoding: 'utf8',
-  });
-  return {
-    status: result.status,
-    stdout: typeof result.stdout === 'string' ? result.stdout : '',
-    stderr: typeof result.stderr === 'string' ? result.stderr : '',
-  };
-}
-
-function oracleDump(file: string): string {
-  const result = oracle(['dump', file]);
-  if (result.status !== 0) {
-    throw new Error(`oracle dump ${file} exited with ${result.status}: ${result.stderr}`);
-  }
-  return result.stdout;
-}
-
-interface CheckReport {
-  readonly ok: boolean;
-  readonly errors?: readonly { readonly code: string; readonly path: string }[];
-}
-
-function oracleCheck(file: string): CheckReport {
-  const result = oracle(['check', file]);
-  try {
-    return JSON.parse(result.stdout) as CheckReport;
-  } catch {
-    throw new Error(`oracle check ${file} returned no JSON: ${result.stderr}`);
-  }
-}
-
-interface PlayReport {
-  readonly ok: boolean;
-  readonly results?: readonly { readonly unsupported?: readonly string[] }[];
-}
-
-function oraclePlay(file: string): PlayReport {
-  const result = oracle(['play', file]);
-  try {
-    return JSON.parse(result.stdout) as PlayReport;
-  } catch {
-    throw new Error(`oracle play ${file} returned no JSON: ${result.stderr}`);
-  }
-}
-
-/** First difference between two parsed values, reported as a JSON path. */
-function firstDifference(expected: unknown, actual: unknown, where = '$'): string | undefined {
-  const differences: string[] = [];
-  collectDifferences(expected, actual, where, differences, 1);
-  return differences[0];
-}
-
-function collectDifferences(
-  expected: unknown,
-  actual: unknown,
-  where: string,
-  differences: string[],
-  limit = 64,
-): void {
-  if (differences.length >= limit) {
-    return;
-  }
-  if (
-    expected === null ||
-    actual === null ||
-    typeof expected !== 'object' ||
-    typeof actual !== 'object'
-  ) {
-    if (!Object.is(expected, actual)) {
-      differences.push(
-        `${where}: core ${JSON.stringify(expected)}, oracle ${JSON.stringify(actual)}`,
-      );
-    }
-    return;
-  }
-  const expectedArray = Array.isArray(expected) ? expected : undefined;
-  const actualArray = Array.isArray(actual) ? actual : undefined;
-  if ((expectedArray === undefined) !== (actualArray === undefined)) {
-    differences.push(`${where}: one side is an array, the other is not`);
-    return;
-  }
-  if (expectedArray !== undefined && actualArray !== undefined) {
-    if (expectedArray.length !== actualArray.length) {
-      differences.push(
-        `${where}.length: core ${expectedArray.length}, oracle ${actualArray.length}`,
-      );
-      return;
-    }
-    for (let index = 0; index < expectedArray.length && differences.length < limit; index++) {
-      collectDifferences(
-        expectedArray[index],
-        actualArray[index],
-        `${where}[${index}]`,
-        differences,
-        limit,
-      );
-    }
-    return;
-  }
-
-  const expectedObject = expected as Record<string, unknown>;
-  const actualObject = actual as Record<string, unknown>;
-  const expectedKeys = Object.keys(expectedObject);
-  const actualKeys = Object.keys(actualObject);
-  for (let index = 0; index < Math.max(expectedKeys.length, actualKeys.length); index++) {
-    if (expectedKeys[index] !== actualKeys[index]) {
-      differences.push(
-        `${where}: key ${index} is ${JSON.stringify(expectedKeys[index])} in core, ${JSON.stringify(actualKeys[index])} in oracle`,
-      );
-      return;
-    }
-  }
-  for (const key of expectedKeys) {
-    if (differences.length >= limit) {
-      return;
-    }
-    collectDifferences(
-      expectedObject[key],
-      actualObject[key],
-      `${where}.${key}`,
-      differences,
-      limit,
-    );
-  }
-}
-
-function dumpDifferences(coreDump: string, oracleReport: string): string[] {
-  if (coreDump === oracleReport) {
-    return [];
-  }
-  try {
-    const differences: string[] = [];
-    collectDifferences(
-      JSON.parse(coreDump) as unknown,
-      JSON.parse(oracleReport) as unknown,
-      '$',
-      differences,
-    );
-    return differences.length > 0
-      ? differences
-      : ['$: dumps are semantically equal but differ as text'];
-  } catch {
-    return ['$: one of the dumps is not valid JSON'];
-  }
-}
-
-function dumpDifference(coreDump: string, oracleReport: string): string | undefined {
-  return dumpDifferences(coreDump, oracleReport)[0];
-}
-
 function artifactDir(fixture: Fixture): string {
   if (path === undefined) {
     return ARTIFACTS_DIR;
@@ -436,7 +173,7 @@ function playSummary(report: PlayReport): object {
 }
 
 const fixtures = loadFixtures();
-const reason = skipReason();
+const reason = oracleSkipReason();
 
 describe.skipIf(reason !== undefined)(
   `oracle compatibility${reason ? ` (skipped: ${reason})` : ''}`,

@@ -6,6 +6,7 @@
     { "path": "packages/server" },
     { "path": "packages/mcp" },
     { "path": "packages/cli" },
-    { "path": "apps/web" }
+    { "path": "apps/web" },
+    { "path": "apps/desktop" }
   ]
 }

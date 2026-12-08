@@ -108,7 +108,10 @@ describe('save flow', () => {
     await user.click(screen.getByRole('button', { name: 'save' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('Куда сохранить пакет?');
+    const path = screen.getByLabelText('Абсолютный путь');
+    expect((path as HTMLInputElement).value).toBe('/package.siq');
 
+    await user.clear(path);
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Нужен абсолютный путь');

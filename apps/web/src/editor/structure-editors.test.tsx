@@ -9,6 +9,7 @@ import { BackendDocStore } from '../store/store.js';
 import { EditorPane } from './EditorPane.js';
 
 async function setup(): Promise<{
+  backend: InProcessBackend;
   store: BackendDocStore;
   roundId: string;
   themeId: string;
@@ -30,13 +31,13 @@ async function setup(): Promise<{
     throw new Error('The test package was not built');
   }
 
-  return { store, roundId: round.id, themeId: theme.id };
+  return { backend, store, roundId: round.id, themeId: theme.id };
 }
 
-function renderPane(store: BackendDocStore): void {
+function renderPane(store: BackendDocStore, backend: InProcessBackend): void {
   render(
     <I18nProvider>
-      <EditorPane store={store} />
+      <EditorPane store={store} backend={backend} />
     </I18nProvider>,
   );
 }
@@ -53,13 +54,13 @@ beforeEach(() => {
 describe('PackageEditor', () => {
   it('writes package metadata, authors, difficulty and tags through ops', async () => {
     const user = userEvent.setup();
-    const { store } = await setup();
+    const { backend, store } = await setup();
     const pkgId = store.getState().snapshot?.id;
     if (pkgId === undefined) {
       throw new Error('No package');
     }
     store.select(pkgId);
-    renderPane(store);
+    renderPane(store, backend);
     await screen.findByTestId('package-editor');
 
     const name = screen.getByTestId('package-name');
@@ -103,9 +104,9 @@ describe('PackageEditor', () => {
 describe('RoundEditor', () => {
   it('changes validator issues when the round becomes final', async () => {
     const user = userEvent.setup();
-    const { store, roundId } = await setup();
+    const { backend, store, roundId } = await setup();
     store.select(roundId);
-    renderPane(store);
+    renderPane(store, backend);
     await screen.findByTestId('round-editor');
 
     await store.validate();
@@ -134,9 +135,9 @@ describe('RoundEditor', () => {
 describe('ThemeEditor', () => {
   it('renames the theme and edits its info', async () => {
     const user = userEvent.setup();
-    const { store, themeId } = await setup();
+    const { backend, store, themeId } = await setup();
     store.select(themeId);
-    renderPane(store);
+    renderPane(store, backend);
     await screen.findByTestId('theme-editor');
 
     const name = screen.getByTestId('theme-name');

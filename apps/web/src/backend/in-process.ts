@@ -236,6 +236,14 @@ export class InProcessBackend implements UiBackend {
     return { name: created.name };
   }
 
+  async 'agent.profiles'(): Promise<MethodResult<'agent.profiles'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'agent.saveCustom'(): Promise<MethodResult<'agent.saveCustom'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
   async 'agent.list'(): Promise<MethodResult<'agent.list'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
