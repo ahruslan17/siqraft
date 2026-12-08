@@ -1,5 +1,7 @@
 # Siqraft
 
+[![CI](https://github.com/ahruslan17/siqraft/actions/workflows/ci.yml/badge.svg)](https://github.com/ahruslan17/siqraft/actions/workflows/ci.yml)
+
 Редактор пакетов вопросов для SIGame (`.siq`) с ИИ-агентом в чате.
 
 - Собирайте пакет руками или поручайте агенту: «сделай тему на 5 вопросов», «проверь ответы».
