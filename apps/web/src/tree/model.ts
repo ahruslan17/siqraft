@@ -48,7 +48,7 @@ export function buildIndex(tree: TreeNode | null): TreeIndex {
   const walk = (
     node: TreeNode,
     level: number,
-    parentId: string,
+    parentId: string | null,
     index: number,
     siblings: number,
     roundId: string | null,
@@ -76,13 +76,7 @@ export function buildIndex(tree: TreeNode | null): TreeIndex {
     });
   };
 
-  tree.children.forEach((round, index) => {
-    walk(round, 1, tree.id, index, tree.children.length, null, null);
-  });
-  children.set(
-    tree.id,
-    tree.children.map((round) => round.id),
-  );
+  walk(tree, 0, null, 0, 1, null, null);
 
   return { rows, byId, byPath, children };
 }

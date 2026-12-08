@@ -33,6 +33,7 @@ import { readOpCalls } from './ops-input.js';
 import { formatOps, listOps } from './ops-list.js';
 import { applyOpCalls } from './ops-transport.js';
 import { createPackage, loadPackage, splitWarnings, writePackageFile } from './package-file.js';
+import { createServeCommand } from './serve.js';
 
 interface OutputOptions {
   readonly json?: boolean;
@@ -428,6 +429,8 @@ export function createProgram(): Command {
   ).action((file: string, options: ValidateOptions) => {
     handle(options, () => cmdValidate(file, options));
   });
+
+  program.addCommand(createServeCommand());
 
   addOutputOptions(
     program

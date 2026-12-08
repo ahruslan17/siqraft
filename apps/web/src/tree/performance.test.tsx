@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TreeNode } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
@@ -148,7 +148,7 @@ describe('tree rendering performance', () => {
       </I18nProvider>,
     );
     const elapsed = performance.now() - started;
-    expect(screen.getAllByTestId('tree-item-question')).toHaveLength(1000);
+    expect(document.querySelectorAll('[data-kind="question"]')).toHaveLength(1000);
     expect(elapsed).toBeLessThan(2000);
   });
 });

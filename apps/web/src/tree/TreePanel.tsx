@@ -403,27 +403,28 @@ export function TreePanel({
       </div>
 
       <div className={`${ui.paneBody} ${styles.list}`}>
-        {tree === null ? null : tree.children.length === 0 ? (
-          <p className={styles.empty}>{t('treeEmpty')}</p>
-        ) : rows.length === 0 ? (
+        {tree === null ? null : rows.length === 0 ? (
           <p className={styles.empty}>{t('treeNoMatches')}</p>
         ) : (
-          <Tree
-            rows={rows}
-            index={index}
-            selectedId={selectedId}
-            collapsed={collapsed}
-            query={normalized}
-            counts={counts}
-            renamingId={renamingId}
-            onSelect={onSelect}
-            onToggle={toggle}
-            onStartRename={setRenamingId}
-            onCommitRename={(id, name) => void commitRename(id, name)}
-            onCancelRename={() => setRenamingId(null)}
-            onDelete={requestDelete}
-            onContextMenu={openMenu}
-          />
+          <>
+            <Tree
+              rows={rows}
+              index={index}
+              selectedId={selectedId}
+              collapsed={collapsed}
+              query={normalized}
+              counts={counts}
+              renamingId={renamingId}
+              onSelect={onSelect}
+              onToggle={toggle}
+              onStartRename={setRenamingId}
+              onCommitRename={(id, name) => void commitRename(id, name)}
+              onCancelRename={() => setRenamingId(null)}
+              onDelete={requestDelete}
+              onContextMenu={openMenu}
+            />
+            {tree.children.length === 0 ? <p className={styles.empty}>{t('treeEmpty')}</p> : null}
+          </>
         )}
       </div>
 

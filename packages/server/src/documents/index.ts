@@ -1,4 +1,4 @@
-export { readCodecPart, type PackageCodec } from './codec.js';
+export { coreCodec, readCodecPart, type PackageCodec } from './codec.js';
 export { nodeFsAdapter, type FileStat, type FsAdapter } from './fs-adapter.js';
 export {
   DocumentError,

@@ -15,14 +15,19 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "^2.13.2",
     "@siqraft/core": "0.0.0",
-    "@siqraft/mcp": "0.0.0"
+    "@siqraft/mcp": "0.0.0",
+    "@siqraft/protocol": "0.0.0",
+    "cross-spawn": "^7.1.2",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@agentclientprotocol/sdk": "^2.13.2",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@types/cross-spawn": "^6.0.6",
     "@types/node": "22.20.7",
+    "@types/ws": "^8.18.2",
     "zod": "^4.6.7"
   }
 }

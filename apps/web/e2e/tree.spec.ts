@@ -30,7 +30,7 @@ async function openDemoPackage(page: Page): Promise<void> {
 }
 
 async function selectQuestion(page: Page, text: string, price: number): Promise<void> {
-  await page.getByTestId('tree-item-question').filter({ hasText: text }).click();
+  await page.locator('[data-kind="question"]').filter({ hasText: text }).click();
   const editor = page.getByTestId('question-editor');
   await expect(editor).toBeVisible();
   await expect(page.getByTestId('question-price')).toHaveValue(String(price));
@@ -56,12 +56,21 @@ test('tree with the question editor, dark theme', async ({ page }) => {
   await screenshot(page, '01-tree-dark.png');
 });
 
+test('theme editor from the tree, light theme', async ({ page }) => {
+  await prepare(page, 'light');
+  await page.goto('/');
+  await openDemoPackage(page);
+  await page.getByTestId('tree-theme-r1.t1').click();
+  await expect(page.getByTestId('theme-editor')).toBeVisible();
+  await screenshot(page, '04-theme-editor-light.png');
+});
+
 test('tree context menu, light theme', async ({ page }) => {
   await prepare(page, 'light');
   await page.goto('/');
   await openDemoPackage(page);
   await selectQuestion(page, 'Как называется главная площадь', 300);
-  await page.getByTestId('tree-item-theme').filter({ hasText: 'Чешская кухня' }).click({
+  await page.locator('[data-kind="theme"]').filter({ hasText: 'Чешская кухня' }).click({
     button: 'right',
   });
   await expect(page.getByRole('menu')).toBeVisible();
@@ -73,7 +82,7 @@ test('question context menu with the editor, light theme', async ({ page }) => {
   await page.goto('/');
   await openDemoPackage(page);
   await selectQuestion(page, 'Какой пражский замок', 500);
-  await page.getByTestId('tree-item-question').filter({ hasText: 'Какой пражский замок' }).click({
+  await page.locator('[data-kind="question"]').filter({ hasText: 'Какой пражский замок' }).click({
     button: 'right',
   });
   await expect(page.getByRole('menuitem', { name: 'Дублировать' })).toBeVisible();

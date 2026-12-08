@@ -38,6 +38,9 @@ export function App() {
 
   useEffect(() => {
     docStore.attach(backend);
+    if (backend.kind === 'remote') {
+      void docStore.openListed();
+    }
   }, [backend]);
 
   const handleFile = (event: ChangeEvent<HTMLInputElement>): void => {

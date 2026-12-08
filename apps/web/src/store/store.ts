@@ -1,4 +1,11 @@
-import type { Issue, NodeGetResult, OpCall, SearchMatch, TreeNode } from '@siqraft/core';
+import type {
+  Issue,
+  MediaListItem,
+  NodeGetResult,
+  OpCall,
+  SearchMatch,
+  TreeNode,
+} from '@siqraft/core';
 import type { MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { bytesToBase64 } from '../backend/base64.js';
@@ -23,6 +30,7 @@ export interface DocStore {
   subscribe(listener: () => void): () => void;
   attach(backend: UiBackend): void;
   openBytes(bytes: Uint8Array, name: string): Promise<boolean>;
+  openListed(): Promise<boolean>;
   newPackage(): Promise<boolean>;
   apply(call: OpCall, group?: string): Promise<boolean>;
   applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>>;
@@ -30,6 +38,7 @@ export interface DocStore {
   select(id: string): void;
   undo(): Promise<void>;
   nodeGet(id: string): Promise<NodeGetResult | null>;
+  mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
   save(): Promise<MethodResult<'doc.save'> | null>;
   clearError(): void;
@@ -92,6 +101,39 @@ export class BackendDocStore implements DocStore {
     return this.load(() =>
       this.requireBackend()['doc.open']({ bytes: bytesToBase64(bytes), name }),
     );
+  }
+
+  /**
+   * Remote startup: when the server has exactly one open document (for example
+   * `siqraft serve file.siq`), mirror it without a new `doc.open` call.
+   */
+  async openListed(): Promise<boolean> {
+    const backend = this.requireBackend();
+    if (this.state.docId !== null) {
+      return false;
+    }
+
+    this.set({ busy: true, error: null });
+    try {
+      const listed = await backend['doc.list']({});
+      const entry = listed.docs[0];
+      if (listed.docs.length !== 1 || entry === undefined || this.state.docId !== null) {
+        return false;
+      }
+
+      const snapshot = await backend['doc.snapshot']({ docId: entry.docId });
+      if (this.state.docId !== null) {
+        return false;
+      }
+      const tree = await this.loadTree(backend, entry.docId);
+      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty);
+      return true;
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+      return false;
+    } finally {
+      this.set({ busy: false });
+    }
   }
 
   async newPackage(): Promise<boolean> {
@@ -166,6 +208,17 @@ export class BackendDocStore implements DocStore {
       call: { query: 'node.get', params: { node: { id } } },
     });
     return result as NodeGetResult;
+  }
+
+  /** Media files with sizes and usage, through the `media.list` query (C12). */
+  async mediaList(): Promise<readonly MediaListItem[]> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    const result = await backend['doc.query']({
+      docId,
+      call: { query: 'media.list', params: {} },
+    });
+    return result as readonly MediaListItem[];
   }
 
   async validate(): Promise<void> {

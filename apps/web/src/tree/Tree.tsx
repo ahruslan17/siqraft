@@ -129,6 +129,9 @@ export function Tree({
         break;
       case 'ArrowLeft':
         event.preventDefault();
+        if (row.node.kind === 'package') {
+          break;
+        }
         if (isOpen) {
           onToggle(row.node.id);
         } else if (row.parentId !== null && index.byId.has(row.parentId)) {
@@ -165,7 +168,9 @@ export function Tree({
         break;
       case 'Delete':
         event.preventDefault();
-        onDelete(row.node.id);
+        if (row.node.kind !== 'package') {
+          onDelete(row.node.id);
+        }
         break;
       default:
         break;
@@ -176,6 +181,7 @@ export function Tree({
     <div className={styles.tree} role="tree" aria-label={t('treeLabel')} onKeyDown={handleKeyDown}>
       {rows.map((row) => {
         const { node } = row;
+        const isPackage = node.kind === 'package';
         const isContainer = node.children.length > 0;
         const isOpen = isContainer && !collapsed.has(node.id);
         const isSelected = node.id === activeId;
@@ -194,20 +200,31 @@ export function Tree({
             role="treeitem"
             aria-level={row.level}
             aria-selected={isSelected}
-            {...(isContainer ? { 'aria-expanded': isOpen } : {})}
+            {...(isContainer && !isPackage ? { 'aria-expanded': isOpen } : {})}
             tabIndex={isSelected ? 0 : -1}
             data-node-id={node.id}
             data-kind={node.kind}
-            data-testid={`tree-item-${node.kind}`}
+            data-testid={isPackage ? 'tree-package' : `tree-${node.kind}-${node.path}`}
             className={[
               styles.node,
-              styles[`node${capitalize(node.kind)}` as 'nodeRound' | 'nodeTheme' | 'nodeQuestion'],
+              styles[
+                `node${capitalize(node.kind)}` as
+                  'nodePackage' | 'nodeRound' | 'nodeTheme' | 'nodeQuestion'
+              ],
               isSelected ? styles.nodeSelected : '',
             ].join(' ')}
             onClick={() => onSelect(node.id)}
-            onContextMenu={(event) => onContextMenu(event, node.id)}
+            onContextMenu={(event) => {
+              if (!isPackage) {
+                onContextMenu(event, node.id);
+              }
+            }}
           >
-            {isContainer ? (
+            {isPackage ? (
+              <span className={styles.caret} aria-hidden="true">
+                <Icon name="pack" size={13} />
+              </span>
+            ) : isContainer ? (
               <span
                 className={isOpen ? `${styles.caret} ${styles.caretOpen}` : styles.caret}
                 onClick={(event) => {

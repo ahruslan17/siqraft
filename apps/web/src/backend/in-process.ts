@@ -183,6 +183,16 @@ export class InProcessBackend implements UiBackend {
     return [...record.doc.entries()];
   }
 
+  async 'doc.list'(): Promise<MethodResult<'doc.list'>> {
+    return {
+      docs: [...this.docs.entries()].map(([docId, record]) => ({
+        docId,
+        name: record.name,
+        dirty: record.doc.seq > 0,
+      })),
+    };
+  }
+
   async 'doc.query'(params: MethodParams<'doc.query'>): Promise<MethodResult<'doc.query'>> {
     const record = this.requireDoc(params.docId);
     return coreQueries.run(record.doc.pkg, QueryCallSchema.parse(params.call));

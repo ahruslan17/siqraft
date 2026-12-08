@@ -1,19 +1,26 @@
 import {
   readPackage,
+  writePackage,
   type ContainerWarning,
   type Issue,
   type Package,
   type XmlWarning,
 } from '@siqraft/core';
 
-/**
- * Serializes and deserializes `.siq` bytes. The writer is injected because the
- * core ZIP writer (C06) is not merged yet; once it is, wire it in one line.
- */
+/** Serializes and deserializes `.siq` bytes. */
 export interface PackageCodec {
   read(bytes: Uint8Array): { package: Package; warnings: Issue[] };
   write(pkg: Package): Uint8Array;
 }
+
+/**
+ * Production codec: core `readPackage` (which includes `readSiq`) and
+ * `writePackage`. Tests may pass a simpler in-memory codec to DocumentService.
+ */
+export const coreCodec: PackageCodec = {
+  read: readCodecPart,
+  write: (pkg) => writePackage(pkg),
+};
 
 /**
  * Reading half of the production codec: core `readSiq` plus `readPackage`.

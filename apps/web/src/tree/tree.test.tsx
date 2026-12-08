@@ -131,8 +131,12 @@ function renderTree(store: BackendDocStore): void {
 
 function treeItem(kind: 'round' | 'theme' | 'question', name: string): HTMLElement | undefined {
   return screen
-    .queryAllByTestId(`tree-item-${kind}`)
-    .find((element) => element.querySelector('span[title]')?.getAttribute('title') === name);
+    .queryAllByRole('treeitem')
+    .find(
+      (element) =>
+        element.getAttribute('data-kind') === kind &&
+        element.querySelector('span[title]')?.getAttribute('title') === name,
+    );
 }
 
 beforeEach(() => {
@@ -148,6 +152,9 @@ describe('TreePanel', () => {
   it('renders rounds with their question counts and collapses branches', async () => {
     const fixture = await createFixture();
     renderTree(fixture.store);
+
+    fireEvent.click(screen.getByTestId('tree-package'));
+    expect(fixture.store.getState().selectedId).toBe(fixture.store.getState().snapshot?.id);
 
     const round = await findItem('round', 'Раунд 1');
     expect(round.textContent).toContain('Раунд 1');
