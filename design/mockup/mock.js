@@ -76,15 +76,33 @@
       tSecret: "Секрет",
       tNoRisk: "Без риска",
       tForAll: "Для всех",
-      stakeMin: "Минимальная ставка",
-      stakeMax: "Максимальная ставка",
-      stakeBlind: "Ставка вслепую",
-      answerCheck: "Проверка ответа",
-      answerAuto: "Автоматически",
-      answerManual: "Ведущим",
-      secretTarget: "Кому адресован секрет",
-      secretAll: "Всем игрокам",
-      secretOne: "Одному игроку",
+      tStakeAll: "Ставка для всех",
+      tSecretPublicPrice: "Секрет (цена известна)",
+      tSecretNoQuestion: "Секрет без вопроса",
+      secretTheme: "Тема",
+      priceSet: "Цена",
+      priceMin: "Минимум",
+      priceMax: "Максимум",
+      priceStep: "Шаг",
+      selectionMode: "Кому можно отдать",
+      selAny: "Любому",
+      selHighest: "С наибольшей суммой",
+      selAllPossible: "Всем возможным",
+      selExceptCurrent: "Кроме текущего",
+      paramsNone: "У этого типа нет обязательных параметров: в params ничего не пишется.",
+      paramsStake: "Отдельных параметров у ставки нет: цена берётся из поля «Цена», сумму игроки назначают в игре.",
+      answerDisplay: "Показ после ответа",
+      answerDisplayHint: "Необязательно, param answer. Текст, картинка, звук или видео, которые ведущий показывает после ответа.",
+      answerSample: "Староместская площадь: ратуша с часами Орлой.",
+      optional: "необязательно",
+      undoAction: "Отменить",
+      authorPackage: "Автор пакета",
+      you: "Вы",
+      finalShort: "финал",
+      toastUndo: "Изменение отменено",
+      questionsShort: "вопросов",
+      themesShort: "тем",
+      roundsShort: "раунда",
       yes: "Да",
       no: "Нет",
 
@@ -148,7 +166,7 @@
 
       historyTitle: "История изменений",
       rollback: "Откатить ход",
-      rollbackTurn: "Откатить весь ход",
+      rollbackTurn: "Откатить ход",
       authorHuman: "Человек",
       authorAgent: "Claude Code",
       authorCli: "CLI",
@@ -259,15 +277,33 @@
       tSecret: "Secret",
       tNoRisk: "No risk",
       tForAll: "For all",
-      stakeMin: "Minimum stake",
-      stakeMax: "Maximum stake",
-      stakeBlind: "Blind stake",
-      answerCheck: "Answer check",
-      answerAuto: "Automatic",
-      answerManual: "By host",
-      secretTarget: "Secret addressed to",
-      secretAll: "All players",
-      secretOne: "One player",
+      tStakeAll: "All-player stake",
+      tSecretPublicPrice: "Secret (price known)",
+      tSecretNoQuestion: "Secret without question",
+      secretTheme: "Theme",
+      priceSet: "Price",
+      priceMin: "Minimum",
+      priceMax: "Maximum",
+      priceStep: "Step",
+      selectionMode: "Who can receive it",
+      selAny: "Anyone",
+      selHighest: "Highest score",
+      selAllPossible: "All possible",
+      selExceptCurrent: "Anyone but current",
+      paramsNone: "This type has no required parameters: nothing is written to params.",
+      paramsStake: "A stake has no extra parameters: the price comes from the Price field, players set the amount in game.",
+      answerDisplay: "Shown after the answer",
+      answerDisplayHint: "Optional, param answer. Text, image, sound or video the host shows after the answer.",
+      answerSample: "Old Town Square: the town hall with the Orloj clock.",
+      optional: "optional",
+      undoAction: "Undo",
+      authorPackage: "Package author",
+      you: "You",
+      finalShort: "final",
+      toastUndo: "Change undone",
+      questionsShort: "questions",
+      themesShort: "themes",
+      roundsShort: "rounds",
       yes: "Yes",
       no: "No",
 
@@ -331,7 +367,7 @@
 
       historyTitle: "Change history",
       rollback: "Roll back step",
-      rollbackTurn: "Roll back the whole turn",
+      rollbackTurn: "Roll back step",
       authorHuman: "Human",
       authorAgent: "Claude Code",
       authorCli: "CLI",
@@ -381,13 +417,14 @@
     theme: "light",
     lang: "ru",
     sel: null,
-    open: new Set(["r1", "r1t1", "r2", "r3"]),
+    open: new Set(["r1", "r1t1", "r2", "r3", "r3t3"]),
     chat: "dialog", // dialog | missing
     tab: "theme", // theme | round | pack
     media: "all", // all | unused | missing
     draft: "",
     extraMessages: [],
     dialogOpen: null, // null = по умолчанию, true/false — явно открыт/закрыт
+    answerOpen: false,
     agentName: "Claude Code",
   };
 
@@ -440,7 +477,17 @@
 
   // ---------------------------------------------------------------- данные
 
-  const TYPE_LABEL = { normal: "tNormal", stake: "tStake", secret: "tSecret", noRisk: "tNoRisk", forAll: "tForAll" };
+  // Порядок и состав — docs/format/content-xml.md §4.
+  const TYPE_LABEL = {
+    normal: "tNormal",
+    stake: "tStake",
+    stakeAll: "tStakeAll",
+    secret: "tSecret",
+    secretPublicPrice: "tSecretPublicPrice",
+    secretNoQuestion: "tSecretNoQuestion",
+    noRisk: "tNoRisk",
+    forAll: "tForAll",
+  };
 
   const ROUNDS = [
     {
@@ -481,7 +528,7 @@
             { p: 100, text: "Второй по величине город Чехии?", a: ["Брно"], b: ["Острава", "Пльзень"], media: [] },
             { p: 200, text: "Какой город известен пивом и заводом Škoda?", a: ["Пльзень"], b: ["Либерец", "Оломоуц"], media: [] },
             { p: 300, text: "Какой город целиком внесён в список ЮНЕСКО и стоит на Влтаве?", a: ["Чески-Крумлов"], b: ["Табор", "Писек"], media: ["image"], agent: true },
-            { p: 400, text: "Курортный город с горячими источниками на западе Чехии?", a: ["Карловы Вары"], b: ["Марианске-Лазне", "Теплице"], media: [] },
+            { p: 400, text: "Курортный город с горячими источниками на западе Чехии?", a: ["Карловы Вары"], b: ["Марианске-Лазне", "Теплице"], media: [], type: "stake" },
             { p: 500, text: "В каком городе находится костница из человеческих костей?", a: ["Кутна Гора"], b: ["Брно", "Зноймо"], media: [], type: "forAll" },
           ],
         },
@@ -514,7 +561,7 @@
             { p: 200, text: "Как по-чешски будет «пиво»?", a: ["Pivo"], b: ["Víno", "Voda"], media: ["sound"] },
             { p: 300, text: "Сколько падежей в чешском языке?", a: ["Семь"], b: ["Шесть", "Восемь"], media: [] },
             { p: 400, text: "Что значит чешское слово «pozor»?", a: ["Внимание"], b: ["Позор", "Осторожно, поезд"], media: [] },
-            { p: 500, text: "Как называется чешская буква «ř» в лингвистике?", a: ["Подъёмная альвеолярная дрожащая"], b: ["Звонкий велярный спирант", "Глоттальная фрикатива"], media: [], agent: true },
+            { p: 500, text: "Как называется чешская буква «ř» в лингвистике?", a: ["Подъёмная альвеолярная дрожащая"], b: ["Звонкий велярный спирант", "Глоттальная фрикатива"], media: [], type: "secretNoQuestion", agent: true },
           ],
         },
         {
@@ -538,7 +585,7 @@
             { p: 200, text: "Какой чешский композитор написал «Новый свет»?", a: ["Антонин Дворжак"], b: ["Богуслав Мартину", "Йозеф Сук"], media: [] },
             { p: 300, text: "Как называется пражский театр, где впервые поставили «Дон Жуана» Моцарта?", a: ["Сословный театр"], b: ["Национальный театр", "Театр на Виноградах"], media: [] },
             { p: 400, text: "Какой чешский фильм получил «Оскар» в 1968 году?", a: ["Поезда под пристальным наблюдением"], b: ["Коля", "Маркетта Лазарова"], media: ["video"] },
-            { p: 500, text: "Кто сыграл главную роль в фильме «Коля»?", a: ["Зденек Сверак"], b: ["Иржи Менцель", "Болек Поливка"], media: [] },
+            { p: 500, text: "Кто сыграл главную роль в фильме «Коля»?", a: ["Зденек Сверак"], b: ["Иржи Менцель", "Болек Поливка"], media: [], type: "stakeAll" },
           ],
         },
       ],
@@ -547,42 +594,30 @@
       id: "r3",
       name: "Раунд 3",
       type: "final",
-      comment: "Финал: история, культура, Прага.",
+      comment: "Финал: по одному вопросу в теме, цена 0.",
       themes: [
         {
           id: "r3t1",
           name: "Финал: история",
-          comment: "Даты и события.",
+          comment: "Один вопрос, цена 0.",
           qs: [
-            { p: 100, text: "В каком году Чехословакия разделилась на две страны?", a: ["1993"], b: ["1989", "2000"], media: [] },
-            { p: 200, text: "Как называлось движение 1968 года за реформы?", a: ["Пражская весна"], b: ["Бархатная революция", "Хартия-77"], media: [] },
-            { p: 300, text: "Кто был первым президентом Чехии?", a: ["Вацлав Гавел"], b: ["Вацлав Клаус", "Милош Земан"], media: ["image"] },
-            { p: 400, text: "В каком году Чехия вступила в Европейский союз?", a: ["2004"], b: ["1999", "2007"], media: [] },
-            { p: 500, text: "Как называется событие 1620 года у Праги, поражение чешских сословий?", a: ["Битва на Белой Горе"], b: ["Битва при Креси", "Битва у Липан"], media: [] },
+            { p: 0, text: "Как называется событие 1620 года у Праги, поражение чешских сословий?", a: ["Битва на Белой Горе"], b: ["Битва при Креси", "Битва у Липан"], media: [] },
           ],
         },
         {
           id: "r3t2",
           name: "Финал: культура",
-          comment: "Литература и искусство.",
+          comment: "Один вопрос, цена 0.",
           qs: [
-            { p: 100, text: "Кто написал «Похождения бравого солдата Швейка»?", a: ["Ярослав Гашек"], b: ["Карел Чапек", "Богумил Грабал"], media: [] },
-            { p: 200, text: "Какой чешский писатель придумал слово «робот»?", a: ["Карел Чапек"], b: ["Йозеф Шкворецкий", "Милан Кундера"], media: [] },
-            { p: 300, text: "Автор романа «Невыносимая лёгкость бытия»?", a: ["Милан Кундера"], b: ["Иван Клима", "Патрик Оуржедник"], media: [] },
-            { p: 400, text: "Кто расписал витражи собора Св. Вита в Праге?", a: ["Альфонс Муха"], b: ["Йозеф Чапек", "Эмиль Филла"], media: ["image"] },
-            { p: 500, text: "Что означает название пражского «Чёрного театра»?", a: ["Театр с оптическими трюками"], b: ["Театр без слов", "Уличный театр"], media: [] },
+            { p: 0, text: "Какой чешский писатель придумал слово «робот»?", a: ["Карел Чапек"], b: ["Милан Кундера", "Богумил Грабал"], media: [] },
           ],
         },
         {
           id: "r3t3",
           name: "Финал: Прага",
-          comment: "Один вопрос на всё.",
+          comment: "Один вопрос, цена 0.",
           qs: [
-            { p: 100, text: "Какой мост в Праге украшают тридцать статуй?", a: ["Карлов мост"], b: ["Манесов мост", "Палацкого"], media: [] },
-            { p: 200, text: "Как называется пражский метроном на месте памятника Сталину?", a: ["Метроном на Летне"], b: ["Орлой", "Кински"], media: [] },
-            { p: 300, text: "Сколько башен у Староместской ратуши?", a: ["Одна"], b: ["Две", "Три"], media: [] },
-            { p: 400, text: "Кто изображён на пражских астрономических часах в верхнем циферблате?", a: ["Солнце и Луна"], b: ["Зодиак", "Планеты"], media: ["image"] },
-            { p: 500, text: "Какая улица Праги самая узкая?", a: ["Улица Винарна Чертовка"], b: ["Злата улица", "Нерудова"], media: [], type: "stake", agent: true },
+            { p: 0, text: "Какая улица Праги самая узкая?", a: ["Улица Винарна Чертовка"], b: ["Злата улица", "Нерудова"], media: ["image"] },
           ],
         },
       ],
@@ -603,20 +638,29 @@
     });
   });
 
+  const totalQuestions = () =>
+    ROUNDS.reduce((n, r) => n + r.themes.reduce((m, th) => m + th.qs.length, 0), 0);
+  const totalThemes = () => ROUNDS.reduce((n, r) => n + r.themes.length, 0);
+  const isFinalRound = (roundId) => {
+    const r = ROUNDS.find((x) => x.id === roundId);
+    return !!r && r.type === "final";
+  };
+  const priceText = (q) => (isFinalRound(q.roundId) ? t("finalShort") : String(q.p));
+
   const findTheme = (id) => {
     for (const r of ROUNDS) for (const th of r.themes) if (th.id === id) return { round: r, theme: th };
     return null;
   };
   const findRound = (id) => ROUNDS.find((r) => r.id === id) || null;
 
-  const DEFAULT_SEL = { 1: "r1t1q3", 2: "r3t3q5" };
+  const DEFAULT_SEL = { 1: "r1t1q3", 2: "r1t1q5" };
   const currentSel = () => state.sel || DEFAULT_SEL[state.screen] || null;
   const selectedQuestion = () => QUESTIONS[currentSel()] || QUESTIONS["r1t1q3"] || null;
 
   const MEDIA = [
     { name: "prague.jpg", kind: "image", size: "842 КБ", used: "Раунд 1 / Прага / 300", usedShort: "Прага · 300" },
     { name: "prague-castle.jpg", kind: "image", size: "1,2 МБ", used: "Раунд 1 / Прага / 500", usedShort: "Прага · 500" },
-    { name: "vltava.mp3", kind: "sound", size: "3,4 МБ", used: "Раунд 1 / Прага / 300", usedShort: "Прага · 300" },
+    { name: "vltava.mp3", kind: "sound", size: "8,4 МБ", used: "Раунд 1 / Прага / 300", usedShort: "Прага · 300" },
     { name: "krumlov.jpg", kind: "image", size: "968 КБ", used: "Раунд 1 / Города Чехии / 300", usedShort: "Города · 300" },
     { name: "hradcany.mp4", kind: "video", size: "48,6 МБ", used: "Раунд 2 / Музыка и кино / 400", usedShort: "Музыка и кино · 400", warn: true },
     { name: "smetana.mp3", kind: "sound", size: "2,1 МБ", used: "Раунд 2 / Музыка и кино / 100", usedShort: "Музыка и кино · 100" },
@@ -626,13 +670,13 @@
 
   const ISSUES = [
     { kind: "err", text: "Файл orloj.jpg отсутствует в папке пакета", where: "Раунд 1 / Прага / 300", sel: "r1t1q3" },
-    { kind: "err", text: "Пустой правильный ответ", where: "Раунд 2 / Спорт / 500", sel: "r2t3q5" },
-    { kind: "err", text: "Финальный раунд: вопрос без ставки", where: "Раунд 3 / Финал: Прага / 100", sel: "r3t3q1" },
+    { kind: "err", text: "Вопрос типа «Секрет» не задаёт тему (params.theme)", where: "Раунд 2 / Замки и крепости / 500", sel: "r2t1q5" },
+    { kind: "err", text: "Тип «Секрет без вопроса» без параметра цены (numberSet)", where: "Раунд 2 / Чешский язык / 500", sel: "r2t2q5" },
     { kind: "warn", text: "Файл zamek.jpg не используется ни в одном вопросе", where: "Медиа пакета", sel: "r2t1q3" },
-    { kind: "warn", text: "Повтор цены 300 в одной теме", where: "Раунд 1 / Прага", sel: "r1t1q3" },
+    { kind: "warn", text: "Повтор цены 400 в раунде 1", where: "Раунд 1", sel: "r1t1q4" },
     { kind: "warn", text: "Видео 48,6 МБ больше лимита SIGame Online (40 МБ)", where: "Раунд 2 / Музыка и кино / 400", sel: "r2t4q4" },
     { kind: "warn", text: "Два вопроса без источников", where: "Раунд 2 / Чешский язык", sel: "r2t2q4" },
-    { kind: "warn", text: "Текст длиннее 250 символов — не влезет на экран ведущего", where: "Раунд 2 / Замки и крепости / 500", sel: "r2t1q5" },
+    { kind: "warn", text: "Звук 8,4 МБ — тяжелее 5 МБ, долго грузится", where: "Раунд 1 / Прага / 300", sel: "r1t1q3" },
   ];
 
   const HISTORY = [
@@ -647,7 +691,7 @@
         "media.add → prague.jpg, vltava.mp3",
       ],
     },
-    { time: "10:09", who: "agent", text: "Снята метка «не проверено»", where: "Прага · 100", sub: "проверено человеком" },
+    { time: "10:09", who: "human", text: "Снята метка «не проверено»", where: "Прага · 100", sub: "проверено автором пакета" },
     { time: "10:03", who: "cli", text: "Импорт темы из JSON", where: "Города Чехии", sub: "siqraft op add-theme --json" },
     { time: "09:57", who: "human", text: "Добавлен вопрос", where: "Чешская кухня · 500", sub: "цена 500, тип «без риска»" },
     { time: "09:52", who: "human", text: "Переименован раунд", where: "Раунд 2", sub: "«Города и люди» → «Раунд 2»" },
@@ -719,8 +763,8 @@
   };
 
   const typeIcon = (q) => {
-    if (q.type === "stake") return icon("layers", 12);
-    if (q.type === "secret") return icon("lock", 12);
+    if (q.type === "stake" || q.type === "stakeAll") return icon("layers", 12);
+    if (q.type === "secret" || q.type === "secretPublicPrice" || q.type === "secretNoQuestion") return icon("lock", 12);
     if (q.type === "noRisk") return icon("shieldCheck", 12);
     if (q.type === "forAll") return icon("globe", 12);
     return "";
@@ -765,8 +809,9 @@
         '<span class="name">Прага и окрестности.siq</span></div>' +
         '<div class="apphead__sub">' +
         '<span class="dirty"><i></i>' + esc(t("unsaved")) + "</span>" +
-        '<span class="hide-narrow">' + esc(t("authors")) + ': Руслан Габдуллин</span>' +
-        '<span class="hide-narrow">· 3 ' + (state.lang === "en" ? "rounds" : "раунда") + " · 10 " + (state.lang === "en" ? "themes" : "тем") + " · 50 " + (state.lang === "en" ? "questions" : "вопросов") + "</span>" +
+        '<span class="hide-narrow">' + esc(t("authorPackage")) + "</span>" +
+        '<span class="hide-narrow">· ' + ROUNDS.length + " " + esc(t("roundsShort")) + " · " + totalThemes() + " " + esc(t("themesShort")) +
+        " · " + totalQuestions() + " " + esc(t("questionsShort")) + "</span>" +
         "</div></div>"
       : '<div class="apphead__doc"><div class="apphead__title">' + icon("pack", 15) +
         '<span class="name">Siqraft</span></div>' +
@@ -823,7 +868,7 @@
           rows.push(
             '<button class="node node--question' + (currentSel() === q.id ? " is-selected" : "") + '" data-node="' + q.id + '">' +
               '<span class="node__caret"></span>' +
-              '<span class="node__price">' + q.p + "</span>" +
+              '<span class="node__price' + (isFinalRound(q.roundId) ? " node__price--final" : "") + '">' + esc(priceText(q)) + "</span>" +
               '<span class="node__text">' + esc(q.text) + "</span>" +
               mediaIcons(q) +
               (q.type !== "normal" ? '<span style="color:var(--muted);display:inline-flex">' + typeIcon(q) + "</span>" : "") +
@@ -848,7 +893,7 @@
 
   // ---------------------------------------------------------------- элементы вопроса
 
-  function contentElements(q) {
+  function contentElements(q, showAddbar, dense) {
     const parts = [];
     parts.push(
       '<div class="el">' +
@@ -862,6 +907,8 @@
         '<button class="iconbtn" data-action="remove-el" title="' + esc(t("remove")) + '">' + icon("trash", 13) + "</button>" +
         "</div></div>"
     );
+    const FILE_NAMES = { image: "prague.jpg", sound: "vltava.mp3", video: "hradcany.mp4" };
+
     (q.media || []).forEach((kind) => {
       const label = kind === "image" ? t("elementImage") : kind === "sound" ? t("elementSound") : t("elementVideo");
       const inner =
@@ -875,11 +922,17 @@
             icon(kind === "image" ? "image" : "video", 16) + esc(label) +
             (kind === "video" ? '<span style="color:var(--muted)">0:24</span>' : "") +
             "</div>";
+      const denseInner =
+        '<div class="el__body"><span class="el__label">' + esc(t(kind)) + '</span><span class="el__text">' +
+        esc(FILE_NAMES[kind] || label) + (kind === "video" ? " · 0:24" : "") + "</span></div>" +
+        (kind === "sound"
+          ? '<span class="el__thumb el__thumb--sm">' + icon("sound", 13) + " 0:31</span>"
+          : '<span class="el__thumb el__thumb--sm">' + icon(kind === "image" ? "image" : "video", 14) + "</span>");
       parts.push(
         '<div class="el">' +
           '<span class="el__grip">' + icon("grip", 14) + "</span>" +
           '<span class="el__kind">' + icon(kind, 13) + "</span>" +
-          '<div class="el__body"><span class="el__label">' + esc(t(kind)) + "</span>" + inner + "</div>" +
+          (dense ? denseInner : '<div class="el__body"><span class="el__label">' + esc(t(kind)) + "</span>" + inner + "</div>") +
           '<div class="el__actions">' +
           '<button class="iconbtn" data-action="move-up" title="' + esc(t("up")) + '">' + icon("up", 13) + "</button>" +
           '<button class="iconbtn" data-action="move-down" title="' + esc(t("down")) + '">' + icon("down", 13) + "</button>" +
@@ -894,12 +947,14 @@
       '<button class="btn btn--sm" data-action="add-el">' + icon("plus", 12) + esc(t("addElement")) + "</button>" +
       "</span></div>" +
       '<div class="card__body"><div class="elements">' + parts.join("") + "</div>" +
-      '<div class="addbar" style="margin-top:8px">' +
-      '<button class="btn btn--sm" data-action="add-el">' + icon("text", 12) + esc(t("text")) + "</button>" +
-      '<button class="btn btn--sm" data-action="add-el">' + icon("image", 12) + esc(t("image")) + "</button>" +
-      '<button class="btn btn--sm" data-action="add-el">' + icon("sound", 12) + esc(t("sound")) + "</button>" +
-      '<button class="btn btn--sm" data-action="add-el">' + icon("video", 12) + esc(t("video")) + "</button>" +
-      "</div></div></div>"
+      (showAddbar
+        ? '<div class="addbar" style="margin-top:8px">' +
+          '<button class="btn btn--sm" data-action="add-el">' + icon("text", 12) + esc(t("text")) + "</button>" +
+          '<button class="btn btn--sm" data-action="add-el">' + icon("image", 12) + esc(t("image")) + "</button>" +
+          '<button class="btn btn--sm" data-action="add-el">' + icon("sound", 12) + esc(t("sound")) + "</button>" +
+          '<button class="btn btn--sm" data-action="add-el">' + icon("video", 12) + esc(t("video")) + "</button>" +
+          "</div>"
+        : "") + "</div></div>"
     );
   }
 
@@ -927,32 +982,67 @@
   }
 
   function typeParams(q) {
-    if (q.type === "stake") {
-      return (
-        '<div class="card"><div class="card__head">' + esc(t("typeParams")) + "</div>" +
-        '<div class="card__body"><div class="typepanel">' +
-        '<div class="field"><label>' + esc(t("stakeMin")) + '</label><input class="input" value="100"></div>' +
-        '<div class="field"><label>' + esc(t("stakeMax")) + '</label><input class="input" value="500"></div>' +
-        '<div class="field"><label>' + esc(t("stakeBlind")) + '</label><select class="select"><option>' + esc(t("no")) + "</option><option>" + esc(t("yes")) + "</option></select></div>" +
-        "</div></div></div>"
+    const card = (body) =>
+      '<div class="card"><div class="card__head">' + esc(t("typeParams")) +
+      '</div><div class="card__body">' + body + "</div></div>";
+
+    // Секрет и его варианты: theme, price (numberSet), selectionMode — §4.
+    if (q.type === "secret" || q.type === "secretPublicPrice" || q.type === "secretNoQuestion") {
+      const themeField =
+        q.type === "secretNoQuestion"
+          ? ""
+          : '<div class="field"><label>' + esc(t("secretTheme")) + '</label><input class="input" value="Прага"></div>';
+      const modeField =
+        '<div class="field"><label>' + esc(t("selectionMode")) + '</label><select class="select">' +
+        [["selAny", "any"], ["selHighest", "highest"], ["selAllPossible", "allPossible"], ["selExceptCurrent", "exceptCurrent"]]
+          .map(([key, value]) => '<option value="' + value + '">' + esc(t(key)) + "</option>")
+          .join("") +
+        "</select></div>";
+      return card(
+        (themeField ? '<div class="grid-2">' + themeField + modeField + "</div>"
+                    : '<div style="max-width:340px">' + modeField + "</div>") +
+        '<div class="field" style="margin-top:10px"><label>' + esc(t("priceSet")) + ' · numberSet</label>' +
+        '<div class="typepanel">' +
+        '<div class="field"><label>' + esc(t("priceMin")) + '</label><input class="input" value="100"></div>' +
+        '<div class="field"><label>' + esc(t("priceMax")) + '</label><input class="input" value="500"></div>' +
+        '<div class="field"><label>' + esc(t("priceStep")) + '</label><input class="input" value="100"></div>' +
+        "</div></div>"
       );
     }
-    if (q.type === "secret") {
-      return (
-        '<div class="card"><div class="card__head">' + esc(t("typeParams")) + "</div>" +
-        '<div class="card__body"><div class="typepanel" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
-        '<div class="field"><label>' + esc(t("secretTarget")) + '</label><select class="select"><option>' + esc(t("secretOne")) + "</option><option>" + esc(t("secretAll")) + "</option></select></div>" +
-        '<div class="field"><label>' + esc(t("answerCheck")) + '</label><select class="select"><option>' + esc(t("answerAuto")) + "</option><option>" + esc(t("answerManual")) + "</option></select></div>" +
-        "</div></div></div>"
-      );
-    }
+
+    const text = q.type === "stake" ? t("paramsStake") : t("paramsNone");
+    return '<div class="hint">' + icon("info", 14) + "<span>" + esc(text) + "</span></div>";
+  }
+
+  function answerDisplayBlock() {
+    const open = !!state.answerOpen;
+    const addBtn = (kind, label) =>
+      '<button class="btn btn--sm" data-action="add-el">' + icon(kind, 12) + esc(label) + "</button>";
     return (
-      '<div class="hint">' + icon("info", 14) +
-      "<span>" + esc(t("typeParams")) + ": " + esc(t(TYPE_LABEL[q.type])) + ". " +
-      (state.lang === "en"
-        ? "Extra options appear for stake and secret questions."
-        : "Дополнительные параметры появляются у ставки и секрета.") +
-      "</span></div>"
+      '<div class="card"><button class="card__head card__head--toggle" data-action="toggle-answer" aria-expanded="' +
+      (open ? "true" : "false") + '">' +
+      '<span class="node__caret' + (open ? " is-open" : "") + '">' + icon("chevron", 13) + "</span>" +
+      '<span>' + esc(t("answerDisplay")) + '</span>' +
+      '<span class="chip" style="text-transform:none;letter-spacing:0;font-weight:400">' + esc(t("optional")) + "</span>" +
+      '<span class="right">' + icon("text", 12) + "</span>" +
+      "</button>" +
+      (open
+        ? '<div class="card__body">' +
+          '<div class="hint" style="margin-bottom:8px">' + icon("info", 14) + "<span>" + esc(t("answerDisplayHint")) + "</span></div>" +
+          '<div class="elements"><div class="el">' +
+          '<span class="el__grip">' + icon("grip", 14) + '</span>' +
+          '<span class="el__kind">' + icon("text", 13) + '</span>' +
+          '<div class="el__body"><span class="el__label">' + esc(t("text")) + '</span><span class="el__text">' + esc(t("answerSample")) + "</span></div>" +
+          '<div class="el__actions">' +
+          '<button class="iconbtn" data-action="move-up" title="' + esc(t("up")) + '">' + icon("up", 13) + "</button>" +
+          '<button class="iconbtn" data-action="move-down" title="' + esc(t("down")) + '">' + icon("down", 13) + "</button>" +
+          '<button class="iconbtn" data-action="remove-el" title="' + esc(t("remove")) + '">' + icon("trash", 13) + "</button>" +
+          "</div></div></div>" +
+          '<div class="addbar" style="margin-top:8px">' +
+          addBtn("text", t("text")) + addBtn("image", t("image")) + addBtn("sound", t("sound")) + addBtn("video", t("video")) +
+          "</div></div>"
+        : "") +
+      "</div>"
     );
   }
 
@@ -972,33 +1062,32 @@
       "</div></div>";
 
     const meta =
-      '<div class="card"><div class="card__body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">' +
-      '<div class="field" style="width:96px"><label>' + esc(t("price")) + '</label><input class="input" value="' + q.p + '"></div>' +
-      '<div class="field" style="width:190px"><label>' + esc(t("type")) + '</label><select class="select">' +
+      '<div class="card"><div class="metabar">' +
+      '<div class="metabar__field"><label>' + esc(t("price")) + '</label><input class="input" style="width:80px" value="' + q.p + '"></div>' +
+      '<div class="metabar__field"><label>' + esc(t("type")) + '</label><select class="select" style="width:236px">' +
       Object.keys(TYPE_LABEL).map((k) => '<option' + (k === q.type ? " selected" : "") + ">" + esc(t(TYPE_LABEL[k])) + "</option>").join("") +
       "</select></div>" +
-      '<div class="field" style="flex:1;min-width:150px"><label>' + esc(t("edited")) + '</label><input class="input" readonly value="08.12.2026, 10:12 · Руслан"></div>' +
+      '<div class="metabar__field metabar__field--edited" style="margin-left:auto"><label>' + esc(t("edited")) + '</label><input class="input" style="width:158px" readonly value="08.12.2026, 10:12"></div>' +
       "</div></div>";
 
     const tail =
-      '<div class="grid-2">' +
-      '<div class="card"><div class="card__head">' + esc(t("comment")) + '</div><div class="card__body">' +
-      '<textarea class="textarea" rows="3">' +
-      esc(q.type === "stake" ? "Вопрос-ставка: игроки назначают ставку до показа текста." : "Показать после ответа: ведущий зачитывает пояснение.") +
-      "</textarea></div></div>" +
-      '<div class="card"><div class="card__head">' + esc(t("sources")) + " · " + esc(t("authors")) + '</div><div class="card__body" style="display:flex;flex-direction:column;gap:8px">' +
+      '<div class="card"><div class="card__head">' + esc(t("comment")) + " · " + esc(t("sources")) + " · " + esc(t("authors")) +
+      '</div><div class="card__body"><div class="grid-3">' +
+      '<div class="field"><label>' + esc(t("comment")) + '</label><textarea class="textarea" rows="2">' +
+      esc(q.type === "stake" ? "Игроки назначают ставку до показа текста." : "Ведущий зачитывает пояснение после ответа.") +
+      "</textarea></div>" +
       '<div class="field"><label>' + esc(t("sources")) + '</label><input class="input" value="Википедия · статья «' + esc(q.a[0]) + '»"></div>' +
-      '<div class="field"><label>' + esc(t("authors")) + '</label><input class="input" value="Руслан Габдуллин"></div>' +
+      '<div class="field"><label>' + esc(t("authors")) + '</label><input class="input" value="' + esc(t("authorPackage")) + '"></div>' +
       "</div></div></div>";
 
     const body =
-      '<div class="main__body">' +
+      '<div class="main__body' + (full ? " main__body--tight" : "") + '">' +
       meta +
       (full ? typeParams(q) : "") +
-      contentElements(q) +
-      (full
-        ? '<div class="grid-2">' + answersCard(q) + "</div>" + tail
-        : '<div class="grid-2">' + answersCard(q) + "</div>") +
+      contentElements(q, !full, full) +
+      '<div class="grid-2">' + answersCard(q) + "</div>" +
+      answerDisplayBlock() +
+      (full ? tail : "") +
       (q.agent && !full
         ? '<div class="hint">' + icon("sparkle", 14) + "<span>" + esc(t("agentChanged")) +
           " · " + esc(t("editedAt")) + " · " + esc(t("authorAgent")) + "</span></div>"
@@ -1038,7 +1127,7 @@
       '<span class="right"><button class="btn btn--sm" data-action="add-question">' + icon("plus", 12) + esc(t("addQuestion")) + "</button></span></div>" +
       '<div class="card__body"><div class="answers">' +
       th.theme.qs.map((q) =>
-        '<div class="answer"><span class="answer__mark" style="color:var(--muted)">' + q.p + "</span>" +
+        '<div class="answer"><span class="answer__mark" style="color:var(--muted)">' + esc(priceText(q)) + "</span>" +
         '<span class="answer__text">' + esc(q.text) + "</span>" + typeChip(q.type) + mediaIcons(q) + "</div>"
       ).join("") +
       "</div></div></div>" +
@@ -1074,7 +1163,7 @@
       '<div class="card__body" style="display:flex;flex-direction:column;gap:10px">' +
       '<div class="field"><label>' + esc(t("name")) + '</label><input class="input" value="Прага и окрестности"></div>' +
       '<div class="grid-2">' +
-      '<div class="field"><label>' + esc(t("authors")) + '</label><input class="input" value="Руслан Габдуллин"></div>' +
+      '<div class="field"><label>' + esc(t("authors")) + '</label><input class="input" value="' + esc(t("authorPackage")) + '"></div>' +
       '<div class="field"><label>' + esc(t("difficulty")) + '</label><select class="select"><option>Лёгкая</option><option selected>Средняя</option><option>Сложная</option></select></div>' +
       "</div>" +
       '<div class="grid-2">' +
@@ -1178,8 +1267,8 @@
       '<div class="check-summary">' +
       '<div class="stat stat--err"><b>' + errs.length + "</b><span>" + esc(t("errors")) + "</span></div>" +
       '<div class="stat stat--warn"><b>' + warns.length + "</b><span>" + esc(t("warnings")) + "</span></div>" +
-      '<div class="stat stat--ok"><b>42</b><span>' + (state.lang === "en" ? "questions ok" : "вопроса без замечаний") + "</span></div>" +
-      '<div class="stat"><b>10</b><span>' + (state.lang === "en" ? "themes" : "тем") + "</span></div>" +
+      '<div class="stat"><b>' + totalQuestions() + '</b><span>' + esc(t("questionsShort")) + "</span></div>" +
+      '<div class="stat"><b>' + totalThemes() + '</b><span>' + esc(t("themesShort")) + "</span></div>" +
       "</div>" +
       '<div class="card"><div class="card__head">' + esc(t("errors")) + " · " + errs.length + "</div>" +
       '<div class="card__body">' + errs.map(row).join("") + "</div></div>" +
@@ -1217,7 +1306,7 @@
         '<span class="hrow__time">' + esc(h.time) + "</span>" +
         '<span class="who ' + whoClass + '">' + esc(whoLabel) + "</span>" +
         '<span class="hrow__body"><span>' + esc(h.text) + '</span><span class="hrow__sub">' + esc(h.where) + (h.sub ? " · " + esc(h.sub) : "") + "</span></span>" +
-        '<button class="btn btn--sm" data-action="rollback">' + icon("undo", 12) + esc(t("rollback")) + "</button>" +
+        '<button class="btn btn--sm" data-action="undo">' + icon("undo", 12) + esc(t("undoAction")) + "</button>" +
         "</div>"
       );
     });
@@ -1268,7 +1357,7 @@
     }
     return (
       '<div class="msg' + (m.who === "user" ? " msg--user" : "") + '">' +
-      '<div class="msg__who">' + (m.who === "agent" ? icon("sparkle", 12) + esc(state.agentName) : esc(t("authorHuman")) + " · Руслан") + "</div>" +
+      '<div class="msg__who">' + (m.who === "agent" ? icon("sparkle", 12) + esc(state.agentName) : esc(t("you"))) + "</div>" +
       '<div class="msg__bubble"><p>' + esc(m.text) + "</p></div></div>"
     );
   }
@@ -1670,8 +1759,15 @@
           render();
         }
         break;
+      case "toggle-answer":
+        state.answerOpen = !state.answerOpen;
+        render();
+        break;
       case "rollback":
         toast(t("toastRolledBack"));
+        break;
+      case "undo":
+        toast(t("toastUndo"));
         break;
       case "mark-checked":
         toast(t("toastChecked"));

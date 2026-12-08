@@ -467,6 +467,15 @@ button { cursor: pointer; }
   flex: 1;
 }
 
+.node__price--final {
+  min-width: 32px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .node__badges {
   display: flex;
   gap: 2px;
@@ -529,7 +538,11 @@ button { cursor: pointer; }
 
 .main__head-actions { margin-left: auto; display: flex; gap: 5px; flex: none; }
 
-.main__body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.main__body { padding: 9px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+.main__body--tight { gap: 6px; padding-bottom: 8px; }
+
+.main__body--tight .card__body { padding: 7px 10px; }
 
 .card {
   border: 1px solid var(--border);
@@ -552,7 +565,39 @@ button { cursor: pointer; }
 }
 
 .card__head .right { margin-left: auto; display: flex; gap: 4px; }
-.card__body { padding: 10px; min-width: 0; }
+
+.card__head--toggle {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  cursor: pointer;
+  text-align: left;
+  font-weight: inherit;
+}
+
+.card__head--toggle:hover { background: var(--panel-2); }
+
+.metabar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+}
+
+.metabar__field { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.metabar__field > label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.metabar__field .input,
+.metabar__field .select { height: 28px; }
+.card__body { padding: 8px 10px; min-width: 0; }
 
 .grid-2 {
   display: grid;
@@ -650,7 +695,7 @@ button { cursor: pointer; }
 .el__text { font-size: 12.5px; }
 
 .el__thumb {
-  height: 46px;
+  height: 38px;
   border-radius: 5px;
   border: 1px solid var(--border);
   background:
@@ -662,6 +707,14 @@ button { cursor: pointer; }
   gap: 6px;
   font-size: 11px;
   padding: 0 8px;
+}
+
+.el__thumb--sm {
+  width: 74px;
+  height: 26px;
+  flex: none;
+  font-size: 10.5px;
+  gap: 4px;
 }
 
 .el__wave {
@@ -713,12 +766,22 @@ button { cursor: pointer; }
 .typepanel {
   border: 1px dashed var(--border-strong);
   border-radius: 7px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   background: var(--panel-2);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
+
+.typepanel .field {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.typepanel .field > label { white-space: nowrap; }
+
+.typepanel .field .input { height: 28px; }
 
 .hint {
   display: flex;
@@ -1277,6 +1340,7 @@ button { cursor: pointer; }
   .typepanel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .apphead__sub .hide-narrow { display: none; }
   .chat__messages { gap: 8px; padding: 8px; }
+  .metabar__field--edited { display: none; }
   .main__body { gap: 8px; }
   .card__body { padding: 8px; }
   .el { padding: 5px 7px; }
