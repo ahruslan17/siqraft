@@ -2,7 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 
 /** Commands the renderer handles; they mirror the web `DesktopMenuCommand`. */
 export type DesktopMenuCommand =
-  'file.new' | 'file.open' | 'file.save' | 'file.saveAs' | 'edit.undo' | 'edit.redo';
+  'file.new' | 'file.open' | 'file.save' | 'file.saveAs' | 'edit.undo' | 'edit.redo' | 'help.about';
 
 export interface MenuLabels {
   readonly file: string;
@@ -112,8 +112,8 @@ export function menuLabels(locale: string): MenuLabels {
 }
 
 /**
- * Application menu. File and document undo/redo are sent to the renderer; the
- * remaining entries are standard Electron roles. «О программе» belongs to P05.
+ * Application menu. File, document undo/redo and Help → About are sent to the
+ * renderer; the remaining entries are standard Electron roles.
  */
 export function buildMenuTemplate(
   locale: string,
@@ -188,7 +188,7 @@ export function buildMenuTemplate(
     },
     {
       label: labels.help,
-      submenu: [{ label: labels.helpAbout, enabled: false }],
+      submenu: [{ label: labels.helpAbout, click: () => send('help.about') }],
     },
   ];
 }

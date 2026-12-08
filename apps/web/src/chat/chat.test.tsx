@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { JournalEntry } from '@siqraft/core';
-import type { EventHandlers, MethodParams, MethodResult } from '@siqraft/protocol';
+import type { EventHandlers, EventParams, MethodParams, MethodResult } from '@siqraft/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackendError } from '../backend/types.js';
@@ -12,7 +11,9 @@ import { ChatStore } from './chat-store.js';
 import type { AgentProfileView, AgentSessionUpdate, ChatBackend } from './types.js';
 
 type UpdateHandler = EventHandlers['agent.update'];
+type PermissionHandler = EventHandlers['agent.permission'];
 type PromptResult = MethodResult<'agent.prompt'>;
+type PermissionEvent = EventParams<'agent.permission'>;
 
 function profile(patch: Partial<AgentProfileView> & { readonly id: string }): AgentProfileView {
   return {
@@ -34,9 +35,11 @@ class FakeChatBackend implements ChatBackend {
   readonly starts: MethodParams<'agent.start'>[] = [];
   readonly prompts: MethodParams<'agent.prompt'>[] = [];
   readonly cancels: MethodParams<'agent.cancel'>[] = [];
+  readonly permissionAnswers: MethodParams<'agent.permission.answer'>[] = [];
   profilesCalls = 0;
   promptFailure: Error | null = null;
-  private readonly handlers = new Set<UpdateHandler>();
+  private readonly updateHandlers = new Set<UpdateHandler>();
+  private readonly permissionHandlers = new Set<PermissionHandler>();
   private resolvePrompt: ((value: PromptResult) => void) | null = null;
 
   constructor(
@@ -47,16 +50,33 @@ class FakeChatBackend implements ChatBackend {
     this.profiles = profiles;
   }
 
-  on<E extends 'agent.update'>(_event: E, handler: EventHandlers[E]): () => void {
-    this.handlers.add(handler);
+  on<E extends 'agent.update' | 'agent.permission'>(
+    event: E,
+    handler: EventHandlers[E],
+  ): () => void {
+    if (event === 'agent.update') {
+      const updateHandler = handler as UpdateHandler;
+      this.updateHandlers.add(updateHandler);
+      return () => {
+        this.updateHandlers.delete(updateHandler);
+      };
+    }
+    const permissionHandler = handler as PermissionHandler;
+    this.permissionHandlers.add(permissionHandler);
     return () => {
-      this.handlers.delete(handler);
+      this.permissionHandlers.delete(permissionHandler);
     };
   }
 
   emit(update: AgentSessionUpdate, sessionId = 's1'): void {
-    for (const handler of this.handlers) {
+    for (const handler of this.updateHandlers) {
       handler({ sessionId, update });
+    }
+  }
+
+  emitPermission(event: PermissionEvent): void {
+    for (const handler of this.permissionHandlers) {
+      handler(event);
     }
   }
 
@@ -82,7 +102,14 @@ class FakeChatBackend implements ChatBackend {
 
   'agent.cancel'(params: MethodParams<'agent.cancel'>): Promise<MethodResult<'agent.cancel'>> {
     this.cancels.push(params);
-    this.resolvePrompt?.({ stopReason: 'cancelled' });
+    this.resolvePrompt?.({ stopReason: 'cancelled', group: 'turn-cancelled' });
+    return Promise.resolve({});
+  }
+
+  'agent.permission.answer'(
+    params: MethodParams<'agent.permission.answer'>,
+  ): Promise<MethodResult<'agent.permission.answer'>> {
+    this.permissionAnswers.push(params);
     return Promise.resolve({});
   }
 
@@ -90,14 +117,38 @@ class FakeChatBackend implements ChatBackend {
     return Promise.resolve({});
   }
 
-  finishPrompt(): void {
-    this.resolvePrompt?.({ stopReason: 'end_turn' });
+  finishPrompt(group = 'turn-1'): void {
+    this.resolvePrompt?.({ stopReason: 'end_turn', group });
   }
+}
+
+function permissionEvent(patch: Partial<PermissionEvent> = {}): PermissionEvent {
+  return {
+    sessionId: 's1',
+    requestId: 'perm-1',
+    toolCall: {
+      toolCallId: 'permission-1',
+      title: 'question.add',
+      rawInput: { theme: { path: 'r1.t1' }, price: 300 },
+      content: [
+        {
+          type: 'content',
+          content: { type: 'text', text: 'Добавить вопрос в тему «Прага»' },
+        },
+      ],
+    },
+    options: [
+      { optionId: 'allow-once', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'allow-always', name: 'Always', kind: 'allow_always' },
+      { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
+      { optionId: 'reject-always', name: 'Never', kind: 'reject_always' },
+    ],
+    ...patch,
+  };
 }
 
 function renderPanel(
   backend: FakeChatBackend,
-  history: readonly JournalEntry[] = [],
   onRevertTurn: (group: string) => Promise<boolean> = () => Promise.resolve(true),
 ): ChatStore {
   const store = new ChatStore(backend);
@@ -110,7 +161,6 @@ function renderPanel(
         store={store}
         docId="doc-1"
         tree={null}
-        history={history}
         onSelectNode={() => {}}
         onRevertTurn={onRevertTurn}
       />
@@ -262,32 +312,33 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
-  it('offers to roll back each completed agent turn', async () => {
+  it('rolls back two turns with the same prompt independently by group', async () => {
     const user = userEvent.setup();
     const backend = new FakeChatBackend();
     const revert = vi.fn(() => Promise.resolve(true));
-    const history: JournalEntry[] = [
-      {
-        seq: 1,
-        call: { op: 'question.setPrice', params: {} },
-        inverse: { op: 'question.setPrice', params: {} },
-        author: 'agent:claude-code',
-        group: 'turn-1',
-        label: 'Сделай тему',
-        changed: [{ id: 'q1' }],
-      },
-    ];
-    const store = renderPanel(backend, history, revert);
+    const store = renderPanel(backend, revert);
     await startChat(user);
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.type(composer, 'Сделай тему');
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('button', { name: 'Откатить ход' })).toBeNull();
+    act(() => backend.finishPrompt('turn-1'));
+    await screen.findByTestId('chat-revert-turn-1');
 
-    act(() => backend.finishPrompt());
-    const button = await screen.findByRole('button', { name: 'Откатить ход' });
-    await user.click(button);
-    expect(revert).toHaveBeenCalledWith('turn-1');
+    await waitFor(() => expect(composer.disabled).toBe(false));
+    await user.type(composer, 'Сделай тему');
+    await user.keyboard('{Enter}');
+    act(() => backend.finishPrompt('turn-2'));
+    await screen.findByTestId('chat-revert-turn-2');
+
+    await user.click(screen.getByTestId('chat-revert-turn-1'));
+    expect(revert).toHaveBeenLastCalledWith('turn-1');
+    await user.click(screen.getByTestId('chat-revert-turn-2'));
+    expect(revert).toHaveBeenLastCalledWith('turn-2');
+    expect(revert).toHaveBeenCalledTimes(2);
 
     store.dispose();
   });
@@ -320,6 +371,141 @@ describe('ChatPanel', () => {
 
     expect(await screen.findByText('Агент доступен в приложении и в siqraft serve.')).toBeTruthy();
     expect(backend.profilesCalls).toBe(0);
+
+    store.dispose();
+  });
+
+  it.each([
+    ['Разрешить один раз', 'allow-once'],
+    ['Всегда для сессии', 'allow-always'],
+    ['Отклонить', 'reject-once'],
+    ['Запретить всегда', 'reject-always'],
+  ])('answers the permission request with "%s"', async (label, optionId) => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emitPermission(permissionEvent());
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Агент просит разрешение' });
+    expect(dialog.textContent).toContain('question.add');
+    expect(dialog.textContent).toContain('"price":300');
+    expect(dialog.textContent).toContain('Добавить вопрос в тему «Прага»');
+    expect(dialog.textContent).toContain('Разрешение действует только в этой сессии.');
+
+    await user.click(screen.getByRole('button', { name: label }));
+
+    await waitFor(() => {
+      expect(backend.permissionAnswers).toEqual([
+        {
+          sessionId: 's1',
+          requestId: 'perm-1',
+          outcome: { outcome: 'selected', optionId },
+        },
+      ]);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('refuses the request when the dialog is closed', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emitPermission(permissionEvent());
+    });
+    await screen.findByRole('dialog', { name: 'Агент просит разрешение' });
+
+    await user.click(screen.getByRole('button', { name: 'Закрыть' }));
+
+    await waitFor(() => {
+      expect(backend.permissionAnswers).toEqual([
+        {
+          sessionId: 's1',
+          requestId: 'perm-1',
+          outcome: { outcome: 'selected', optionId: 'reject-once' },
+        },
+      ]);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('refuses the request on Escape', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emitPermission(permissionEvent());
+    });
+    await screen.findByRole('dialog', { name: 'Агент просит разрешение' });
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(backend.permissionAnswers).toEqual([
+        {
+          sessionId: 's1',
+          requestId: 'perm-1',
+          outcome: { outcome: 'selected', optionId: 'reject-once' },
+        },
+      ]);
+    });
+    expect(backend.cancels).toHaveLength(0);
+
+    store.dispose();
+  });
+
+  it('replays "always allow" only within the same agent session', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emitPermission(permissionEvent());
+    });
+    await screen.findByRole('dialog', { name: 'Агент просит разрешение' });
+    await user.click(screen.getByRole('button', { name: 'Всегда для сессии' }));
+
+    await waitFor(() => {
+      expect(backend.permissionAnswers).toHaveLength(1);
+    });
+
+    act(() => {
+      backend.emitPermission(permissionEvent({ requestId: 'perm-2' }));
+    });
+    await waitFor(() => {
+      expect(backend.permissionAnswers).toHaveLength(2);
+    });
+    expect(backend.permissionAnswers[1]?.outcome).toEqual({
+      outcome: 'selected',
+      optionId: 'allow-always',
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Новый чат' }));
+    await waitFor(() => {
+      const composer = screen.getByLabelText<HTMLTextAreaElement>(
+        'Задание агенту. @ — упомянуть узел',
+      );
+      expect(composer.disabled).toBe(false);
+    });
+
+    act(() => {
+      backend.emitPermission(permissionEvent({ requestId: 'perm-3' }));
+    });
+    expect(await screen.findByRole('dialog', { name: 'Агент просит разрешение' })).toBeTruthy();
 
     store.dispose();
   });

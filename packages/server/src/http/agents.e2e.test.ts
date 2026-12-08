@@ -186,13 +186,14 @@ describe('agent over WebSocket', () => {
       })}`,
       'end end_turn',
     ];
-    const prompted = resultOf<{ stopReason: string }>(
+    const prompted = resultOf<{ stopReason: string; group: string }>(
       await client.request('agent.prompt', {
         sessionId,
         prompt: [{ type: 'text', text: `#script:${JSON.stringify(prompt)}` }],
       }),
     );
     expect(prompted.stopReason).toBe('end_turn');
+    expect(prompted.group).toMatch(/^turn-1-/u);
 
     const update = await updates;
     expect(update.params).toMatchObject({ sessionId });

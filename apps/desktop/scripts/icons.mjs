@@ -1,10 +1,11 @@
 /**
- * Renders the PNG icon set from `design/icon.svg` (P02).
+ * Renders the icon set from `design/icon.svg` (P02, W02).
  *
- * electron-builder wants one PNG per size for Linux targets. The renderer
- * understands the small SVG subset that `design/icon.svg` uses — `<rect>` with
- * `rx`, `<circle>` and `<polygon>` with a solid `fill` — so the build has no
- * image dependency and still keeps a single vector source of truth.
+ * electron-builder wants one PNG per size for Linux targets and a multi-size
+ * `.ico` for Windows. The renderer understands the small SVG subset that
+ * `design/icon.svg` uses — `<rect>` with `rx`, `<circle>` and `<polygon>` with a
+ * solid `fill` — so the build has no image dependency and still keeps a single
+ * vector source of truth.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,6 +19,9 @@ const OUT_DIR = join(APP_ROOT, 'build/icons');
 
 /** Sizes electron-builder copies into `/usr/share/icons/hicolor`. */
 const SIZES = [16, 32, 48, 64, 128, 256, 512];
+
+/** Sizes embedded into the Windows `.ico`; Windows needs a 256 px image. */
+const ICO_SIZES = [16, 32, 48, 64, 128, 256];
 
 const CORNER_SEGMENTS = 32;
 const CIRCLE_SEGMENTS = 180;
@@ -295,14 +299,47 @@ function encodePng(pixels, size) {
   ]);
 }
 
+/** Builds a Windows `.ico` from PNG images; Vista and newer accept PNG payloads. */
+function encodeIco(images) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0); // reserved
+  header.writeUInt16LE(1, 2); // resource type: icon
+  header.writeUInt16LE(images.length, 4);
+
+  const entries = [];
+  let offset = 6 + images.length * 16;
+  for (const { size, png } of images) {
+    const entry = Buffer.alloc(16);
+    entry[0] = size >= 256 ? 0 : size; // 0 means 256
+    entry[1] = size >= 256 ? 0 : size;
+    entry[2] = 0; // palette colours
+    entry[3] = 0; // reserved
+    entry.writeUInt16LE(1, 4); // colour planes
+    entry.writeUInt16LE(32, 6); // bits per pixel
+    entry.writeUInt32LE(png.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    entries.push(entry);
+    offset += png.length;
+  }
+
+  return Buffer.concat([header, ...entries, ...images.map((image) => image.png)]);
+}
+
 const svg = readFileSync(SVG_PATH, 'utf8');
 const root = /<svg\b([^>]*)>/i.exec(svg);
 const sourceSize = numberAttribute(parseAttributes(root?.[1] ?? ''), 'height');
 const shapes = parseSvg(svg);
 
 mkdirSync(OUT_DIR, { recursive: true });
+const images = new Map();
 for (const size of SIZES) {
+  const png = encodePng(render(shapes, size, sourceSize), size);
+  images.set(size, png);
   const file = join(OUT_DIR, `${size}x${size}.png`);
-  writeFileSync(file, encodePng(render(shapes, size, sourceSize), size));
+  writeFileSync(file, png);
   process.stdout.write(`icons: ${file}\n`);
 }
+
+const ico = join(OUT_DIR, 'icon.ico');
+writeFileSync(ico, encodeIco(ICO_SIZES.map((size) => ({ size, png: images.get(size) }))));
+process.stdout.write(`icons: ${ico}\n`);

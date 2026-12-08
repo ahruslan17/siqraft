@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer, type Server, type Socket } from 'node:net';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import {
   coreQueries,
@@ -28,6 +28,8 @@ import {
 } from '@siqraft/mcp';
 
 import type { DocHandle, DocumentService } from '../documents/index.js';
+import { bridgeEndpoint } from './endpoint.js';
+import { isPathInside } from './session-path.js';
 
 /** One token binding: which agent session owns which document and turn group. */
 interface SessionBinding {
@@ -114,24 +116,6 @@ function mediaParamsFrom(params: unknown): {
   return { category: category as MediaCategory, name, path };
 }
 
-/** True when `target` is the session folder itself or a path inside it. */
-function isInside(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
-
-/**
- * Local IPC endpoint for the live MCP bridge. Linux/macOS use a Unix socket in
- * the data directory; Windows uses a named pipe. Both are per-process random.
- */
-function bridgeEndpoint(dataDir: string): string {
-  const suffix = randomBytes(8).toString('hex');
-  if (process.platform === 'win32') {
-    return `\\\\.\\pipe\\siqraft-${suffix}`;
-  }
-  return join(dataDir, 'run', `mcp-${suffix}.sock`);
-}
-
 /**
  * Server side of the live MCP bridge. It owns token bindings, the current turn
  * group and the transport; every mutation still goes through DocumentService,
@@ -148,6 +132,7 @@ export class AgentBridge {
   private readonly sockets = new Set<Socket>();
   private server: Server | undefined;
   private endpointValue: string | undefined;
+  private endpointNamedPipe = false;
 
   constructor(options: AgentBridgeOptions) {
     this.dataDir = options.dataDir;
@@ -165,8 +150,8 @@ export class AgentBridge {
     }
 
     const endpoint = bridgeEndpoint(this.dataDir);
-    if (process.platform !== 'win32') {
-      await mkdir(dirname(endpoint), { recursive: true });
+    if (!endpoint.namedPipe) {
+      await mkdir(dirname(endpoint.path), { recursive: true });
     }
 
     const server = createServer((socket) => {
@@ -183,16 +168,17 @@ export class AgentBridge {
       };
       server.once('error', onError);
       server.once('listening', onListening);
-      server.listen(endpoint);
+      server.listen(endpoint.path);
     });
 
-    if (process.platform !== 'win32') {
-      await chmod(endpoint, 0o600);
+    if (!endpoint.namedPipe) {
+      await chmod(endpoint.path, 0o600);
     }
 
     this.server = server;
-    this.endpointValue = endpoint;
-    return endpoint;
+    this.endpointValue = endpoint.path;
+    this.endpointNamedPipe = endpoint.namedPipe;
+    return endpoint.path;
   }
 
   async close(): Promise<void> {
@@ -214,7 +200,9 @@ export class AgentBridge {
 
     const endpoint = this.endpointValue;
     this.endpointValue = undefined;
-    if (endpoint !== undefined && process.platform !== 'win32') {
+    const namedPipe = this.endpointNamedPipe;
+    this.endpointNamedPipe = false;
+    if (endpoint !== undefined && !namedPipe) {
       await rm(endpoint, { force: true });
     }
     this.bindings.clear();
@@ -409,7 +397,7 @@ export class AgentBridge {
       throw new BridgeError('media.pathNotFound', `Media file does not exist: ${filePath}`);
     }
 
-    if (!isInside(root, target)) {
+    if (!isPathInside(root, target)) {
       throw new BridgeError(
         'media.pathOutsideSession',
         `Media path is outside the session folder: ${filePath}`,

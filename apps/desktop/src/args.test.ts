@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { openPathFromArgv, parseOpenPath } from './args.js';
+import { isSmokeRun, openPathFromArgv, parseOpenPath } from './args.js';
 
 const ELECTRON = '/repo/node_modules/electron/dist/electron';
 const MAIN = '/repo/apps/desktop/dist/main.js';
@@ -23,6 +23,18 @@ describe('parseOpenPath', () => {
     expect(
       parseOpenPath([ELECTRON, '--headless', MAIN, '--open=x.siq', 'notes.txt']),
     ).toBeUndefined();
+  });
+});
+
+describe('isSmokeRun', () => {
+  it('detects the --smoke switch anywhere in argv', () => {
+    expect(isSmokeRun([ELECTRON, MAIN, '--smoke', 'fixtures/si/test.siq'])).toBe(true);
+    expect(isSmokeRun([ELECTRON, MAIN, '--smoke'])).toBe(true);
+  });
+
+  it('does not treat other switches or arguments as the smoke run', () => {
+    expect(isSmokeRun([ELECTRON, MAIN, 'fixtures/si/test.siq'])).toBe(false);
+    expect(isSmokeRun([ELECTRON, '--smoke-test', MAIN])).toBe(false);
   });
 });
 

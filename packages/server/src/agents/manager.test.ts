@@ -137,6 +137,15 @@ function permissionEvents(harness: Harness): Array<{
     .map((record) => record.params as { sessionId: string; requestId: string });
 }
 
+/** Windows environment variable names are case-insensitive in the OS API. */
+function envValue(env: NodeJS.ProcessEnv | undefined, name: string): string | undefined {
+  if (env === undefined) {
+    return undefined;
+  }
+  const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+}
+
 describe('AgentManager', () => {
   it('applies a tool change as one closed agent group with the agent author', async () => {
     const harness = await startHarness();
@@ -157,14 +166,15 @@ describe('AgentManager', () => {
       ]),
     });
 
-    expect(result).toEqual({ stopReason: 'end_turn' });
+    expect(result.stopReason).toBe('end_turn');
+    expect(result.group).toMatch(/^turn-1-/u);
 
     const handle = harness.documents.get(harness.docId);
     expect(handle?.doc.pkg.rounds[0]?.themes[0]?.questions[0]?.right).toEqual(['4']);
 
     const entries = handle?.doc.entries() ?? [];
     expect(entries).toHaveLength(3);
-    expect(new Set(entries.map((entry) => entry.group)).size).toBe(1);
+    expect(new Set(entries.map((entry) => entry.group))).toEqual(new Set([result.group]));
     expect(new Set(entries.map((entry) => entry.author))).toEqual(new Set([`agent:${sessionId}`]));
     expect(entries[0]?.label?.startsWith('#script:')).toBe(true);
     expect(entries[0]?.label?.length).toBe(120);
@@ -223,12 +233,13 @@ describe('AgentManager', () => {
     const harness = await startHarness(50);
     const sessionId = await harness.manager.start(profile, harness.docId);
 
-    const stopReason = await harness.manager.prompt(
+    const outcome = await harness.manager.prompt(
       sessionId,
       scriptPrompt(['permission Delete the question?', 'say unreachable', 'end end_turn']),
     );
 
-    expect(stopReason).toBe('end_turn');
+    expect(outcome.stopReason).toBe('end_turn');
+    expect(outcome.group).toMatch(/^turn-1-/u);
     expect(permissionEvents(harness)).toHaveLength(1);
     const said = harness.events
       .filter((record) => record.event === 'agent.update')
@@ -254,7 +265,7 @@ describe('AgentManager', () => {
       optionId: 'allow',
     });
 
-    await expect(pending).resolves.toBe('end_turn');
+    await expect(pending).resolves.toMatchObject({ stopReason: 'end_turn' });
     const messages = harness.events
       .filter((record) => record.event === 'agent.update')
       .map((record) => record.params as { update: { sessionUpdate: string; content?: unknown } })
@@ -275,7 +286,7 @@ describe('AgentManager', () => {
 
     await harness.manager.cancel(sessionId);
 
-    await expect(pending).resolves.toBe('cancelled');
+    await expect(pending).resolves.toMatchObject({ stopReason: 'cancelled' });
   });
 
   it('spawns the agent in the session folder without the .siq path in its arguments', async () => {
@@ -289,7 +300,7 @@ describe('AgentManager', () => {
     expect(call?.args).toEqual(profile.args);
     expect(call?.options.cwd).toBe(join(harness.dataDir, 'sessions', sessionId));
     expect(call?.args.some((argument) => argument.endsWith('.siq'))).toBe(false);
-    expect(call?.options.env?.PATH).toBe(process.env.PATH);
+    expect(envValue(call?.options.env, 'PATH')).toBe(envValue(process.env, 'PATH'));
 
     const sessionDir = await stat(join(harness.dataDir, 'sessions', sessionId));
     expect(sessionDir.isDirectory()).toBe(true);

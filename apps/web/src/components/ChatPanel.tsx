@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import type { JournalEntry, TreeNode } from '@siqraft/core';
+import type { TreeNode } from '@siqraft/core';
 import { opNameFromToolName } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
@@ -9,6 +9,7 @@ import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
 import { useChatState, type ChatStore } from '../chat/chat-store.js';
+import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import type {
   ChatItem,
   ChatNodeRef,
@@ -26,7 +27,6 @@ export interface ChatPanelProps {
   readonly store: ChatStore;
   readonly docId: string | null;
   readonly tree: TreeNode | null;
-  readonly history: readonly JournalEntry[];
   readonly onSelectNode: (id: string) => void;
   readonly onRevertTurn: (group: string) => Promise<boolean>;
 }
@@ -96,51 +96,6 @@ function toolStatusIcon(status: ToolStatus): 'check' | 'alertCircle' | 'clock' {
     case 'pending':
       return 'clock';
   }
-}
-
-/** Prompt text as AgentManager stores it in the journal group label. */
-function turnLabel(text: string): string {
-  return text.trim().slice(0, 120);
-}
-
-/**
- * Links user messages to completed agent turns by their prompt label. The
- * journal keeps the group when a turn is reverted, so the UI owns that state.
- */
-function turnGroups(
-  items: readonly ChatItem[],
-  history: readonly JournalEntry[],
-): ReadonlyMap<number, string> {
-  const byLabel = new Map<string, string[]>();
-  const seen = new Set<string>();
-  for (const entry of history) {
-    if (!entry.author.startsWith('agent:') || entry.label === undefined || seen.has(entry.group)) {
-      continue;
-    }
-    seen.add(entry.group);
-    const group = entry.label;
-    const list = byLabel.get(group);
-    if (list === undefined) {
-      byLabel.set(group, [entry.group]);
-    } else {
-      list.push(entry.group);
-    }
-  }
-
-  const used = new Set<string>();
-  const links = new Map<number, string>();
-  items.forEach((item, index) => {
-    if (item.kind !== 'user') {
-      return;
-    }
-    const candidates = byLabel.get(turnLabel(item.text));
-    const group = candidates?.find((candidate) => !used.has(candidate));
-    if (group !== undefined) {
-      used.add(group);
-      links.set(index, group);
-    }
-  });
-  return links;
 }
 
 function PlanCard({ item }: { readonly item: PlanChatItem }) {
@@ -274,7 +229,6 @@ export function ChatPanel({
   store,
   docId,
   tree,
-  history,
   onSelectNode,
   onRevertTurn,
 }: ChatPanelProps) {
@@ -286,11 +240,12 @@ export function ChatPanel({
   const index = useMemo(() => buildIndex(tree), [tree]);
   const profile = state.profiles.find((candidate) => candidate.id === state.selectedProfileId);
   const canStart = docId !== null && profile !== undefined && profile.installed;
-  const turns = useMemo(() => turnGroups(state.items, history), [history, state.items]);
-  const currentTurn = state.status === 'thinking' ? [...turns.values()].at(-1) : undefined;
   const turnEnds = useMemo(() => {
     const ends = new Map<number, string>();
-    for (const [start, group] of turns) {
+    state.items.forEach((item, start) => {
+      if (item.kind !== 'user' || item.group === null) {
+        return;
+      }
       let end = state.items.length - 1;
       for (let next = start + 1; next < state.items.length; next += 1) {
         if (state.items[next]?.kind === 'user') {
@@ -298,10 +253,10 @@ export function ChatPanel({
           break;
         }
       }
-      ends.set(end, group);
-    }
+      ends.set(end, item.group);
+    });
     return ends;
-  }, [state.items, turns]);
+  }, [state.items]);
 
   const revertTurn = async (group: string): Promise<void> => {
     if (reverting !== null || reverted.has(group)) {
@@ -314,6 +269,7 @@ export function ChatPanel({
       setReverted((current) => new Set(current).add(group));
     }
   };
+  const permission = state.permissions[0] ?? null;
 
   useEffect(() => {
     void store.loadProfiles();
@@ -330,7 +286,17 @@ export function ChatPanel({
       return;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && store.getState().status === 'thinking') {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      const current = store.getState();
+      if (current.permissions.length > 0) {
+        // Closing the permission dialog refuses the request (INV-A7).
+        event.preventDefault();
+        void store.denyPermission();
+        return;
+      }
+      if (current.status === 'thinking') {
         event.preventDefault();
         void store.cancel();
       }
@@ -484,7 +450,7 @@ export function ChatPanel({
                   onSelectNode={onSelectNode}
                   agentName={profile?.title ?? t('agent')}
                 />
-                {group === undefined || group === currentTurn ? null : (
+                {group === undefined ? null : (
                   <div className={styles.turnRevert}>
                     <button
                       type="button"
@@ -588,6 +554,14 @@ export function ChatPanel({
           </div>
         </div>
       </div>
+      {permission === null ? null : (
+        <PermissionDialog
+          request={permission}
+          agentTitle={profile?.title ?? t('agent')}
+          onSelect={(optionId) => void store.answerPermission(optionId)}
+          onClose={() => void store.denyPermission()}
+        />
+      )}
     </aside>
   );
 }

@@ -45,12 +45,14 @@ export interface ServerOptions {
   readonly openPath?: string;
   /**
    * Path to the CLI entry started as `siqraft mcp --live`. Defaults to
-   * `packages/cli/dist/main.js`; P02 supplies the packaged `resources/bin/siqraft`
-   * wrapper together with `nodeCommand: '/bin/sh'`.
+   * `packages/cli/dist/main.js`; P02/W02 supply the packaged
+   * `resources/bin/siqraft[.cmd]` wrapper together with its launcher.
    */
   readonly cliMain?: string;
-  /** Shell or Node executable for the live MCP server; defaults to the current one. */
+  /** Launcher for the live MCP server; defaults to the current Node executable. */
   readonly nodeCommand?: string;
+  /** Arguments before `cliMain`, e.g. `['/c']` for the Windows `.cmd` shim. */
+  readonly cliArgs?: readonly string[];
   /** Test seams. */
   readonly fs?: FsAdapter;
   readonly codec?: PackageCodec;
@@ -64,15 +66,21 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-/** Per-user application data directory; P05 may move it to platform paths. */
-export function defaultDataDir(): string {
-  if (process.env['XDG_DATA_HOME'] !== undefined) {
-    return join(process.env['XDG_DATA_HOME'], 'siqraft');
+/** Per-user application data directory. */
+export function defaultDataDir(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (platform === 'win32') {
+    const localAppData = env['LOCALAPPDATA'];
+    return localAppData === undefined || localAppData === ''
+      ? join(homedir(), 'AppData', 'Local', 'Siqraft')
+      : join(localAppData, 'Siqraft');
   }
-  if (process.platform === 'win32' && process.env['LOCALAPPDATA'] !== undefined) {
-    return join(process.env['LOCALAPPDATA'], 'siqraft');
+  if (env['XDG_DATA_HOME'] !== undefined && env['XDG_DATA_HOME'] !== '') {
+    return join(env['XDG_DATA_HOME'], 'siqraft');
   }
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
     return join(homedir(), 'Library', 'Application Support', 'siqraft');
   }
   return join(homedir(), '.local', 'share', 'siqraft');
@@ -103,6 +111,7 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     bridge,
     cliMain: opts.cliMain ?? DEFAULT_CLI_MAIN,
     ...(opts.nodeCommand === undefined ? {} : { nodeCommand: opts.nodeCommand }),
+    ...(opts.cliArgs === undefined ? {} : { cliArgs: opts.cliArgs }),
     profiles: await profiles.all(),
     events: (event, params) => broadcast(event, params),
   });

@@ -10,7 +10,9 @@
  *   servers and reports `tool_call` / `tool_call_update`;
  * - `permission <title>` — `session/request_permission`; the step passes only
  *   when the client selects an `allow_*` option, otherwise the turn ends with
- *   `end_turn` (a `cancelled` outcome aborts the turn as cancelled);
+ *   `end_turn` (a `cancelled` outcome aborts the turn as cancelled). A JSON
+ *   object instead of a title adds details for the dialog:
+ *   `{ "title", "rawInput"?, "content"? }`;
  * - `sleep <ms>` — waits, cancellable via `session/cancel`;
  * - `crash` — exits with code 1;
  * - `end <stopReason>` — ends the turn with that stop reason.
@@ -39,7 +41,12 @@ type Step =
   | { kind: 'say'; text: string }
   | { kind: 'plan'; entries: acp.PlanEntry[] }
   | { kind: 'tool'; tool: string; args: Record<string, unknown> }
-  | { kind: 'permission'; title: string }
+  | {
+      kind: 'permission';
+      title: string;
+      rawInput?: unknown;
+      content?: acp.ToolCallContent[];
+    }
   | { kind: 'sleep'; ms: number }
   | { kind: 'crash' }
   | { kind: 'end'; stopReason: acp.StopReason };
@@ -106,8 +113,27 @@ function parseStep(line: string): Step {
       }
       return { kind: 'tool', tool, args };
     }
-    case 'permission':
-      return { kind: 'permission', title: rest };
+    case 'permission': {
+      const trimmed = rest.trim();
+      if (!trimmed.startsWith('{')) {
+        return { kind: 'permission', title: rest };
+      }
+      const parsed: unknown = JSON.parse(trimmed);
+      if (!isRecord(parsed)) {
+        throw new Error(`permission expects a title or a JSON object: ${line}`);
+      }
+      const title = typeof parsed['title'] === 'string' ? parsed['title'] : '';
+      const content = parsed['content'];
+      if (content !== undefined && !Array.isArray(content)) {
+        throw new Error(`permission content must be an array: ${line}`);
+      }
+      return {
+        kind: 'permission',
+        title,
+        ...(parsed['rawInput'] === undefined ? {} : { rawInput: parsed['rawInput'] }),
+        ...(content === undefined ? {} : { content: content as acp.ToolCallContent[] }),
+      };
+    }
     case 'sleep': {
       const ms = Number(rest);
       if (!Number.isFinite(ms) || ms < 0) {
@@ -274,9 +300,15 @@ async function runSteps(
         const response = await Promise.race([
           client.request(acp.methods.client.session.requestPermission, {
             sessionId: session.id,
-            toolCall: { toolCallId: `permission-${++toolCallIds.next}`, title: step.title },
+            toolCall: {
+              toolCallId: `permission-${++toolCallIds.next}`,
+              title: step.title,
+              ...(step.rawInput === undefined ? {} : { rawInput: step.rawInput }),
+              ...(step.content === undefined ? {} : { content: step.content }),
+            },
             options: [
               { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+              { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },
               { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
             ],
           }),
@@ -285,7 +317,7 @@ async function runSteps(
         if (response.outcome.outcome === 'cancelled') {
           throw new CancelledError();
         }
-        if (response.outcome.optionId !== 'allow') {
+        if (response.outcome.optionId !== 'allow' && response.outcome.optionId !== 'allow-always') {
           return 'end_turn';
         }
         break;

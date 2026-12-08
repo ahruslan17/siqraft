@@ -189,7 +189,7 @@ describe('agent bridge over siqraft mcp --live', () => {
     expect(structured<{ error: { code: string } }>(revoked).error.code).toBe('auth.denied');
   });
 
-  it('rejects media paths outside the session folder and symlinks that escape it', async () => {
+  it('rejects media paths outside the session folder', async () => {
     const harness = await startHarness();
     const client = await connectLive(harness);
     const sessionDir = join(harness.dataDir, 'sessions', 'test');
@@ -201,9 +201,6 @@ describe('agent bridge over siqraft mcp --live', () => {
     const outside = join(harness.dataDir, 'outside.png');
     await writeFile(outside, new Uint8Array([137, 80, 78, 71]));
 
-    const escape = join(sessionDir, 'escape.png');
-    await symlink(outside, escape);
-
     const added = await client.callTool({
       name: 'op_media_add',
       arguments: { category: 'Images', name: 'inside.png', path: inside },
@@ -214,20 +211,48 @@ describe('agent bridge over siqraft mcp --live', () => {
       name: 'inside.png',
     });
 
-    for (const path of [outside, escape]) {
+    const denied = await client.callTool({
+      name: 'op_media_add',
+      arguments: { category: 'Images', name: 'outside.png', path: outside },
+    });
+    expect(denied.isError).toBe(true);
+    expect(structured<{ error: { code: string } }>(denied).error.code).toBe(
+      'media.pathOutsideSession',
+    );
+
+    const handle = harness.documents.get(harness.docId);
+    expect(handle?.doc.pkg.media.Images.map((entry) => entry.name)).toEqual(['inside.png']);
+  });
+
+  // Creating a symlink on Windows needs SeCreateSymbolicLinkPrivilege
+  // (administrator or Developer Mode), which the hosted runner does not have.
+  it.skipIf(process.platform === 'win32')(
+    'rejects symlinks that escape the session folder',
+    async () => {
+      const harness = await startHarness();
+      const client = await connectLive(harness);
+      const sessionDir = join(harness.dataDir, 'sessions', 'test');
+      await mkdir(sessionDir, { recursive: true });
+
+      const outside = join(harness.dataDir, 'outside.png');
+      await writeFile(outside, new Uint8Array([137, 80, 78, 71]));
+
+      const escape = join(sessionDir, 'escape.png');
+      await symlink(outside, escape);
+
       const denied = await client.callTool({
         name: 'op_media_add',
-        arguments: { category: 'Images', name: 'escape.png', path },
+        arguments: { category: 'Images', name: 'escape.png', path: escape },
       });
       expect(denied.isError).toBe(true);
       expect(structured<{ error: { code: string } }>(denied).error.code).toBe(
         'media.pathOutsideSession',
       );
-    }
 
-    const handle = harness.documents.get(harness.docId);
-    expect(handle?.doc.pkg.media.Images.map((entry) => entry.name)).toEqual(['inside.png']);
-  });
+      const handle = harness.documents.get(harness.docId);
+      expect(handle?.doc.pkg.media.Images).toEqual([]);
+    },
+  );
 
   it('reports validator issues through the live validate tool', async () => {
     const harness = await startHarness();

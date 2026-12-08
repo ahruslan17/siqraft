@@ -116,7 +116,7 @@ const validCases: Record<MethodName, Case> = {
   },
   'agent.prompt': {
     params: { sessionId: 's1', prompt: [{ type: 'text', text: 'Add a round' }] },
-    result: { stopReason: 'end_turn' },
+    result: { stopReason: 'end_turn', group: 'turn-1-abc' },
   },
   'agent.cancel': {
     params: { sessionId: 's1' },

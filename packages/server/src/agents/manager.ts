@@ -44,14 +44,25 @@ export type SpawnAgent = (
   options: SpawnOptions,
 ) => ChildProcess;
 
+/** Result of one prompt; the group is the closed journal group of the turn. */
+export interface PromptOutcome {
+  readonly stopReason: acp.StopReason;
+  readonly group: string;
+}
+
 export interface AgentManagerOptions {
   /** Application data directory; session folders live in `<dataDir>/sessions`. */
   readonly dataDir: string;
   readonly bridge: AgentManagerBridge;
   /** Absolute path to the CLI entry that exposes `siqraft mcp --live`. */
   readonly cliMain: string;
-  /** Node executable used to start the live MCP server; defaults to the current one. */
+  /** Launcher for the live MCP server; defaults to the current Node executable. */
   readonly nodeCommand?: string;
+  /**
+   * Arguments before `cliMain` in the MCP server command; `['/c']` when the CLI
+   * entry is a Windows `.cmd` shim started through `cmd.exe`.
+   */
+  readonly cliArgs?: readonly string[];
   /** Profiles resolvable by `agent.start`; A04 supplies the built-in and custom list. */
   readonly profiles?: readonly AgentProfile[];
   readonly events?: AgentEventEmitter;
@@ -137,6 +148,7 @@ export class AgentManager {
   private readonly bridge: AgentManagerBridge;
   private readonly cliMain: string;
   private readonly nodeCommand: string;
+  private readonly cliArgs: readonly string[];
   private readonly events: AgentEventEmitter | undefined;
   private readonly permissionTimeoutMs: number;
   private readonly spawn: SpawnAgent;
@@ -148,6 +160,7 @@ export class AgentManager {
     this.bridge = options.bridge;
     this.cliMain = options.cliMain;
     this.nodeCommand = options.nodeCommand ?? process.execPath;
+    this.cliArgs = options.cliArgs ?? [];
     this.events = options.events;
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
     this.spawn = options.spawn ?? spawn;
@@ -290,7 +303,7 @@ export class AgentManager {
       const mcpServer: acp.McpServerStdio = {
         name: 'siqraft',
         command: this.nodeCommand,
-        args: [this.cliMain, 'mcp', '--live', endpoint, '--token', token],
+        args: [...this.cliArgs, this.cliMain, 'mcp', '--live', endpoint, '--token', token],
         env: [],
       };
       const created = await connection.agent.request(acp.methods.agent.session.new, {
@@ -311,7 +324,7 @@ export class AgentManager {
   }
 
   /** Sends one prompt as a single closed bridge group. */
-  async prompt(sessionId: string, prompt: readonly acp.ContentBlock[]): Promise<acp.StopReason> {
+  async prompt(sessionId: string, prompt: readonly acp.ContentBlock[]): Promise<PromptOutcome> {
     const session = this.requireRunning(sessionId);
     if (session.turnGroup !== undefined) {
       throw new Error(`Agent session already has a turn in progress: ${sessionId}`);
@@ -325,7 +338,7 @@ export class AgentManager {
         sessionId: session.acpSessionId,
         prompt: prompt as acp.ContentBlock[],
       });
-      return response.stopReason;
+      return { stopReason: response.stopReason, group };
     } catch (error) {
       if (session.status !== 'running' || session.exitReason !== null) {
         throw new AgentError(

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Binary package fixtures must never be touched by eol/encoding conversion.
+*.siq binary

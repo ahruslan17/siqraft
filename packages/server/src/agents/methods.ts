@@ -26,11 +26,12 @@ export function agentMethods(manager: AgentManager): AgentMethodHandlers {
     'agent.start': async ({ profileId, docId }) => ({
       sessionId: await manager.startByProfileId(profileId, docId),
     }),
-    'agent.prompt': async ({ sessionId, prompt }) => ({
+    'agent.prompt': async ({ sessionId, prompt }) => {
       // ACP may add content block types; the protocol schema keeps them loose,
       // so they are forwarded to the agent verbatim.
-      stopReason: await manager.prompt(sessionId, prompt as unknown as acp.ContentBlock[]),
-    }),
+      const result = await manager.prompt(sessionId, prompt as unknown as acp.ContentBlock[]);
+      return { stopReason: result.stopReason, group: result.group };
+    },
     'agent.cancel': async ({ sessionId }) => {
       await manager.cancel(sessionId);
       return {};

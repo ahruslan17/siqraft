@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { OpCall, SearchMatch } from '@siqraft/core';
 
+import { AboutDialog } from './about/AboutDialog.js';
 import { createBackend } from './backend/index.js';
 import type { UiBackend } from './backend/types.js';
 import { ChatStore } from './chat/chat-store.js';
@@ -36,6 +37,7 @@ export function App() {
   const [chatOpen, setChatOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [view, setView] = useState<'editor' | 'media'>('editor');
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
@@ -195,6 +197,7 @@ export function App() {
       onSaveAs: handleSaveAs,
       onUndo: () => void docStore.undo(),
       onRedo: () => void docStore.redo(),
+      onAbout: () => setAboutOpen(true),
       onOpenFile: (path) => void openPath(path),
     });
   }, [desktop, state.path, state.snapshot?.name]);
@@ -216,6 +219,7 @@ export function App() {
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
           mediaActive={view === 'media'}
           onMedia={toggleMedia}
+          onAbout={() => setAboutOpen(true)}
         />
 
         {state.error !== null ? (
@@ -297,7 +301,6 @@ export function App() {
               store={chatStore}
               docId={state.docId}
               tree={state.tree}
-              history={state.history}
               onSelectNode={(id) => docStore.select(id)}
               onRevertTurn={revertGroup}
             />
@@ -314,6 +317,7 @@ export function App() {
         />
 
         <SaveDialogs flow={saveFlow} />
+        <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       </div>
     </div>
   );

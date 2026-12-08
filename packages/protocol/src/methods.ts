@@ -188,7 +188,11 @@ export const METHODS = {
       sessionId: SessionIdSchema,
       prompt: z.array(ContentBlockSchema),
     }),
-    result: z.strictObject({ stopReason: StopReasonSchema }),
+    result: z.strictObject({
+      stopReason: StopReasonSchema,
+      /** Journal group of the turn, for rolling the turn back from chat (A07). */
+      group: z.string().min(1),
+    }),
   },
   'agent.cancel': {
     params: z.strictObject({ sessionId: SessionIdSchema }),
