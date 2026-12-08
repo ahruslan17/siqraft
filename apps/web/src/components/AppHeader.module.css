@@ -63,6 +63,19 @@
   flex: none;
 }
 
+.historyActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 3px;
+}
+
+.historyActive {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+}
+
 @media (max-width: 1100px) {
   .hideNarrow {
     display: none;

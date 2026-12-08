@@ -137,6 +137,15 @@ function permissionEvents(harness: Harness): Array<{
     .map((record) => record.params as { sessionId: string; requestId: string });
 }
 
+/** Windows environment variable names are case-insensitive in the OS API. */
+function envValue(env: NodeJS.ProcessEnv | undefined, name: string): string | undefined {
+  if (env === undefined) {
+    return undefined;
+  }
+  const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+}
+
 describe('AgentManager', () => {
   it('applies a tool change as one closed agent group with the agent author', async () => {
     const harness = await startHarness();
@@ -287,7 +296,7 @@ describe('AgentManager', () => {
     expect(call?.args).toEqual(profile.args);
     expect(call?.options.cwd).toBe(join(harness.dataDir, 'sessions', sessionId));
     expect(call?.args.some((argument) => argument.endsWith('.siq'))).toBe(false);
-    expect(call?.options.env?.PATH).toBe(process.env.PATH);
+    expect(envValue(call?.options.env, 'PATH')).toBe(envValue(process.env, 'PATH'));
 
     const sessionDir = await stat(join(harness.dataDir, 'sessions', sessionId));
     expect(sessionDir.isDirectory()).toBe(true);

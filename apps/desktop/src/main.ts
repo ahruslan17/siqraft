@@ -9,6 +9,7 @@ import { aboutInfo, openDataDir } from './about.js';
 import { openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
+import { packagedCli } from './packaging.js';
 
 /** `apps/web/dist` relative to the compiled `apps/desktop/dist/main.js`. */
 const WEB_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -24,6 +25,12 @@ const IPC = {
   aboutInfo: 'about:info',
   aboutOpenDataDir: 'about:open-data-dir',
 } as const;
+
+/**
+ * E2E only: the Playwright suite cannot drive the native save dialog, so it
+ * pre-answers it with this path. Regular launches never set the variable.
+ */
+const E2E_SAVE_PATH_ENV = 'SIQRAFT_E2E_SAVE_PATH';
 
 let window: BrowserWindow | null = null;
 let server: RunningServer | null = null;
@@ -91,18 +98,23 @@ async function start(): Promise<void> {
 }
 
 async function startServer(openPath: string | undefined): Promise<RunningServer> {
+  // In a package the CLI lives in `resources/bin/siqraft` and runs Electron as
+  // Node; in a checkout `createServer` uses `packages/cli/dist/main.js`.
+  const cli = app.isPackaged ? packagedCli(process.resourcesPath, process.platform) : undefined;
+  const options = {
+    port: 0,
+    webDir: WEB_DIR,
+    ...(cli === undefined ? {} : cli),
+    ...(openPath === undefined ? {} : { openPath }),
+  };
   try {
-    return await createServer({
-      port: 0,
-      webDir: WEB_DIR,
-      ...(openPath === undefined ? {} : { openPath }),
-    });
+    return await createServer(options);
   } catch (error) {
     if (openPath === undefined) {
       throw error;
     }
     dialog.showErrorBox('Siqraft', `Could not open ${openPath}\n\n${messageOf(error)}`);
-    return createServer({ port: 0, webDir: WEB_DIR });
+    return createServer({ port: 0, webDir: WEB_DIR, ...(cli === undefined ? {} : cli) });
   }
 }
 
@@ -196,6 +208,10 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(IPC.dialogSave, async (event, defaultName: unknown): Promise<string | null> => {
+    const e2ePath = process.env[E2E_SAVE_PATH_ENV];
+    if (e2ePath !== undefined && e2ePath !== '') {
+      return e2ePath;
+    }
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options = {
       title: menuLabels(app.getLocale()).dialogSaveTitle,

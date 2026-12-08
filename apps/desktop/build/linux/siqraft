@@ -1,0 +1,22 @@
+#!/bin/sh
+# Siqraft CLI launcher for the packaged application (P02).
+#
+# The Electron binary behaves like plain Node when ELECTRON_RUN_AS_NODE is set,
+# so the packaged `siqraft` runs the same CLI code as `packages/cli`:
+#   <resources>/bin/siqraft mcp --live <endpoint> --token <token>
+# AgentManager starts this script through `/bin/sh`, so the executable bit is
+# not required; it is kept so the wrapper also works when invoked directly.
+set -eu
+
+self=$0
+case $self in
+  */*) ;;
+  *) self=$(command -v -- "$self") ;;
+esac
+bin_dir=$(CDPATH='' cd -- "$(dirname -- "$self")" && pwd -P)
+resources=$(dirname -- "$bin_dir")
+
+# `deb`: /opt/Siqraft/{siqraft,resources/bin/siqraft}
+# `AppImage`: <AppDir>/{siqraft,resources/bin/siqraft}
+exec env ELECTRON_RUN_AS_NODE=1 "$resources/../siqraft" \
+  "$resources/app.asar/node_modules/@siqraft/cli/dist/main.js" "$@"

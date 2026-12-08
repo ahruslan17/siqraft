@@ -34,6 +34,7 @@ import {
   splitList,
   type AnswerType,
 } from './helpers.js';
+import { TypeParams } from './type-params/TypeParams.js';
 import styles from './QuestionEditor.module.css';
 
 export interface QuestionEditorProps {
@@ -119,12 +120,6 @@ export function QuestionEditor({
   const content = questionContentItems(question);
   const answerType = answerTypeOf(question);
   const options = answerOptionsOf(question);
-  const paramsHint =
-    question.type === 'stake' || question.type === 'stakeAll'
-      ? t('typeParamsStakeHint')
-      : question.type === ''
-        ? t('typeParamsNoneHint')
-        : t('typeParamsSetHint');
 
   const setPrice = (value: string): void => {
     if (value === String(question.price)) {
@@ -369,15 +364,7 @@ export function QuestionEditor({
           </div>
         </div>
 
-        <div className={ui.card}>
-          <div className={ui.cardHead}>{t('typeParams')}</div>
-          <div className={ui.cardBody}>
-            <div className={styles.hint}>
-              <Icon name="info" size={14} />
-              <span>{paramsHint}</span>
-            </div>
-          </div>
-        </div>
+        <TypeParams question={question} issues={issues} onApply={onApply} />
 
         <div className={ui.card}>
           <div className={ui.cardHead}>

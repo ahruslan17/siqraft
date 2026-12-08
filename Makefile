@@ -8,12 +8,13 @@ ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02
 PLAY_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02b
 
 NODE ?= node
+ELECTRON_VERSION ?= $(shell $(NODE) -p "require('./package.json').devDependencies.electron")
 ORACLE_DLL ?= tools/oracle/bin/Release/net10.0/oracle.dll
 L05_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/L05
 L05_PACKAGE ?= $(L05_ARTIFACTS_DIR)/siqraft-smoke.siq
 L05_REPORT ?= $(L05_ARTIFACTS_DIR)/report.md
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp
+.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop
 
 install:
 	$(NPM) ci
@@ -42,6 +43,19 @@ fmt-check:
 # static web build. Fails on unknown or copyleft licenses.
 licenses:
 	$(NODE) scripts/licenses.mjs
+
+dist-linux:
+	$(NPM) run dist:linux
+
+# P03: packaged Electron e2e. P04 adds dist-smoke as a separate target.
+e2e-desktop:
+	$(NPM) run build -w @siqraft/desktop
+	$(NPM) run icons -w @siqraft/desktop
+	$(NPM) run pack:app -w @siqraft/desktop
+	cd apps/desktop && ../../node_modules/.bin/electron-builder --dir --linux \
+		--config electron-builder.yml --config.electronVersion=$(ELECTRON_VERSION)
+	DOTNET="$(DOTNET)" SIQRAFT_ORACLE_DLL="$(CURDIR)/$(ORACLE_DLL)" \
+		xvfb-run -a ./node_modules/.bin/playwright test --config apps/desktop/playwright.config.ts
 
 oracle:
 	$(DOTNET) build -c Release tools/oracle -p:SiRepoPath=$(SI_REPO)

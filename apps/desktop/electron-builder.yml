@@ -1,0 +1,69 @@
+# electron-builder configuration for Linux packages (P02).
+#
+# `npm run dist:linux` (repository root) builds `@siqraft/desktop`, generates the
+# icons, assembles `build/app` and runs electron-builder with this file.
+#
+# `build/app` is a flat `node_modules` tree produced by `scripts/pack.mjs`:
+# electron-builder cannot follow npm workspace symlinks, so every workspace
+# package is copied under its package name and the app main file is
+# `node_modules/@siqraft/desktop/dist/main.js`.
+appId: io.github.siqraft
+productName: Siqraft
+copyright: Copyright © Siqraft contributors
+
+directories:
+  app: build/app
+  buildResources: build
+  output: ../../dist
+
+# The staging tree already contains only production dependencies.
+npmRebuild: false
+files:
+  - '**/*'
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  - '!**/*.test.js'
+
+asar: true
+
+fileAssociations:
+  - ext: siq
+    name: SIGame package
+    description: SIGame quiz package
+    mimeType: application/x-siq
+    role: Editor
+
+linux:
+  target:
+    - deb
+    - AppImage
+  executableName: siqraft
+  category: Game
+  icon: icons
+  synopsis: SIGame package editor
+  description: Editor for SIGame quiz packages (.siq) with an AI agent chat.
+  maintainer: Siqraft contributors <siqraft@localhost>
+  extraResources:
+    - from: build/linux/siqraft
+      to: bin/siqraft
+    - from: build/linux/siqraft.apparmor
+      to: siqraft.apparmor
+
+deb:
+  priority: optional
+  depends:
+    - libgtk-3-0
+    - libnss3
+    - libxss1
+    - libasound2 | libasound2t64
+
+# `deb.afterInstall` is left unset on purpose: electron-builder's default script
+# registers /usr/bin/siqraft, installs the bundled AppArmor profile (Ubuntu 24.04)
+# and gives chrome-sandbox the SUID bit when user namespaces are unavailable.
+# Our own script would have dropped those steps.
+
+appImage:
+  artifactName: Siqraft-${version}.${ext}
+  # No `--no-sandbox` in the desktop entry: the generated AppRun already adds it
+  # only when the kernel has no unprivileged user namespaces (P02 sandbox rule).
+  executableArgs: []

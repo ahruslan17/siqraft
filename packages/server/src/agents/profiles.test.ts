@@ -34,18 +34,23 @@ function pathWith(directory: string): NodeJS.ProcessEnv {
   return { PATH: `${directory}:${process.env['PATH'] ?? ''}` };
 }
 
+// The fixture commands are POSIX shell scripts made executable with chmod;
+// creating an equivalent launcher on Windows is separate work.
 describe('detectAgent', () => {
-  it('finds a command in PATH and reads its version', async () => {
-    const directory = await temporaryDirectory();
-    await fakeCommand(directory, 'fake-acp', 'echo "fake-acp 1.2.3"');
+  it.skipIf(process.platform === 'win32')(
+    'finds a command in PATH and reads its version',
+    async () => {
+      const directory = await temporaryDirectory();
+      await fakeCommand(directory, 'fake-acp', 'echo "fake-acp 1.2.3"');
 
-    const result = await detectAgent(
-      { command: 'fake-acp', args: ['--version'] },
-      { env: pathWith(directory) },
-    );
+      const result = await detectAgent(
+        { command: 'fake-acp', args: ['--version'] },
+        { env: pathWith(directory) },
+      );
 
-    expect(result).toEqual({ installed: true, version: 'fake-acp 1.2.3' });
-  });
+      expect(result).toEqual({ installed: true, version: 'fake-acp 1.2.3' });
+    },
+  );
 
   it('reports a missing command without throwing', async () => {
     const result = await detectAgent({ command: 'siqraft-no-such-agent' });
@@ -54,29 +59,35 @@ describe('detectAgent', () => {
     expect(result.error).toBe('notFound');
   });
 
-  it('kills a detection command that exceeds the timeout', async () => {
-    const directory = await temporaryDirectory();
-    await fakeCommand(directory, 'slow-acp', 'sleep 5');
+  it.skipIf(process.platform === 'win32')(
+    'kills a detection command that exceeds the timeout',
+    async () => {
+      const directory = await temporaryDirectory();
+      await fakeCommand(directory, 'slow-acp', 'sleep 5');
 
-    const result = await detectAgent(
-      { command: 'slow-acp', args: [] },
-      { env: pathWith(directory), timeoutMs: 50 },
-    );
+      const result = await detectAgent(
+        { command: 'slow-acp', args: [] },
+        { env: pathWith(directory), timeoutMs: 50 },
+      );
 
-    expect(result).toEqual({ installed: false, error: 'timeout' });
-  });
+      expect(result).toEqual({ installed: false, error: 'timeout' });
+    },
+  );
 
-  it('keeps a command that exits non-zero as installed but without a version', async () => {
-    const directory = await temporaryDirectory();
-    await fakeCommand(directory, 'broken-acp', 'exit 7');
+  it.skipIf(process.platform === 'win32')(
+    'keeps a command that exits non-zero as installed but without a version',
+    async () => {
+      const directory = await temporaryDirectory();
+      await fakeCommand(directory, 'broken-acp', 'exit 7');
 
-    const result = await detectAgent(
-      { command: 'broken-acp', args: [] },
-      { env: pathWith(directory) },
-    );
+      const result = await detectAgent(
+        { command: 'broken-acp', args: [] },
+        { env: pathWith(directory) },
+      );
 
-    expect(result).toEqual({ installed: true, error: 'exited with code 7' });
-  });
+      expect(result).toEqual({ installed: true, error: 'exited with code 7' });
+    },
+  );
 });
 
 describe('CustomProfileStore', () => {

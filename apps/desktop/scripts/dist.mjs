@@ -1,0 +1,37 @@
+/**
+ * Runs electron-builder for the Linux targets (P02).
+ *
+ * `electron` is a root devDependency, not a dependency of the staging tree, so
+ * the version is passed explicitly instead of being guessed from `build/app`.
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const APP_ROOT = resolve(HERE, '..');
+const REPO_ROOT = resolve(APP_ROOT, '../..');
+
+const root = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
+const electronVersion = root.devDependencies?.electron;
+if (typeof electronVersion !== 'string') {
+  throw new Error('package.json devDependencies.electron is required for packaging');
+}
+
+const builder = join(REPO_ROOT, 'node_modules', '.bin', 'electron-builder');
+const result = spawnSync(
+  builder,
+  [
+    '--linux',
+    '--config',
+    join(APP_ROOT, 'electron-builder.yml'),
+    `--config.electronVersion=${electronVersion}`,
+  ],
+  { cwd: APP_ROOT, stdio: 'inherit' },
+);
+
+if (result.error !== undefined) {
+  throw result.error;
+}
+process.exit(result.status ?? 1);

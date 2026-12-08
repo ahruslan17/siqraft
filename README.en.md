@@ -2,32 +2,73 @@
 
 [Русский](README.md)
 
-[![CI](https://github.com/OWNER/siqraft/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/siqraft/actions/workflows/ci.yml)
+[![CI](https://github.com/ahruslan17/siqraft/actions/workflows/ci.yml/badge.svg)](https://github.com/ahruslan17/siqraft/actions/workflows/ci.yml)
 
 A question pack editor for SIGame (`.siq`) with an AI agent in chat. Build a pack
 by hand or let the agent handle the routine: “make a five-question theme about
 Prague”, “check the answers”, “find duplicates”.
 
-![About dialog with the version, licenses and data paths](docs/about.png)
+![Main screen: package tree, question editor and an agent turn in chat](docs/screenshot-main.png)
 
 - Tree of rounds, themes and questions, content and media editors.
 - Validator for the file format and SIGame limits before saving.
-- Agent chat: Claude Code, OpenCode, Codex CLI, Gemini CLI and other ACP clients.
+- Connect your own agent: Claude Code, OpenCode, Gemini CLI and other ACP
+  clients. Subscription or API key — however your agent is configured.
 - CLI and MCP server: an agent can build a pack in a terminal without the UI.
-- Browser UI and a Linux (Ubuntu) app. Windows comes later.
+- Browser UI and Linux (Ubuntu) and Windows apps.
 
-Siqraft is an independent project, not affiliated with SIGame or SIQuester.
+Siqraft is an independent project, not affiliated with the authors of SIGame or
+SIQuester. Format compatibility is checked with the reference SIPackages library
+(MIT).
 
-## Install (Ubuntu)
+## Install on Linux (Ubuntu 22.04 / 24.04)
 
-Download the `.deb` or AppImage from the [releases page](https://github.com/OWNER/siqraft/releases).
+Two packages are built: `.deb` and AppImage. Both install the `Siqraft` app,
+icons, the `.siq` association (MIME `application/x-siq`) and the `siqraft` CLI
+(`siqraft mcp --file package.siq`, `siqraft serve`).
 
-- The `.deb` installs with the standard package manager and registers the `.siq`
-  association.
-- AppImage needs no installation. On Ubuntu 24.04 it requires FUSE
-  (`libfuse2t64`); without it, run with `--appimage-extract-and-run`.
-- Open a pack from “File → Open…”, from the file manager, or by double-clicking
-  a `.siq` file.
+### `.deb`
+
+```sh
+sudo apt install ./siqraft_<version>_amd64.deb
+```
+
+The package installs the app to `/opt/Siqraft`, the desktop entry to
+`/usr/share/applications`, icons to `/usr/share/icons/hicolor`, and the MIME
+description to `/usr/share/mime/packages`. The post-install script installs an
+AppArmor profile (Ubuntu 24.04) and, when the system lacks unprivileged user
+namespaces, enables SUID on `chrome-sandbox`; the CLI is available as
+`/usr/bin/siqraft`.
+
+Dependencies: `libgtk-3-0`, `libnss3`, `libxss1`, `libasound2` (or `libasound2t64`).
+
+### AppImage
+
+```sh
+chmod +x Siqraft-<version>.AppImage
+./Siqraft-<version>.AppImage
+```
+
+AppImage needs FUSE: `sudo apt install libfuse2t64` on Ubuntu 24.04,
+`libfuse2` on Ubuntu 22.04. Without FUSE, extract and run:
+
+```sh
+./Siqraft-<version>.AppImage --appimage-extract-and-run
+```
+
+On Ubuntu 24.04 AppArmor restricts unprivileged user namespaces, so the Chromium
+sandbox inside the AppImage does not start. The supported fix is an AppArmor
+profile: the template ships in `apps/desktop/build/linux/siqraft.apparmor` (and
+`resources/siqraft.apparmor` inside the package). Copy it, adjust the AppImage
+path and reload the profile:
+
+```sh
+sudo install -Dm644 siqraft.apparmor /etc/apparmor.d/siqraft
+sudo apparmor_parser -r /etc/apparmor.d/siqraft
+```
+
+`--no-sandbox` remains a last resort: the app keeps the sandbox on by default and
+AppRun adds the flag only when user namespaces are unavailable.
 
 The Windows build follows the first Ubuntu release.
 
@@ -87,8 +128,20 @@ npm run dist:linux
 `apps/web/public/third-party.txt`. The build fails when a dependency license is
 unknown or appears on the copyleft list.
 
+`npm run dist:linux` produces `dist/siqraft_<version>_amd64.deb` and
+`dist/Siqraft-<version>.AppImage`. Icons (16–512 px) are generated from
+`design/icon.svg`; the app is built from `apps/web/dist` and `packages/*/dist`,
+and the version comes from the root `package.json`.
+
 For development: `make install`, `npm run dev -w @siqraft/desktop`. Local browser
 mode: `npm run siqraft -- serve`.
+
+## About
+
+The About dialog shows the version, commit, links, third-party licenses, and the
+data and agent log paths.
+
+![About dialog](docs/about.png)
 
 ## License
 

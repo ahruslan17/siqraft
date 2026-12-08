@@ -8,3 +8,5 @@ playwright-report/
 *.tsbuildinfo
 tools/oracle/bin/
 tools/oracle/obj/
+apps/desktop/build/app/
+apps/desktop/build/icons/

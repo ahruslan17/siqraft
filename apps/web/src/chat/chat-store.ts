@@ -1,0 +1,485 @@
+import { useSyncExternalStore } from 'react';
+import type { MethodParams } from '@siqraft/protocol';
+
+import { BackendError } from '../backend/types.js';
+import type {
+  AgentProfileView,
+  AgentSessionUpdate,
+  ChatBackend,
+  ChatError,
+  ChatItem,
+  ChatNodeRef,
+  ChatState,
+  PlanEntryView,
+  PlanStatus,
+  ToolStatus,
+} from './types.js';
+
+const INITIAL: ChatState = {
+  profiles: [],
+  profilesLoaded: false,
+  selectedProfileId: null,
+  sessionId: null,
+  status: 'loading',
+  error: null,
+  items: [],
+  unavailable: false,
+};
+
+const TOOL_STATUSES: ReadonlySet<string> = new Set([
+  'pending',
+  'in_progress',
+  'completed',
+  'failed',
+]);
+
+const PLAN_STATUSES: ReadonlySet<string> = new Set([
+  'pending',
+  'in_progress',
+  'completed',
+  'cancelled',
+]);
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function optionalText(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function contentText(update: AgentSessionUpdate): string | null {
+  if (!('content' in update)) {
+    return null;
+  }
+  const content = update.content;
+  if (typeof content !== 'object' || content === null) {
+    return null;
+  }
+  const block = content as { type?: unknown; text?: unknown };
+  return block.type === 'text' ? optionalText(block.text) : null;
+}
+
+function toolStatus(value: unknown): ToolStatus | null {
+  return typeof value === 'string' && TOOL_STATUSES.has(value) ? (value as ToolStatus) : null;
+}
+
+function planStatus(value: unknown): PlanStatus {
+  return typeof value === 'string' && PLAN_STATUSES.has(value) ? (value as PlanStatus) : 'pending';
+}
+
+/** Finds the first `{id}` or `{path}` object inside an ACP payload. */
+export function nodeRefOf(value: unknown, depth = 0): ChatNodeRef | null {
+  if (depth > 6 || typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const id = optionalText(record['id']);
+  if (id !== null) {
+    return { id };
+  }
+  const path = optionalText(record['path']);
+  if (path !== null) {
+    return { path };
+  }
+  for (const child of Object.values(record)) {
+    const found = nodeRefOf(child, depth + 1);
+    if (found !== null) {
+      return found;
+    }
+  }
+  return null;
+}
+
+function inputSummary(rawInput: unknown, target: ChatNodeRef | null): string | null {
+  if (rawInput === undefined || rawInput === null || target !== null) {
+    return null;
+  }
+  try {
+    const text = JSON.stringify(rawInput);
+    return text.length > 120 ? `${text.slice(0, 117)}…` : text;
+  } catch {
+    return null;
+  }
+}
+
+function profileById(
+  profiles: readonly AgentProfileView[],
+  id: string | null,
+): AgentProfileView | undefined {
+  return id === null ? undefined : profiles.find((profile) => profile.id === id);
+}
+
+/**
+ * Chat state and `agent.*` calls for the A05 panel. The store is deliberately
+ * plain: React reads it through `useSyncExternalStore`, tests drive it with a
+ * fake backend and synchronous event sequences.
+ */
+export class ChatStore {
+  private state: ChatState = INITIAL;
+  private readonly listeners = new Set<() => void>();
+  private readonly unsubscribe: () => void;
+  /** Prompt text that the agent may echo as `user_message_chunk`. */
+  private promptEcho: string | null = null;
+  private nextItemId = 1;
+
+  constructor(private readonly backend: ChatBackend) {
+    this.state = {
+      ...INITIAL,
+      status: backend.kind === 'inprocess' ? 'idle' : 'loading',
+      unavailable: backend.kind === 'inprocess',
+    };
+    this.unsubscribe = backend.on('agent.update', (event) => {
+      if (event.sessionId !== this.state.sessionId) {
+        return;
+      }
+      this.applyUpdate(event.update);
+    });
+  }
+
+  getState = (): ChatState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  dispose(): void {
+    this.unsubscribe();
+    this.listeners.clear();
+  }
+
+  async loadProfiles(): Promise<void> {
+    if (this.state.profilesLoaded) {
+      return;
+    }
+    if (this.state.unavailable) {
+      this.set({ profilesLoaded: true, status: 'idle' });
+      return;
+    }
+
+    try {
+      const { profiles } = await this.backend['agent.profiles']({});
+      const selected = profiles.find((profile) => profile.installed) ?? profiles[0];
+      this.set({
+        profiles,
+        profilesLoaded: true,
+        selectedProfileId: selected?.id ?? null,
+        status: 'idle',
+        error: null,
+      });
+    } catch (error) {
+      this.set({
+        profilesLoaded: true,
+        status: 'idle',
+        error: classify(error, 'chatProfilesError'),
+      });
+    }
+  }
+
+  selectProfile(profileId: string): void {
+    if (profileById(this.state.profiles, profileId) === undefined) {
+      return;
+    }
+    this.set({ selectedProfileId: profileId, error: null });
+  }
+
+  async newChat(docId: string | null): Promise<void> {
+    if (this.state.unavailable) {
+      return;
+    }
+    if (docId === null) {
+      this.set({ error: { text: 'chatNoDocument', detail: null } });
+      return;
+    }
+
+    const profile = profileById(this.state.profiles, this.state.selectedProfileId);
+    if (profile === undefined) {
+      this.set({ error: { text: 'chatNoProfile', detail: null } });
+      return;
+    }
+    if (!profile.installed) {
+      this.set({ error: { text: 'chatProfileNotInstalled', detail: null } });
+      return;
+    }
+
+    const previous = this.state.sessionId;
+    if (previous !== null) {
+      try {
+        await this.backend['agent.stop']({ sessionId: previous });
+      } catch {
+        // A session that already exited needs no stop; starting still has to work.
+      }
+    }
+
+    this.promptEcho = null;
+    this.set({ status: 'starting', sessionId: null, items: [], error: null });
+    try {
+      const { sessionId } = await this.backend['agent.start']({
+        profileId: profile.id,
+        docId,
+      });
+      this.set({ sessionId, status: 'ready' });
+    } catch (error) {
+      this.set({ status: 'idle', error: classify(error, 'chatStartError') });
+    }
+  }
+
+  async send(text: string): Promise<void> {
+    const prompt = text.trim();
+    if (prompt === '' || this.state.unavailable) {
+      return;
+    }
+    const sessionId = this.state.sessionId;
+    if (sessionId === null) {
+      this.set({ error: { text: 'chatNoSession', detail: null } });
+      return;
+    }
+    if (this.state.status === 'thinking') {
+      return;
+    }
+
+    this.promptEcho = prompt;
+    this.append({ kind: 'user', id: this.takeId(), text: prompt });
+    this.set({ status: 'thinking', error: null });
+
+    const blocks: MethodParams<'agent.prompt'>['prompt'] = [{ type: 'text', text: prompt }];
+    try {
+      const { stopReason } = await this.backend['agent.prompt']({ sessionId, prompt: blocks });
+      if (stopReason === 'cancelled') {
+        this.append({ kind: 'notice', id: this.takeId(), tone: 'info', text: 'chatCancelled' });
+      }
+    } catch (error) {
+      this.set({ error: classify(error, 'chatPromptError') });
+    } finally {
+      this.promptEcho = null;
+      this.set({ status: 'ready' });
+    }
+  }
+
+  async cancel(): Promise<void> {
+    const sessionId = this.state.sessionId;
+    if (sessionId === null || this.state.status !== 'thinking') {
+      return;
+    }
+    try {
+      await this.backend['agent.cancel']({ sessionId });
+    } catch (error) {
+      this.set({ error: classify(error, 'chatCancelError') });
+    }
+  }
+
+  private applyUpdate(update: AgentSessionUpdate): void {
+    const type = update.sessionUpdate;
+    if (type !== 'user_message_chunk') {
+      this.promptEcho = null;
+    }
+
+    switch (type) {
+      case 'user_message_chunk':
+        this.applyUserChunk(contentText(update));
+        break;
+      case 'agent_message_chunk':
+        this.applyTextChunk('agent', contentText(update));
+        break;
+      case 'agent_thought_chunk':
+        this.applyTextChunk('thought', contentText(update));
+        break;
+      case 'plan':
+        this.applyPlan(update);
+        break;
+      case 'tool_call':
+        this.applyToolCall(update);
+        break;
+      case 'tool_call_update':
+        this.applyToolCallUpdate(update);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private applyUserChunk(text: string | null): void {
+    if (text === null) {
+      return;
+    }
+    if (this.promptEcho !== null && this.promptEcho.includes(text)) {
+      return;
+    }
+    this.append({ kind: 'user', id: this.takeId(), text });
+  }
+
+  private applyTextChunk(kind: 'agent' | 'thought', text: string | null): void {
+    if (text === null) {
+      return;
+    }
+    const last = this.state.items[this.state.items.length - 1];
+    if (last !== undefined && last.kind === kind) {
+      const merged: ChatItem =
+        kind === 'agent'
+          ? { kind: 'agent', id: last.id, text: last.text + text }
+          : { kind: 'thought', id: last.id, text: last.text + text };
+      this.replaceLast(merged);
+      return;
+    }
+    this.append({ kind, id: this.takeId(), text });
+  }
+
+  private applyPlan(update: AgentSessionUpdate): void {
+    if (!('entries' in update)) {
+      return;
+    }
+    const rawEntries: unknown = update.entries;
+    if (!Array.isArray(rawEntries)) {
+      return;
+    }
+    const entries: PlanEntryView[] = rawEntries.map((entry: unknown) => {
+      const record =
+        typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : {};
+      return {
+        content: typeof record['content'] === 'string' ? record['content'] : '',
+        status: planStatus(record['status']),
+      };
+    });
+
+    const index = this.state.items.findLastIndex((item) => item.kind === 'plan');
+    if (index === -1) {
+      this.append({ kind: 'plan', id: this.takeId(), entries });
+      return;
+    }
+    const items = [...this.state.items];
+    const existing = items[index];
+    if (existing !== undefined) {
+      items[index] = { kind: 'plan', id: existing.id, entries };
+      this.set({ items });
+    }
+  }
+
+  private applyToolCall(update: AgentSessionUpdate): void {
+    if (!('toolCallId' in update) || typeof update.toolCallId !== 'string') {
+      return;
+    }
+    const toolCallId = update.toolCallId;
+    const index = this.state.items.findIndex(
+      (item) => item.kind === 'tool' && item.toolCallId === toolCallId,
+    );
+    const rawInput = 'rawInput' in update ? update.rawInput : undefined;
+    const target = nodeRefOf(rawInput);
+    const name =
+      optionalText('name' in update ? update.name : null) ??
+      optionalText('title' in update ? update.title : null) ??
+      toolCallId;
+    const status = toolStatus('status' in update ? update.status : null) ?? 'pending';
+
+    if (index === -1) {
+      this.append({
+        kind: 'tool',
+        id: this.takeId(),
+        toolCallId,
+        name,
+        status,
+        target,
+        input: inputSummary(rawInput, target),
+      });
+      return;
+    }
+    this.mergeTool(index, { name, status, target, rawInput });
+  }
+
+  private applyToolCallUpdate(update: AgentSessionUpdate): void {
+    if (!('toolCallId' in update) || typeof update.toolCallId !== 'string') {
+      return;
+    }
+    const index = this.state.items.findIndex(
+      (item) => item.kind === 'tool' && item.toolCallId === update.toolCallId,
+    );
+    if (index === -1) {
+      return;
+    }
+    const rawInput = 'rawInput' in update ? update.rawInput : undefined;
+    const rawOutput = 'rawOutput' in update ? update.rawOutput : undefined;
+    this.mergeTool(index, {
+      name:
+        optionalText('name' in update ? update.name : null) ??
+        optionalText('title' in update ? update.title : null),
+      status: toolStatus('status' in update ? update.status : null),
+      target: nodeRefOf(rawOutput) ?? nodeRefOf(rawInput),
+      rawInput,
+    });
+  }
+
+  private mergeTool(
+    index: number,
+    patch: {
+      readonly name: string | null;
+      readonly status: ToolStatus | null;
+      readonly target: ChatNodeRef | null;
+      readonly rawInput: unknown;
+    },
+  ): void {
+    const items = [...this.state.items];
+    const existing = items[index];
+    if (existing === undefined || existing.kind !== 'tool') {
+      return;
+    }
+    const target = patch.target ?? existing.target;
+    items[index] = {
+      kind: 'tool',
+      id: existing.id,
+      toolCallId: existing.toolCallId,
+      name: patch.name ?? existing.name,
+      status: patch.status ?? existing.status,
+      target,
+      input: inputSummary(patch.rawInput, target) ?? existing.input,
+    };
+    this.set({ items });
+  }
+
+  private append(item: ChatItem): void {
+    this.set({ items: [...this.state.items, item] });
+  }
+
+  private replaceLast(item: ChatItem): void {
+    const items = [...this.state.items];
+    items[items.length - 1] = item;
+    this.set({ items });
+  }
+
+  private takeId(): number {
+    const id = this.nextItemId;
+    this.nextItemId += 1;
+    return id;
+  }
+
+  private set(patch: Partial<ChatState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+}
+
+function classify(error: unknown, fallback: ChatError['text']): ChatError {
+  if (error instanceof BackendError) {
+    if (error.code === 'rpc.disconnected' || error.code === 'rpc.closed') {
+      return { text: 'chatAgentDisconnected', detail: error.message };
+    }
+    if (error.code === 'agent.notFound') {
+      return { text: 'chatAgentNotFound', detail: error.message };
+    }
+    if (error.code === 'agent.exited') {
+      return { text: 'chatAgentDisconnected', detail: error.message };
+    }
+    if (error.code === 'agent.unsupported') {
+      return { text: 'chatInProcess', detail: null };
+    }
+    return { text: fallback, detail: error.message };
+  }
+  return { text: fallback, detail: messageOf(error) };
+}
+
+export function useChatState(store: ChatStore): ChatState {
+  return useSyncExternalStore(store.subscribe, store.getState);
+}

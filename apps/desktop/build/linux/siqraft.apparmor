@@ -1,0 +1,18 @@
+# AppArmor profile for the Siqraft AppImage on Ubuntu 24.04 (P02).
+#
+# The distribution profile for unprivileged user namespaces blocks Chromium's
+# sandbox inside an AppImage. Install this file as /etc/apparmor.d/siqraft,
+# adjust the path, then reload:
+#
+#   sudo install -Dm644 siqraft.apparmor /etc/apparmor.d/siqraft
+#   sudo apparmor_parser -r /etc/apparmor.d/siqraft
+#
+# The `.deb` does not need it: its post-install script gives chrome-sandbox the
+# SUID bit instead.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile siqraft /home/*/Applications/Siqraft-*.AppImage flags=(unconfined) {
+  userns,
+  include if exists <local/siqraft>
+}
