@@ -1,0 +1,386 @@
+/**
+ * Scriptable ACP agent for tests (ticket A01). Runs over stdio, never touches
+ * the network and never calls an LLM.
+ *
+ * A scenario is a JSON array of step strings, or `{ "steps": [...] }`:
+ *
+ * - `say <text>` — one `agent_message_chunk`;
+ * - `plan <json>` — `plan` update with an array of plan entries;
+ * - `tool <mcpTool> <jsonArgs>` — calls the tool on one of the session MCP
+ *   servers and reports `tool_call` / `tool_call_update`;
+ * - `permission <title>` — `session/request_permission`; the step passes only
+ *   when the client selects an `allow_*` option, otherwise the turn ends with
+ *   `end_turn` (a `cancelled` outcome aborts the turn as cancelled);
+ * - `sleep <ms>` — waits, cancellable via `session/cancel`;
+ * - `crash` — exits with code 1;
+ * - `end <stopReason>` — ends the turn with that stop reason.
+ *
+ * The scenario comes from the file in `FAKE_AGENT_SCRIPT` (re-read every turn)
+ * or from the first prompt starting with `#script:<json>`. Without a scenario
+ * a turn just ends with `end_turn`.
+ */
+import { readFileSync } from 'node:fs';
+import { Readable, Writable } from 'node:stream';
+
+import * as acp from '@agentclientprotocol/sdk';
+import { Client as McpClient } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
+const SCRIPT_PREFIX = '#script:';
+const STOP_REASONS: ReadonlySet<string> = new Set([
+  'end_turn',
+  'max_tokens',
+  'max_turn_requests',
+  'refusal',
+  'cancelled',
+]);
+
+type Step =
+  | { kind: 'say'; text: string }
+  | { kind: 'plan'; entries: acp.PlanEntry[] }
+  | { kind: 'tool'; tool: string; args: Record<string, unknown> }
+  | { kind: 'permission'; title: string }
+  | { kind: 'sleep'; ms: number }
+  | { kind: 'crash' }
+  | { kind: 'end'; stopReason: acp.StopReason };
+
+interface SessionState {
+  readonly id: string;
+  readonly cwd: string;
+  readonly mcpServers: acp.McpServer[];
+  readonly mcpClients: Map<string, McpClient>;
+  scenario: Step[] | null;
+  cancel: AbortController | null;
+}
+
+class CancelledError extends Error {
+  constructor() {
+    super('Cancelled');
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function scenarioLines(json: string): string[] {
+  const parsed: unknown = JSON.parse(json);
+  const lines = Array.isArray(parsed)
+    ? parsed
+    : isRecord(parsed) && Array.isArray(parsed.steps)
+      ? parsed.steps
+      : null;
+  if (lines === null || !lines.every((line): line is string => typeof line === 'string')) {
+    throw new Error('Scenario must be a JSON array of step strings or { "steps": [...] }');
+  }
+  return lines;
+}
+
+function splitStep(line: string): { command: string; rest: string } {
+  const space = line.indexOf(' ');
+  return space === -1
+    ? { command: line, rest: '' }
+    : { command: line.slice(0, space), rest: line.slice(space + 1) };
+}
+
+function parseStep(line: string): Step {
+  const { command, rest } = splitStep(line);
+  switch (command) {
+    case 'say':
+      return { kind: 'say', text: rest };
+    case 'plan': {
+      const entries: unknown = JSON.parse(rest);
+      if (!Array.isArray(entries)) {
+        throw new Error(`plan expects a JSON array: ${line}`);
+      }
+      return { kind: 'plan', entries: entries as acp.PlanEntry[] };
+    }
+    case 'tool': {
+      const { command: tool, rest: argsJson } = splitStep(rest);
+      if (tool === '') {
+        throw new Error(`tool expects a tool name: ${line}`);
+      }
+      const args: unknown = argsJson === '' ? {} : JSON.parse(argsJson);
+      if (!isRecord(args)) {
+        throw new Error(`tool arguments must be a JSON object: ${line}`);
+      }
+      return { kind: 'tool', tool, args };
+    }
+    case 'permission':
+      return { kind: 'permission', title: rest };
+    case 'sleep': {
+      const ms = Number(rest);
+      if (!Number.isFinite(ms) || ms < 0) {
+        throw new Error(`sleep expects milliseconds: ${line}`);
+      }
+      return { kind: 'sleep', ms };
+    }
+    case 'crash':
+      return { kind: 'crash' };
+    case 'end':
+      if (!STOP_REASONS.has(rest)) {
+        throw new Error(`end expects a stop reason: ${line}`);
+      }
+      return { kind: 'end', stopReason: rest as acp.StopReason };
+    default:
+      throw new Error(`Unknown scenario step: ${command}`);
+  }
+}
+
+function parseScenario(json: string): Step[] {
+  return scenarioLines(json).map(parseStep);
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new CancelledError());
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new CancelledError());
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function abortPromise(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) {
+      reject(new CancelledError());
+      return;
+    }
+    signal.addEventListener('abort', () => reject(new CancelledError()), { once: true });
+  });
+}
+
+function isStdioServer(server: acp.McpServer): server is acp.McpServerStdio {
+  return !('type' in server);
+}
+
+function textOf(prompt: acp.ContentBlock[]): string {
+  return prompt
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n');
+}
+
+async function connectStdioServer(server: acp.McpServerStdio): Promise<McpClient> {
+  const env: Record<string, string> = {};
+  for (const variable of server.env ?? []) {
+    env[variable.name] = variable.value;
+  }
+  const client = new McpClient({ name: 'fake-acp-agent', version: '0.0.0' });
+  await client.connect(
+    new StdioClientTransport({ command: server.command, args: server.args ?? [], env }),
+  );
+  return client;
+}
+
+async function callMcpTool(
+  session: SessionState,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  for (const server of session.mcpServers) {
+    if (!isStdioServer(server)) {
+      continue;
+    }
+    let client = session.mcpClients.get(server.name);
+    if (client === undefined) {
+      client = await connectStdioServer(server);
+      session.mcpClients.set(server.name, client);
+    }
+    const { tools } = await client.listTools();
+    if (!tools.some((candidate) => candidate.name === tool)) {
+      continue;
+    }
+    return await client.callTool({ name: tool, arguments: args });
+  }
+  throw new Error(`MCP tool not found: ${tool}`);
+}
+
+async function closeSession(session: SessionState): Promise<void> {
+  for (const client of session.mcpClients.values()) {
+    await client.close();
+  }
+  session.mcpClients.clear();
+}
+
+async function notifyUpdate(
+  client: acp.AgentContext,
+  sessionId: string,
+  update: acp.SessionUpdate,
+): Promise<void> {
+  await client.notify(acp.methods.client.session.update, { sessionId, update });
+}
+
+async function runSteps(
+  stepList: Step[],
+  session: SessionState,
+  client: acp.AgentContext,
+  signal: AbortSignal,
+  toolCallIds: { next: number },
+): Promise<acp.StopReason | null> {
+  for (const step of stepList) {
+    switch (step.kind) {
+      case 'say':
+        await notifyUpdate(client, session.id, {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: step.text },
+        });
+        break;
+      case 'plan':
+        await notifyUpdate(client, session.id, {
+          sessionUpdate: 'plan',
+          entries: step.entries,
+        });
+        break;
+      case 'tool': {
+        const toolCallId = `call-${++toolCallIds.next}`;
+        await notifyUpdate(client, session.id, {
+          sessionUpdate: 'tool_call',
+          toolCallId,
+          title: step.tool,
+          name: step.tool,
+          kind: 'other',
+          status: 'in_progress',
+          rawInput: step.args,
+        });
+        try {
+          const rawOutput = await callMcpTool(session, step.tool, step.args);
+          await notifyUpdate(client, session.id, {
+            sessionUpdate: 'tool_call_update',
+            toolCallId,
+            status: 'completed',
+            rawOutput,
+          });
+        } catch (error) {
+          await notifyUpdate(client, session.id, {
+            sessionUpdate: 'tool_call_update',
+            toolCallId,
+            status: 'failed',
+            rawOutput: { error: String(error) },
+          });
+        }
+        break;
+      }
+      case 'permission': {
+        const response = await Promise.race([
+          client.request(acp.methods.client.session.requestPermission, {
+            sessionId: session.id,
+            toolCall: { toolCallId: `permission-${++toolCallIds.next}`, title: step.title },
+            options: [
+              { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+              { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+            ],
+          }),
+          abortPromise(signal),
+        ]);
+        if (response.outcome.outcome === 'cancelled') {
+          throw new CancelledError();
+        }
+        if (response.outcome.optionId !== 'allow') {
+          return 'end_turn';
+        }
+        break;
+      }
+      case 'sleep':
+        await abortableSleep(step.ms, signal);
+        break;
+      case 'crash':
+        process.exit(1);
+        break;
+      case 'end':
+        return step.stopReason;
+    }
+  }
+  return null;
+}
+
+function scenarioForTurn(session: SessionState, promptText: string): Step[] {
+  if (session.scenario !== null) {
+    return session.scenario;
+  }
+  const scriptFromEnv = process.env.FAKE_AGENT_SCRIPT;
+  if (scriptFromEnv !== undefined && scriptFromEnv !== '') {
+    return parseScenario(readFileSync(scriptFromEnv, 'utf8'));
+  }
+  if (promptText.startsWith(SCRIPT_PREFIX)) {
+    const scenario = parseScenario(promptText.slice(SCRIPT_PREFIX.length));
+    session.scenario = scenario;
+    return scenario;
+  }
+  return [];
+}
+
+const sessions = new Map<string, SessionState>();
+let nextSessionId = 0;
+
+const app = acp.agent({ name: 'fake-acp-agent' });
+
+app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
+  protocolVersion: params.protocolVersion,
+  agentCapabilities: {},
+  agentInfo: { name: 'fake-acp-agent', version: '0.0.0' },
+}));
+
+app.onRequest(acp.methods.agent.session.new, ({ params }) => {
+  const session: SessionState = {
+    id: `session-${++nextSessionId}`,
+    cwd: params.cwd,
+    mcpServers: params.mcpServers,
+    mcpClients: new Map(),
+    scenario: null,
+    cancel: null,
+  };
+  sessions.set(session.id, session);
+  return { sessionId: session.id };
+});
+
+app.onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {
+  const session = sessions.get(params.sessionId);
+  if (session === undefined) {
+    throw new Error(`Unknown session: ${params.sessionId}`);
+  }
+  const controller = new AbortController();
+  session.cancel = controller;
+  try {
+    const stepList = scenarioForTurn(session, textOf(params.prompt));
+    const stopReason = await runSteps(stepList, session, client, controller.signal, { next: 0 });
+    return { stopReason: stopReason ?? 'end_turn' };
+  } catch (error) {
+    if (error instanceof CancelledError) {
+      return { stopReason: 'cancelled' };
+    }
+    throw error;
+  } finally {
+    session.cancel = null;
+  }
+});
+
+app.onNotification(acp.methods.agent.session.cancel, ({ params }) => {
+  sessions.get(params.sessionId)?.cancel?.abort();
+});
+
+const connection = app.connect(
+  acp.ndJsonStream(
+    Writable.toWeb(process.stdout) as WritableStream<Uint8Array>,
+    Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>,
+  ),
+);
+
+void connection.closed.then(
+  async () => {
+    for (const session of sessions.values()) {
+      await closeSession(session);
+    }
+    process.exit(0);
+  },
+  () => process.exit(1),
+);
