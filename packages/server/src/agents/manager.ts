@@ -10,6 +10,7 @@ import * as acp from '@agentclientprotocol/sdk';
 import type { EventParams } from '@siqraft/protocol';
 import spawn from 'cross-spawn';
 
+import { AgentError } from './errors.js';
 import type {
   AgentEventEmitter,
   AgentEventName,
@@ -79,6 +80,19 @@ interface RunningSession {
   turns: number;
   permissionSeq: number;
   logClosed: boolean;
+  /** Why the process or ACP connection ended; used for `agent.exited` messages. */
+  exitReason: string | null;
+}
+
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function exitReasonOf(code: number | null, signal: NodeJS.Signals | null): string {
+  if (signal !== null) {
+    return `Agent process was terminated by ${signal}`;
+  }
+  return `Agent process exited with code ${String(code)}`;
 }
 
 function cancelledResponse(): acp.RequestPermissionResponse {
@@ -162,7 +176,7 @@ export class AgentManager {
   async startByProfileId(profileId: string, docId: string): Promise<string> {
     const profile = this.profiles.get(profileId);
     if (profile === undefined) {
-      throw new Error(`Unknown agent profile: ${profileId}`);
+      throw new AgentError('agent.notFound', `Unknown agent profile: ${profileId}`);
     }
     return this.start(profile, docId);
   }
@@ -174,11 +188,11 @@ export class AgentManager {
    */
   async start(profile: AgentProfile, docId: string): Promise<string> {
     if (profile.id === '' || profile.command === '') {
-      throw new Error('Agent profile requires an id and a command');
+      throw new AgentError('agent.startFailed', 'Agent profile requires an id and a command');
     }
     const endpoint = this.bridge.endpoint;
     if (endpoint === undefined) {
-      throw new Error('Agent bridge is not started');
+      throw new AgentError('agent.startFailed', 'Agent bridge is not started');
     }
 
     const sessionId = randomUUID();
@@ -196,7 +210,7 @@ export class AgentManager {
       });
     } catch (error) {
       log.end();
-      throw error;
+      throw new AgentError('agent.startFailed', reasonOf(error));
     }
 
     const session: RunningSession = {
@@ -212,6 +226,7 @@ export class AgentManager {
       turns: 0,
       permissionSeq: 0,
       logClosed: false,
+      exitReason: null,
     };
 
     if (child.stderr !== null) {
@@ -223,8 +238,8 @@ export class AgentManager {
       });
     }
 
-    child.on('exit', () => {
-      this.handleExit(session);
+    child.on('exit', (code, signal) => {
+      this.handleExit(session, exitReasonOf(code, signal));
     });
     child.on('error', (error: Error) => {
       this.handleChildError(session, error);
@@ -276,7 +291,10 @@ export class AgentManager {
       session.acpSessionId = created.sessionId;
     } catch (error) {
       this.discard(session);
-      throw error;
+      if (error instanceof AgentError) {
+        throw error;
+      }
+      throw new AgentError('agent.startFailed', session.exitReason ?? reasonOf(error));
     }
 
     this.sessions.set(sessionId, session);
@@ -299,6 +317,14 @@ export class AgentManager {
         prompt: prompt as acp.ContentBlock[],
       });
       return response.stopReason;
+    } catch (error) {
+      if (session.status !== 'running' || session.exitReason !== null) {
+        throw new AgentError(
+          'agent.exited',
+          session.exitReason ?? `Agent session is not running: ${sessionId}`,
+        );
+      }
+      throw error;
     } finally {
       this.finishTurn(session);
     }
@@ -411,8 +437,9 @@ export class AgentManager {
     this.bridge.endTurn(session.sessionId);
   }
 
-  private handleExit(session: RunningSession): void {
+  private handleExit(session: RunningSession, reason: string): void {
     session.status = 'exited';
+    session.exitReason ??= reason;
     this.finishPermissions(session, cancelledResponse());
     this.finishTurn(session);
     this.bridge.revokeSession(session.sessionId);
@@ -421,6 +448,7 @@ export class AgentManager {
 
   private handleChildError(session: RunningSession, error: Error): void {
     // INV-A1: messages may name the command, but never its environment.
+    session.exitReason ??= error.message;
     if (!session.logClosed) {
       session.log.write(`${error.message}\n`);
     }
@@ -428,11 +456,13 @@ export class AgentManager {
   }
 
   private handleConnectionClosed(session: RunningSession): void {
+    session.exitReason ??= 'Agent connection closed';
     this.finishPermissions(session, cancelledResponse());
   }
 
   private discard(session: RunningSession): void {
     session.status = 'exited';
+    session.exitReason ??= 'Agent failed to start';
     this.finishPermissions(session, cancelledResponse());
     this.finishTurn(session);
     this.bridge.revokeSession(session.sessionId);
@@ -475,13 +505,16 @@ export class AgentManager {
   ): RunningSession & { connection: acp.ClientConnection; acpSessionId: string } {
     const session = this.sessions.get(sessionId);
     if (session === undefined) {
-      throw new Error(`Unknown agent session: ${sessionId}`);
+      throw new AgentError('agent.exited', `Unknown agent session: ${sessionId}`);
     }
     if (session.status !== 'running' || session.connection === undefined) {
-      throw new Error(`Agent session is not running: ${sessionId}`);
+      throw new AgentError(
+        'agent.exited',
+        session.exitReason ?? `Agent session is not running: ${sessionId}`,
+      );
     }
     if (session.acpSessionId === undefined) {
-      throw new Error(`Agent session has not finished starting: ${sessionId}`);
+      throw new AgentError('agent.startFailed', `Agent session has not finished starting`);
     }
     return session as RunningSession & {
       connection: acp.ClientConnection;

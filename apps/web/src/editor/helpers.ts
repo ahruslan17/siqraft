@@ -1,38 +1,6 @@
 import type { ContentItem, Param, Question } from '@siqraft/core';
-import type { PackageJson } from '@siqraft/protocol';
 
 export type AnswerType = 'text' | 'select' | 'number' | 'point';
-
-export interface QuestionContext {
-  readonly question: Question;
-  readonly path: string;
-  readonly roundName: string;
-  readonly themeName: string;
-}
-
-/** Finds a question with the names of its round and theme, for the breadcrumb. */
-export function findQuestionContext(pkg: PackageJson, id: string): QuestionContext | null {
-  for (const [roundIndex, round] of pkg.rounds.entries()) {
-    for (const [themeIndex, theme] of round.themes.entries()) {
-      for (const [questionIndex, question] of theme.questions.entries()) {
-        if (question.id === id) {
-          return {
-            question,
-            path: `r${roundIndex + 1}.t${themeIndex + 1}.q${questionIndex + 1}`,
-            roundName: round.name,
-            themeName: theme.name,
-          };
-        }
-      }
-    }
-  }
-  return null;
-}
-
-/** Breadcrumb from the mockup: round name / theme name / price, not the path. */
-export function questionBreadcrumb(context: QuestionContext): string {
-  return [context.roundName, context.themeName, String(context.question.price)].join(' / ');
-}
 
 export function paramByName(question: Question, name: string): Param | undefined {
   return question.params.find((param) => param.name === name);

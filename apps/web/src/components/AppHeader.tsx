@@ -11,12 +11,17 @@ export interface AppHeaderProps {
   readonly doc: DocState | null;
   readonly themeMode: ThemeMode;
   readonly canOpenFile: boolean;
+  readonly historyOpen: boolean;
   readonly onOpenFile: () => void;
   readonly onSave: () => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly onToggleHistory: () => void;
   readonly onValidate: () => void;
   readonly onToggleTheme: () => void;
   readonly mediaActive: boolean;
   readonly onMedia: () => void;
+  readonly onAbout: () => void;
 }
 
 function fileTitle(pkg: PackageJson, fallback: string): string {
@@ -46,12 +51,17 @@ export function AppHeader({
   doc,
   themeMode,
   canOpenFile,
+  historyOpen,
   onOpenFile,
   onSave,
+  onUndo,
+  onRedo,
+  onToggleHistory,
   onValidate,
   onToggleTheme,
   mediaActive,
   onMedia,
+  onAbout,
 }: AppHeaderProps) {
   const { t, lang, count, issueText, setLang } = useT();
   const pkg = doc?.snapshot ?? null;
@@ -97,6 +107,43 @@ export function AppHeader({
       </div>
 
       <div className={styles.actions}>
+        {pkg !== null ? (
+          <div className={styles.historyActions}>
+            <button
+              type="button"
+              className={ui.iconBtn}
+              onClick={onUndo}
+              disabled={doc?.canUndo !== true || doc?.busy === true}
+              title={t('undoTitle')}
+              aria-label={t('undo')}
+              data-testid="undo-button"
+            >
+              <Icon name="undo" size={14} />
+            </button>
+            <button
+              type="button"
+              className={ui.iconBtn}
+              onClick={onRedo}
+              disabled={doc?.canRedo !== true || doc?.busy === true}
+              title={t('redoTitle')}
+              aria-label={t('redo')}
+              data-testid="redo-button"
+            >
+              <Icon name="redo" size={14} />
+            </button>
+            <button
+              type="button"
+              className={`${ui.iconBtnBordered} ${historyOpen ? styles.historyActive : ''}`}
+              onClick={onToggleHistory}
+              title={t('historyTitle')}
+              aria-label={t('history')}
+              aria-pressed={historyOpen}
+              data-testid="history-button"
+            >
+              <Icon name="clock" size={14} />
+            </button>
+          </div>
+        ) : null}
         {pkg !== null && canOpenFile ? (
           <button type="button" className={ui.btn} onClick={onOpenFile}>
             <Icon name="folder" size={13} />
@@ -165,6 +212,17 @@ export function AppHeader({
             EN
           </button>
         </div>
+
+        <button
+          type="button"
+          className={ui.iconBtnBordered}
+          onClick={onAbout}
+          title={t('about')}
+          aria-label={t('about')}
+          data-testid="about-open"
+        >
+          <Icon name="info" size={14} />
+        </button>
       </div>
     </header>
   );

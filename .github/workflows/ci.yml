@@ -11,8 +11,12 @@ concurrency:
 
 jobs:
   check:
-    name: check
-    runs-on: ubuntu-24.04
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
     steps:
@@ -22,8 +26,20 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: make check
-      - run: make fmt-check
+      # windows-latest does not ship GNU make, so run the same npm scripts
+      # that the Makefile targets call.
+      - name: Check (Linux)
+        if: runner.os != 'Windows'
+        run: make check
+      - name: Format check (Linux)
+        if: runner.os != 'Windows'
+        run: make fmt-check
+      - name: Check (Windows)
+        if: runner.os == 'Windows'
+        run: npm run check
+      - name: Format check (Windows)
+        if: runner.os == 'Windows'
+        run: npm run fmt:check
 
   oracle:
     name: oracle

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createServer, type RunningServer } from '@siqraft/server';
 
+import { aboutInfo, openDataDir } from './about.js';
 import { isSmokeRun, openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
@@ -21,7 +22,15 @@ const IPC = {
   closeCancelled: 'desktop:close-cancelled',
   menuCommand: 'menu:command',
   openFile: 'desktop:open-file',
+  aboutInfo: 'about:info',
+  aboutOpenDataDir: 'about:open-data-dir',
 } as const;
+
+/**
+ * E2E only: the Playwright suite cannot drive the native save dialog, so it
+ * pre-answers it with this path. Regular launches never set the variable.
+ */
+const E2E_SAVE_PATH_ENV = 'SIQRAFT_E2E_SAVE_PATH';
 
 let window: BrowserWindow | null = null;
 let server: RunningServer | null = null;
@@ -244,6 +253,10 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(IPC.dialogSave, async (event, defaultName: unknown): Promise<string | null> => {
+    const e2ePath = process.env[E2E_SAVE_PATH_ENV];
+    if (e2ePath !== undefined && e2ePath !== '') {
+      return e2ePath;
+    }
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options = {
       title: menuLabels(app.getLocale()).dialogSaveTitle,
@@ -278,6 +291,9 @@ function registerIpc(): void {
     }
     saveBeforeClose = false;
   });
+
+  ipcMain.handle(IPC.aboutInfo, () => aboutInfo());
+  ipcMain.handle(IPC.aboutOpenDataDir, () => openDataDir());
 }
 
 function defaultSavePath(defaultName: unknown): string {

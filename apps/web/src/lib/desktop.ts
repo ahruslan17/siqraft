@@ -4,7 +4,16 @@
  * here is a no-op (D07 keeps the path field for that case).
  */
 export type DesktopMenuCommand =
-  'file.new' | 'file.open' | 'file.save' | 'file.saveAs' | 'edit.undo' | 'edit.redo';
+  'file.new' | 'file.open' | 'file.save' | 'file.saveAs' | 'edit.undo' | 'edit.redo' | 'help.about';
+
+/** Paths and build identifiers supplied by the Electron main process. */
+export interface DesktopAboutInfo {
+  readonly version: string;
+  readonly commit: string;
+  readonly dataDir: string;
+  readonly logsDir: string;
+  readonly sessionsDir: string;
+}
 
 export interface SiqraftDesktopApi {
   /** Native open dialog; resolves to an absolute path or `null` on cancel. */
@@ -15,6 +24,8 @@ export interface SiqraftDesktopApi {
   readonly setDirty: (dirty: boolean) => void;
   /** Clears a pending "save then close" request after a cancelled or failed save. */
   readonly cancelPendingClose: () => void;
+  readonly aboutInfo: () => Promise<DesktopAboutInfo>;
+  readonly openDataDir: () => Promise<void>;
   readonly onMenuCommand: (listener: (command: DesktopMenuCommand) => void) => () => void;
   readonly onOpenFile: (listener: (path: string) => void) => () => void;
 }
@@ -32,6 +43,7 @@ export interface DesktopHandlers {
   readonly onSaveAs: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
+  readonly onAbout: () => void;
   readonly onOpenFile: (path: string) => void;
 }
 
@@ -68,6 +80,9 @@ export function connectDesktop(handlers: DesktopHandlers): () => void {
         return;
       case 'edit.redo':
         handlers.onRedo();
+        return;
+      case 'help.about':
+        handlers.onAbout();
         return;
     }
   });
