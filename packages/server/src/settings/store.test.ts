@@ -1,0 +1,87 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { SettingsStore } from './store.js';
+
+const roots: string[] = [];
+
+afterEach(async () => {
+  while (roots.length > 0) {
+    await rm(roots.pop() ?? '', { recursive: true, force: true });
+  }
+});
+
+async function tempRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'siqraft-settings-'));
+  roots.push(root);
+  return root;
+}
+
+describe('SettingsStore', () => {
+  it('returns defaults when the file does not exist', async () => {
+    const store = new SettingsStore({ dataDir: await tempRoot() });
+    expect(await store.load()).toEqual({ websearch: { enabled: true } });
+  });
+
+  it('round-trips settings through <dataDir>/agent/settings.json', async () => {
+    const dataDir = await tempRoot();
+    const store = new SettingsStore({ dataDir });
+    await store.save({
+      opencode: { enabled: true },
+      custom: {
+        baseURL: 'http://127.0.0.1:8080/v1',
+        models: ['a', 'b'],
+        selectedModel: 'b',
+      },
+      websearch: { enabled: false },
+    });
+
+    const raw = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
+    expect(raw).toContain('http://127.0.0.1:8080/v1');
+    expect(raw.endsWith('\n')).toBe(true);
+    expect(await store.load()).toEqual({
+      opencode: { enabled: true },
+      custom: {
+        baseURL: 'http://127.0.0.1:8080/v1',
+        models: ['a', 'b'],
+        selectedModel: 'b',
+      },
+      websearch: { enabled: false },
+    });
+
+    const entries = await readdir(join(dataDir, 'agent'));
+    expect(entries).toEqual(['settings.json']);
+  });
+
+  it('falls back to defaults when the file is not JSON', async () => {
+    const dataDir = await tempRoot();
+    const store = new SettingsStore({ dataDir });
+    await mkdir(join(dataDir, 'agent'), { recursive: true });
+    await writeFile(store.file, '{oops', 'utf8');
+    expect(await store.load()).toEqual({ websearch: { enabled: true } });
+  });
+
+  it('drops unknown and malformed fields instead of failing startup', async () => {
+    const dataDir = await tempRoot();
+    const store = new SettingsStore({ dataDir });
+    await mkdir(join(dataDir, 'agent'), { recursive: true });
+    await writeFile(
+      store.file,
+      JSON.stringify({
+        opencode: { enabled: 'yes' },
+        custom: { baseURL: '', models: 'nope' },
+        websearch: { enabled: false },
+        extra: true,
+        opencodeApiKey: 'must-not-be-read',
+      }),
+      'utf8',
+    );
+
+    const loaded = await store.load();
+    expect(loaded).toEqual({ websearch: { enabled: false } });
+    expect(JSON.stringify(loaded)).not.toContain('opencodeApiKey');
+  });
+});

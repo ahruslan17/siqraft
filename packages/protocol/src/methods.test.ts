@@ -13,6 +13,18 @@ interface Case {
   readonly result: unknown;
 }
 
+const settingsView = {
+  opencode: { enabled: true, hasKey: true, persisted: false },
+  custom: {
+    baseURL: 'http://127.0.0.1:8080/v1',
+    models: ['test-model'],
+    selectedModel: 'test-model',
+    hasKey: true,
+    persisted: false,
+  },
+  websearch: { enabled: true },
+};
+
 const validCases: Record<MethodName, Case> = {
   'doc.new': {
     params: {},
@@ -77,6 +89,26 @@ const validCases: Record<MethodName, Case> = {
   'media.add': {
     params: { docId: 'doc1', category: 'Audio', name: 'theme.mp3', base64: 'QUJD' },
     result: { name: 'theme.mp3' },
+  },
+  'settings.get': {
+    params: {},
+    result: settingsView,
+  },
+  'settings.setOpenCode': {
+    params: { apiKey: 'oc_sk_test' },
+    result: { settings: settingsView, opencode: { groups: [{ id: 'go', modelCount: 36 }] } },
+  },
+  'settings.setCustom': {
+    params: { baseURL: 'http://127.0.0.1:8080/v1', apiKey: null },
+    result: { settings: settingsView, models: ['test-model'] },
+  },
+  'settings.setWebsearch': {
+    params: { enabled: false },
+    result: { settings: settingsView },
+  },
+  'settings.refreshModels': {
+    params: {},
+    result: { custom: ['test-model'] },
   },
   'agent.profiles': {
     params: {},
@@ -159,6 +191,14 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   'doc.validate': [{ docId: [] }],
   'media.get': [{ docId: 'doc1', category: 'Images' }],
   'media.add': [{ docId: 'doc1', category: 'Files', name: 'a', base64: 'QUJD' }],
+  'settings.get': [{ extra: true }],
+  'settings.setOpenCode': [{ apiKey: '' }, { apiKey: 42 }],
+  'settings.setCustom': [
+    { baseURL: '', apiKey: null },
+    { baseURL: 'https://x', apiKey: 42 },
+  ],
+  'settings.setWebsearch': [{ enabled: 'yes' }],
+  'settings.refreshModels': [{ extra: true }],
   'agent.profiles': [{ extra: true }],
   'agent.saveCustom': [
     { name: 'Custom', command: 'run', env: { CLAUDE_API_KEY: 'secret' } },

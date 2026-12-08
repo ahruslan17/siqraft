@@ -3,6 +3,7 @@ import { NodeRefSchema } from '@siqraft/core';
 
 import { ContentBlockSchema, PermissionOutcomeSchema, StopReasonSchema } from './agent.js';
 import { OpenedDocumentSchema, SnapshotSchema } from './package-json.js';
+import { OpenCodeModelsSchema, SettingsViewSchema } from './settings.js';
 import {
   Base64Schema,
   DocIdSchema,
@@ -167,6 +168,38 @@ export const METHODS = {
       base64: Base64Schema,
     }),
     result: z.strictObject({ name: z.string().min(1) }),
+  },
+
+  // Model connection settings and secrets (H02). Keys travel only into the
+  // SecretStore; every result carries `hasKey`/`persisted` instead (INV-A1).
+  'settings.get': {
+    params: z.strictObject({}),
+    result: SettingsViewSchema,
+  },
+  'settings.setOpenCode': {
+    params: z.strictObject({ apiKey: z.string().min(1).nullable() }),
+    result: z.strictObject({
+      settings: SettingsViewSchema,
+      opencode: OpenCodeModelsSchema.optional(),
+    }),
+  },
+  'settings.setCustom': {
+    params: z.strictObject({ baseURL: z.string().min(1), apiKey: z.string().nullable() }),
+    result: z.strictObject({
+      settings: SettingsViewSchema,
+      models: z.array(z.string()),
+    }),
+  },
+  'settings.setWebsearch': {
+    params: z.strictObject({ enabled: z.boolean() }),
+    result: z.strictObject({ settings: SettingsViewSchema }),
+  },
+  'settings.refreshModels': {
+    params: z.strictObject({}),
+    result: z.strictObject({
+      custom: z.array(z.string()),
+      opencode: OpenCodeModelsSchema.optional(),
+    }),
   },
 
   // Agent methods (A03+). Only the transport contract is fixed here; the

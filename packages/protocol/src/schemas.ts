@@ -86,15 +86,28 @@ export const IssueSchema: z.ZodType<Issue> = z
         },
   );
 
+/** Human text carried next to a stable error code for the UI to choose from. */
+export interface RpcErrorMessages {
+  readonly ru: string;
+  readonly en: string;
+}
+
+export const RpcErrorMessagesSchema: z.ZodType<RpcErrorMessages> = z.strictObject({
+  ru: z.string().min(1),
+  en: z.string().min(1),
+});
+
 /** JSON-RPC error payload carried in `error.data`. */
 export interface RpcErrorData {
   readonly code: string;
   readonly issues?: readonly Issue[] | undefined;
+  readonly messages?: RpcErrorMessages | undefined;
 }
 
 export const RpcErrorDataSchema: z.ZodType<RpcErrorData> = z.strictObject({
   code: z.string().min(1),
   issues: z.array(IssueSchema).optional(),
+  messages: RpcErrorMessagesSchema.optional(),
 });
 
 /** Stable error codes named by the protocol; other codes stay possible. */

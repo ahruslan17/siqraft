@@ -22,6 +22,7 @@ import {
 
 import { AgentError } from '../agents/errors.js';
 import { DocumentError, type DocumentService } from '../documents/index.js';
+import { SettingsError } from '../settings/index.js';
 import { toSnapshot } from './snapshot.js';
 
 /** Error codes from S01 that do not come from core's own errors. */
@@ -203,6 +204,11 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
     'agent.cancel': () => notAvailable(),
     'agent.permission.answer': () => notAvailable(),
     'agent.stop': () => notAvailable(),
+    'settings.get': () => notAvailable(),
+    'settings.setOpenCode': () => notAvailable(),
+    'settings.setCustom': () => notAvailable(),
+    'settings.setWebsearch': () => notAvailable(),
+    'settings.refreshModels': () => notAvailable(),
   };
 }
 
@@ -238,6 +244,15 @@ export function toRpcError(error: unknown): RpcErrorReply {
   if (error instanceof AgentError) {
     // INV-A1: the message names the profile or command, never its environment.
     return { code: -32000, message: error.message, data: { code: error.code } };
+  }
+
+  if (error instanceof SettingsError) {
+    // INV-A1: prepared text only; no key, URL credentials or request headers.
+    return {
+      code: -32000,
+      message: error.message,
+      data: { code: error.code, messages: error.messages },
+    };
   }
 
   if (error instanceof DocumentError) {

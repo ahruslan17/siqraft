@@ -96,4 +96,22 @@ describe('RpcErrorDataSchema', () => {
   it('rejects an empty error code', () => {
     expect(RpcErrorDataSchema.safeParse({ code: '' }).success).toBe(false);
   });
+
+  it('accepts Russian and English human text next to a code', () => {
+    expect(
+      RpcErrorDataSchema.safeParse({
+        code: 'settings.keyRejected',
+        messages: { ru: 'Ключ отклонён', en: 'Key rejected' },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects human text without both languages', () => {
+    expect(
+      RpcErrorDataSchema.safeParse({
+        code: 'settings.keyRejected',
+        messages: { ru: 'Ключ отклонён' },
+      }).success,
+    ).toBe(false);
+  });
 });
