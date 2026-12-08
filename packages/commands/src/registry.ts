@@ -77,14 +77,14 @@ export function createCommandRegistry(
     async run(definition, backend, rawParams) {
       const parsed = definition.params.safeParse(rawParams);
       if (!parsed.success) {
-        throw new CommandError(
-          'args.invalid',
-          `Invalid parameters for ${commandCliName(definition)}: ${parsed.error.message}`,
-          {
-            hint: `Run \`siqraft help ${commandCliName(definition)}\` to see the parameters.`,
-            see: `siqraft help ${commandCliName(definition)}`,
-          },
-        );
+        const issue = parsed.error.issues[0];
+        const path = issue === undefined ? '' : issue.path.map(String).join('.');
+        const code = path === '' ? 'args.invalid' : `args.${path}`;
+        const target = path === '' ? 'parameters' : `\`${path}\``;
+        throw new CommandError(code, `Invalid ${target}: ${issue?.message ?? 'invalid value'}`, {
+          hint: `Run \`siqraft help ${commandCliName(definition)}\` to see the parameters.`,
+          see: `siqraft help ${commandCliName(definition)}`,
+        });
       }
 
       const context: CommandRunContext = { registry };

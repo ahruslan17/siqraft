@@ -4,6 +4,8 @@ import { basename } from 'node:path';
 import { messagesEn, validate } from '@siqraft/core';
 import { Command, CommanderError } from 'commander';
 
+import { commandRegistry, type CommandRegistry } from '@siqraft/commands';
+
 import { CliError, errorInfo, type ExitCode } from './errors.js';
 import { packPackage, unpackPackage } from './folder.js';
 import { formatIssues } from './format.js';
@@ -13,7 +15,7 @@ import { formatOps, listOps } from './ops-list.js';
 import { applyOpCalls } from './ops-transport.js';
 import { createPackage, loadPackage, writePackageFile } from './package-file.js';
 import { writeJson, writeText, type OutputOptions } from './output.js';
-import { addGlobalOptions, addRegistryCommands } from './registry-commands.js';
+import { addGlobalOptions, addRegistryCommands, rewriteLegacyArgv } from './registry-commands.js';
 import { createServeCommand } from './serve.js';
 
 interface NewOptions extends OutputOptions {
@@ -195,7 +197,7 @@ function cmdImport(jsonFile: string, file: string, options: OutputOptions): Exit
   return 0;
 }
 
-export function createProgram(): Command {
+export function createProgram(registry: CommandRegistry = commandRegistry): Command {
   const program = new Command();
 
   program
@@ -207,7 +209,7 @@ export function createProgram(): Command {
 
   addGlobalOptions(program);
 
-  addRegistryCommands(program);
+  addRegistryCommands(program, registry);
 
   addOutputOptions(
     program
@@ -334,15 +336,19 @@ function configureExit(command: Command): void {
 }
 
 /** Runs the CLI and returns the INV-C1 exit code. */
-export async function runCli(argv: readonly string[]): Promise<ExitCode> {
-  const program = createProgram();
+export async function runCli(
+  argv: readonly string[],
+  registry: CommandRegistry = commandRegistry,
+): Promise<ExitCode> {
+  const program = createProgram(registry);
+  const normalized = rewriteLegacyArgv(argv, registry);
   const wantsJson = argv.includes('--json');
   const wantsDebug = argv.includes('--debug');
 
   configureExit(program);
 
   try {
-    await program.parseAsync([...argv], { from: 'node' });
+    await program.parseAsync(normalized, { from: 'node' });
     return (process.exitCode as ExitCode | undefined) ?? 0;
   } catch (error) {
     if (error instanceof CommanderError) {

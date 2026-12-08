@@ -1,10 +1,5 @@
-import { SEARCH_FIELDS, messagesEn, messagesRu } from '@siqraft/core';
-import {
-  CommandError,
-  commandCliName,
-  type CommandDefinition,
-  type CommandResult,
-} from '@siqraft/commands';
+import { messagesEn, messagesRu } from '@siqraft/core';
+import { commandCliName, type CommandDefinition, type CommandResult } from '@siqraft/commands';
 
 import { CliError } from './errors.js';
 import {
@@ -122,59 +117,10 @@ function formatMutation(result: Extract<CommandResult, { kind: 'mutation' }>): s
   return parts.join(' ');
 }
 
-export function parseDepth(value: string | undefined): 1 | 2 | 3 | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const parsed = Number(value);
-  if (parsed !== 1 && parsed !== 2 && parsed !== 3) {
-    throw new CliError('args.depth', `Unsupported depth: ${value}`, 2);
-  }
-  return parsed;
-}
-
-export function parseSearchFields(value: string | undefined): string[] | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const fields = value
-    .split(',')
-    .map((field) => field.trim())
-    .filter((field) => field !== '');
-  for (const field of fields) {
-    if (!(SEARCH_FIELDS as readonly string[]).includes(field)) {
-      throw new CliError(
-        'args.in',
-        `Unsupported search field: ${field}. Use ${SEARCH_FIELDS.join(', ')}.`,
-        2,
-      );
-    }
-  }
-  return fields;
-}
-
-export function parseLimit(value: string | undefined): number | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new CliError('args.limit', `Invalid limit: ${value}`, 2);
-  }
-  return parsed;
-}
-
 export function missingArgument(name: string): CliError {
   return new CliError(
     'args.commander.missingArgument',
     `error: missing required argument '${name}'`,
     2,
   );
-}
-
-export function tooManyArguments(args: readonly string[]): CommandError {
-  return new CommandError('args.invalid', `Unexpected arguments: ${args.join(' ')}`, {
-    hint: 'Run `siqraft help` to see the command signature.',
-    see: 'siqraft help',
-  });
 }

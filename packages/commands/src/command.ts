@@ -22,6 +22,10 @@ export interface CommandExample {
 export interface CommandPositional {
   readonly key: string;
   readonly description: string;
+  /** Commander `<name>` instead of `[name]`. */
+  readonly required?: boolean | undefined;
+  /** Commander `<name...>`; value is joined or kept as an array by schema type. */
+  readonly variadic?: boolean | undefined;
 }
 
 /** CLI flags that map to schema fields. */
@@ -30,6 +34,8 @@ export interface CommandOption {
   /** Commander flag string, for example `--depth <level>`. */
   readonly flags: string;
   readonly description: string;
+  /** Let the same flag repeat; the value becomes an array. */
+  readonly repeatable?: boolean | undefined;
 }
 
 /**

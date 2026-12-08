@@ -1,21 +1,17 @@
-import { FileBackend, commandRegistry, type CommandDefinition } from '@siqraft/commands';
-import type { Command } from 'commander';
-
-import { CommandError } from '@siqraft/commands';
-
-import { CliError } from './errors.js';
-import type { GlobalOptions } from './output.js';
+import { CommandError, FileBackend } from '@siqraft/commands';
 import {
-  missingArgument,
-  outputResult,
-  parseDepth,
-  parseLimit,
-  parseSearchFields,
-  tooManyArguments,
-} from './registry-output.js';
+  commandRegistry,
+  type CommandDefinition,
+  type CommandPositional,
+  type CommandRegistry,
+} from '@siqraft/commands';
+import { Command } from 'commander';
+import { z } from 'zod';
 
-interface GlobalOptionsWithCategory {
-  readonly category?: string;
+import type { GlobalOptions } from './output.js';
+import { missingArgument, outputResult } from './registry-output.js';
+
+interface GlobalOptionValues {
   readonly json?: boolean;
   readonly debug?: boolean;
   readonly file?: string;
@@ -35,15 +31,15 @@ export function addGlobalOptions(command: Command): Command {
     .option('--debug', 'print a stack trace on failure');
 }
 
-function optionsOf(command: Command): GlobalOptionsWithCategory {
-  return command.optsWithGlobals<GlobalOptionsWithCategory>();
+function optionsOf(command: Command): GlobalOptionValues {
+  return command.optsWithGlobals<GlobalOptionValues>();
 }
 
 /** Target selection from the table in docs/cli.md. */
-function openBackend(command: Command, legacyFile?: string): FileBackend {
+function openBackend(command: Command): FileBackend {
   const options = optionsOf(command);
   const live = process.env['SIQRAFT_LIVE'];
-  const file = options.file ?? legacyFile ?? process.env['SIQRAFT_FILE'];
+  const file = options.file ?? process.env['SIQRAFT_FILE'];
 
   if (live !== undefined && live !== '') {
     if (file !== undefined) {
@@ -73,12 +69,11 @@ async function execute(
   definition: CommandDefinition<unknown>,
   command: Command,
   params: unknown,
-  legacyFile?: string,
+  registry: CommandRegistry,
 ): Promise<void> {
   const options = optionsOf(command);
-  const backend =
-    definition.requiresTarget === false ? undefined : openBackend(command, legacyFile);
-  const result = await commandRegistry.run(definition, backend, params);
+  const backend = definition.requiresTarget === false ? undefined : openBackend(command);
+  const result = await registry.run(definition, backend, params);
   const outputOptions: GlobalOptions = {
     json: options.json === true,
     debug: options.debug === true,
@@ -90,213 +85,231 @@ async function execute(
   process.exitCode = outputResult(definition, result, outputOptions);
 }
 
-function definition(id: string): CommandDefinition<unknown> {
-  const found = commandRegistry.get(id);
-  if (found === undefined) {
-    throw new Error(`Missing command definition: ${id}`);
+function findChild(parent: Command, name: string): Command | undefined {
+  return parent.commands.find((command) => command.name() === name);
+}
+
+function argumentSpec(positional: CommandPositional): string {
+  const name = `${positional.key}${positional.variadic === true ? '...' : ''}`;
+  return positional.required === true ? `<${name}>` : `[${name}]`;
+}
+
+function addLeaf(
+  parent: Command,
+  definition: CommandDefinition<unknown>,
+  name: string,
+  registry: CommandRegistry,
+): Command {
+  const command = addGlobalOptions(parent.command(name).description(definition.summary));
+
+  for (const positional of definition.cli?.positionals ?? []) {
+    command.argument(argumentSpec(positional), positional.description);
   }
-  return found;
+
+  for (const option of definition.cli?.options ?? []) {
+    if (option.repeatable === true) {
+      command.option(option.flags, option.description, (value: string, previous: string[] = []) => [
+        ...previous,
+        value,
+      ]);
+    } else {
+      command.option(option.flags, option.description);
+    }
+  }
+
+  command.action(async (...actionArgs: unknown[]) => {
+    const target = actionArgs.at(-1);
+    if (!(target instanceof Command)) {
+      throw new Error(`Commander did not pass the command to ${definition.name.join(' ')}`);
+    }
+    const optionValues = (actionArgs.at(-2) ?? {}) as Record<string, unknown>;
+    const positionalValues = actionArgs.slice(0, -2);
+    await execute(
+      definition,
+      target,
+      buildParams(definition, positionalValues, optionValues),
+      registry,
+    );
+  });
+
+  return command;
 }
 
 /**
- * Registers the single-word commands from the registry. `media` is a dispatcher
- * because the legacy `media <file>` alias shares its name with `media list`.
+ * Registers every definition from the registry: one-word names become
+ * top-level commands, two-word names become `noun verb` groups. Adding a
+ * command to the registry requires no changes here.
  */
-export function addRegistryCommands(program: Command): void {
-  addFileCommand(program, 'info');
-  addFileCommand(program, 'stats');
-  addTreeCommand(program);
-  addShowCommand(program);
-  addSearchCommand(program);
-  addValidateCommand(program);
-  addMediaCommand(program);
-  addGuideCommand(program);
-  addHelpCommand(program);
-}
-
-function addFileCommand(program: Command, id: string): void {
-  const def = definition(id);
-  addGlobalOptions(
-    program
-      .command(id)
-      .description(def.summary)
-      .argument('[file]', 'input .siq path (legacy positional form)'),
-  ).action(async (file: string | undefined, _options: unknown, command: Command) => {
-    await execute(def, command, {}, file);
-  });
-}
-
-function addTreeCommand(program: Command): void {
-  const def = definition('tree');
-  addGlobalOptions(
-    program
-      .command('tree')
-      .description(def.summary)
-      .argument('[file]', 'input .siq path (legacy positional form)')
-      .option('--under <ref>', 'subtree root path or #id')
-      .option('--depth <level>', 'tree depth: 1, 2 or 3'),
-  ).action(
-    async (
-      file: string | undefined,
-      options: GlobalOptionsWithCategory & { under?: string; depth?: string },
-      command: Command,
-    ) => {
-      const depth = parseDepth(options.depth);
-      await execute(
-        def,
-        command,
-        {
-          ...(options.under === undefined ? {} : { under: options.under }),
-          ...(depth === undefined ? {} : { depth }),
-        },
-        file,
-      );
-    },
-  );
-}
-
-function addShowCommand(program: Command): void {
-  const def = definition('show');
-  addGlobalOptions(
-    program
-      .command('show')
-      .description(def.summary)
-      .argument('[args...]', 'legacy: <file> <ref>; new: <ref> with --file'),
-  ).action(async (args: string[], _options: unknown, command: Command) => {
-    if (args.length === 0) {
-      throw missingArgument('ref');
+export function addRegistryCommands(
+  program: Command,
+  registry: CommandRegistry = commandRegistry,
+): void {
+  for (const definition of registry.list()) {
+    if (definition.name.length === 1) {
+      addLeaf(program, definition, definition.name[0], registry);
+      continue;
     }
-    if (args.length > 2) {
-      throw tooManyArguments(args);
+
+    const [noun, verb] = definition.name;
+    const group =
+      findChild(program, noun) ??
+      addGlobalOptions(program.command(noun).description(`Commands for "${noun}".`));
+    addLeaf(group, definition, verb, registry);
+  }
+}
+
+/**
+ * Rewrites the legacy positional forms to the new flags before Commander sees
+ * them: a leading existing `.siq` argument becomes `--file`, and bare `media`
+ * gains its `list` verb. This is the only legacy-specific code in the CLI.
+ */
+export function rewriteLegacyArgv(
+  argv: readonly string[],
+  registry: CommandRegistry = commandRegistry,
+): string[] {
+  const args = [...argv];
+  // argv is [node, script, ...]. Only command-first invocations are rewritten.
+  const command = args[2];
+  if (command === undefined || command.startsWith('-')) {
+    return args;
+  }
+
+  // A noun with exactly one verb also accepts the legacy bare form:
+  // `media file.siq` → `media list --file file.siq`. No per-command code.
+  const nounCommands = registry
+    .list()
+    .filter((candidate) => candidate.name.length === 2 && candidate.name[0] === command);
+  if (nounCommands.length === 1) {
+    const verb = nounCommands[0]?.name[1];
+    if (verb === undefined) {
+      return args;
     }
-    const legacyFile = args.length === 2 ? args[0] : undefined;
-    const ref = args.length === 2 ? args[1] : args[0];
-    await execute(def, command, { ref }, legacyFile);
-  });
-}
-
-function addSearchCommand(program: Command): void {
-  const def = definition('search');
-  addGlobalOptions(
-    program
-      .command('search')
-      .description(def.summary)
-      .argument('[args...]', 'legacy: <file> <text>; new: <text> with --file')
-      .option('--in <fields>', 'comma-separated fields: question, answer, theme, comment')
-      .option('--limit <n>', 'maximum number of matches'),
-  ).action(
-    async (
-      args: string[],
-      options: GlobalOptionsWithCategory & { in?: string; limit?: string },
-      command: Command,
-    ) => {
-      if (args.length === 0) {
-        throw missingArgument('text');
-      }
-      if (args.length > 2) {
-        throw tooManyArguments(args);
-      }
-      const legacyFile = args.length === 2 ? args[0] : undefined;
-      const text = args.length === 2 ? args[1] : args[0];
-      const fields = parseSearchFields(options.in);
-      const limit = parseLimit(options.limit);
-      await execute(
-        def,
-        command,
-        {
-          text,
-          ...(fields === undefined ? {} : { in: fields }),
-          ...(limit === undefined ? {} : { limit }),
-        },
-        legacyFile,
-      );
-    },
-  );
-}
-
-function addValidateCommand(program: Command): void {
-  const def = definition('validate');
-  addGlobalOptions(
-    program
-      .command('validate')
-      .description(def.summary)
-      .argument('[file]', 'input .siq path (legacy positional form)')
-      .option('--level <severity>', 'error or warning (default: both)'),
-  ).action(
-    async (
-      file: string | undefined,
-      options: GlobalOptionsWithCategory & { level?: string },
-      command: Command,
-    ) => {
-      if (options.level !== undefined && options.level !== 'error' && options.level !== 'warning') {
-        throw new CliError('args.level', `Unsupported level: ${options.level}`, 2);
-      }
-      await execute(
-        def,
-        command,
-        options.level === undefined ? {} : { level: options.level },
-        file,
-      );
-    },
-  );
-}
-
-function addMediaCommand(program: Command): void {
-  const def = definition('media list');
-  addGlobalOptions(
-    program
-      .command('media')
-      .description('List media files; `media list` is the noun/verb form.')
-      .argument('[args...]', 'legacy: <file>; new: list with --file')
-      .option('--category <name>', 'Images, Audio, Video or Html'),
-  ).action(async (args: string[], options: GlobalOptionsWithCategory, command: Command) => {
-    if (args[0] === 'get') {
-      throw new CommandError('command.notImplemented', 'media get is not available yet.', {
-        hint: 'Binary media download arrives in K04.',
-        see: 'siqraft help media',
-      });
+    const next = args[3];
+    if (next === verb) {
+      return args;
     }
-    if (args[0] === 'list') {
-      if (args.length > 1) {
-        throw tooManyArguments(args.slice(1));
-      }
-      await execute(
-        def,
-        command,
-        options.category === undefined ? {} : { category: options.category },
-      );
-      return;
+    if (next === undefined || next.startsWith('-')) {
+      args.splice(3, 0, verb);
+      return args;
     }
-    if (args.length > 1) {
-      throw tooManyArguments(args);
+    if (isPackageFile(next)) {
+      args.splice(3, 1);
+      args.splice(3, 0, verb, '--file', next);
     }
-    await execute(
-      def,
-      command,
-      options.category === undefined ? {} : { category: options.category },
-      args[0],
-    );
-  });
+    return args;
+  }
+
+  const definition = registry.get(command);
+  if (definition === undefined || definition.requiresTarget === false) {
+    return args;
+  }
+  if (definition.name.length !== 1) {
+    return args;
+  }
+
+  const candidate = args[3];
+  if (candidate === undefined || candidate.startsWith('-') || !isPackageFile(candidate)) {
+    return args;
+  }
+
+  args.splice(3, 1);
+  args.push('--file', candidate);
+  return args;
 }
 
-function addGuideCommand(program: Command): void {
-  const def = definition('guide');
-  addGlobalOptions(program.command('guide').description(def.summary)).action(
-    async (_options: unknown, command: Command) => {
-      await execute(def, command, {});
-    },
-  );
+function isPackageFile(token: string): boolean {
+  // Extension, not existence: a missing `.siq` must reach FileBackend so the
+  // CLI can report `io.ENOENT` (exit 3) instead of a missing-argument error.
+  return token.toLowerCase().endsWith('.siq');
 }
 
-function addHelpCommand(program: Command): void {
-  const def = definition('help');
-  addGlobalOptions(
-    program
-      .command('help')
-      .description(def.summary)
-      .argument('[command...]', 'command name, for example `media list`'),
-  ).action(async (parts: string[], _options: unknown, command: Command) => {
-    const name = parts.join(' ').trim();
-    await execute(def, command, name === '' ? {} : { command: name });
-  });
+function buildParams(
+  definition: CommandDefinition<unknown>,
+  positionalValues: readonly unknown[],
+  optionValues: Record<string, unknown>,
+): Record<string, unknown> {
+  const params: Record<string, unknown> = {};
+
+  for (const [index, positional] of (definition.cli?.positionals ?? []).entries()) {
+    const raw = positionalValues[index];
+    if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) {
+      continue;
+    }
+    const schema = fieldSchema(definition, positional.key);
+    if (schema !== undefined) {
+      params[positional.key] = coerceValue(schema, raw);
+    }
+  }
+
+  for (const option of definition.cli?.options ?? []) {
+    const raw = optionValues[optionName(option.flags)];
+    if (raw === undefined) {
+      continue;
+    }
+    const schema = fieldSchema(definition, option.key);
+    if (schema !== undefined) {
+      params[option.key] = coerceValue(schema, raw);
+    }
+  }
+
+  return params;
+}
+
+/** Commander stores a value under its long flag name, not the schema key. */
+function optionName(flags: string): string {
+  const long = flags
+    .split(',')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('--'));
+  const token = long ?? flags.trim();
+  return token.replace(/^--/u, '').split(/[\s<[]/u)[0] ?? '';
+}
+
+/** Schema field backing a CLI parameter, used only for value coercion. */
+function fieldSchema(
+  definition: CommandDefinition<unknown>,
+  key: string,
+): z.ZodTypeAny | undefined {
+  if (!(definition.params instanceof z.ZodObject)) {
+    return undefined;
+  }
+  return (definition.params.shape as Record<string, z.ZodTypeAny>)[key];
+}
+
+function unwrapSchema(schema: z.ZodTypeAny): z.ZodTypeAny {
+  if (
+    schema instanceof z.ZodOptional ||
+    schema instanceof z.ZodNullable ||
+    schema instanceof z.ZodDefault
+  ) {
+    return unwrapSchema(schema.unwrap() as z.ZodTypeAny);
+  }
+  return schema;
+}
+
+function coerceScalar(schema: z.ZodTypeAny, value: unknown): unknown {
+  const inner = unwrapSchema(schema);
+  if (inner instanceof z.ZodNumber && typeof value === 'string') {
+    const text = value.trim();
+    return text === '' ? Number.NaN : Number(text);
+  }
+  if (inner instanceof z.ZodBoolean && typeof value === 'string') {
+    return value === 'true' || value === '1';
+  }
+  return value;
+}
+
+function coerceValue(schema: z.ZodTypeAny, value: unknown): unknown {
+  const inner = unwrapSchema(schema);
+  if (inner instanceof z.ZodArray) {
+    const items = Array.isArray(value) ? value : [value];
+    return items.map((item) => coerceScalar(inner.element as z.ZodTypeAny, item));
+  }
+  if (Array.isArray(value)) {
+    if (inner instanceof z.ZodString) {
+      return value.join(' ');
+    }
+    return value.length === 0 ? undefined : coerceScalar(inner, value[0]);
+  }
+  return coerceScalar(inner, value);
 }

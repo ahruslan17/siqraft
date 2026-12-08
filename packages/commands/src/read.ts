@@ -134,7 +134,7 @@ export const showCommand = defineCommand({
     },
   ],
   mutates: false,
-  cli: { positionals: [{ key: 'ref', description: 'node path or #id' }] },
+  cli: { positionals: [{ key: 'ref', description: 'node path or #id', required: true }] },
   async run(backendArg, params): Promise<{ kind: 'read'; data: NodeGetResult }> {
     const backend = requireBackend(backendArg);
     const data = (await backend.query({
@@ -167,12 +167,13 @@ export const searchCommand = defineCommand({
   ],
   mutates: false,
   cli: {
-    positionals: [{ key: 'text', description: 'text to search for' }],
+    positionals: [{ key: 'text', description: 'text to search for', required: true }],
     options: [
       {
         key: 'in',
-        flags: '--in <fields>',
-        description: 'comma-separated fields: question, answer, theme, comment',
+        flags: '--in <field>',
+        description: 'search field: question, answer, theme, comment; repeatable',
+        repeatable: true,
       },
       { key: 'limit', flags: '--limit <n>', description: 'maximum number of matches' },
     ],
@@ -305,7 +306,9 @@ export const helpCommand = defineCommand({
   ],
   mutates: false,
   requiresTarget: false,
-  cli: { positionals: [{ key: 'command', description: 'command name' }] },
+  cli: {
+    positionals: [{ key: 'command', description: 'command name', variadic: true, required: false }],
+  },
   run(
     _backend,
     params,
