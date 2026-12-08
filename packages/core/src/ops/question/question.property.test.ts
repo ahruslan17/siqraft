@@ -121,7 +121,7 @@ function buildCall(pkg: Package, command: CommandSpec): OpCall | undefined {
     case 'question.setPrice':
       return {
         op: 'question.setPrice',
-        params: { question: questionRef, price: command.a % 1000 },
+        params: { question: questionRef, price: (command.a % 1001) - 1 },
       };
     case 'question.setType':
       return {

@@ -94,10 +94,17 @@ describe('question.setPrice', () => {
     expectInverse(pkg, result);
   });
 
-  it('rejects negative prices and missing nodes', () => {
+  it('accepts -1 for an empty table cell', () => {
+    const pkg = createTestPackage();
+    const result = applyOp(pkg, 'question.setPrice', { question: { id: 'n4' }, price: -1 });
+    expect(questionById(result.pkg, 'n4').price).toBe(-1);
+    expectInverse(pkg, result);
+  });
+
+  it('rejects prices below -1 and missing nodes', () => {
     const pkg = createTestPackage();
     expectOpError(
-      () => applyOp(pkg, 'question.setPrice', { question: { id: 'n4' }, price: -1 }),
+      () => applyOp(pkg, 'question.setPrice', { question: { id: 'n4' }, price: -2 }),
       'op.invalidParams',
     );
     expectOpError(
@@ -115,6 +122,42 @@ describe('question.setType', () => {
     expect(updated.type).toBe('noRisk');
     expect(updated.params.map((param) => param.name)).toEqual(['question']);
     expectInverse(pkg, result);
+  });
+
+  it('keeps parameters that the new type also uses', () => {
+    const pkg = createTestPackage();
+    const result = applyOp(pkg, 'question.setType', {
+      question: { id: 'n5' },
+      type: 'secretPublicPrice',
+    });
+    expect(questionById(result.pkg, 'n5').params.map((param) => param.name)).toEqual([
+      'theme',
+      'price',
+      'selectionMode',
+      'question',
+    ]);
+    expectInverse(pkg, result);
+  });
+
+  it('drops parameters that the new type does not allow', () => {
+    const ctx = createOpContext();
+    const pkg = createTestPackage();
+    const staked = applyOp(pkg, 'question.setType', { question: { id: 'n4' }, type: 'stake' }, ctx);
+    const withVisibility = applyOp(
+      staked.pkg,
+      'question.setTypeParams',
+      { question: { id: 'n4' }, stakeVisibility: 'visible' },
+      ctx,
+    );
+    const result = applyOp(
+      withVisibility.pkg,
+      'question.setType',
+      { question: { id: 'n4' }, type: 'secret' },
+      ctx,
+    );
+    expect(questionById(result.pkg, 'n4').type).toBe('secret');
+    expect(findParam(questionById(result.pkg, 'n4').params, 'stakeVisibility')).toBeUndefined();
+    expectInverse(withVisibility.pkg, result);
   });
 
   it('is a reversible no-op when the type does not change', () => {
@@ -459,6 +502,35 @@ describe('question.setAnswerType', () => {
     expect(findParam(params, 'answerOptions')).toBeUndefined();
     expect(findParam(params, 'answerDeviation')).toBeUndefined();
     expectInverse(selected.pkg, result);
+  });
+
+  it('represents the default text answer by removing the parameter', () => {
+    const ctx = createOpContext();
+    const pkg = createTestPackage();
+    const selected = applyOp(
+      pkg,
+      'question.setAnswerType',
+      { question: { id: 'n4' }, answerType: 'select', options: ['One', 'Two'] },
+      ctx,
+    );
+    const text = applyOp(
+      selected.pkg,
+      'question.setAnswerType',
+      { question: { id: 'n4' }, answerType: 'text' },
+      ctx,
+    );
+    const params = questionById(text.pkg, 'n4').params;
+    expect(findParam(params, 'answerType')).toBeUndefined();
+    expect(findParam(params, 'answerOptions')).toBeUndefined();
+    expectInverse(selected.pkg, text);
+
+    const fromDefault = applyOp(
+      pkg,
+      'question.setAnswerType',
+      { question: { id: 'n4' }, answerType: 'text' },
+      ctx,
+    );
+    expect(findParam(questionById(fromDefault.pkg, 'n4').params, 'answerType')).toBeUndefined();
   });
 
   it('rejects parameters that do not match the answer type', () => {

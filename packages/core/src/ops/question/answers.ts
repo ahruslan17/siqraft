@@ -14,7 +14,8 @@ export const questionSetAnswersOp = defineOp({
   name: 'question.setAnswers',
   description:
     'Replace the right answers and, when given, the wrong answers. Empty ' +
-    'strings are dropped; at least one right answer is required.',
+    'strings are dropped; at least one right answer is required. ' +
+    'Errors: op.invalidParams, op.rightRequired, node.notFound, node.wrongKind.',
   params: z.strictObject({
     question: NodeRefSchema,
     right: z.array(z.string()),

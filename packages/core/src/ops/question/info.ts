@@ -47,7 +47,9 @@ function restoreParams(node: NodeRef, info: Info): Record<string, unknown> {
 
 export const questionSetInfoOp = defineOp({
   name: 'question.setInfo',
-  description: 'Update question info: authors, sources, comments, showman comments.',
+  description:
+    'Update question info: authors, sources, comments, showman comments. ' +
+    'Errors: op.invalidParams, node.notFound, node.wrongKind.',
   params: z.strictObject({ node: NodeRefSchema, ...INFO_FIELDS }),
   apply(pkg, params) {
     const question = requireNode(pkg, params.node, 'question');
@@ -67,7 +69,9 @@ export const questionSetInfoOp = defineOp({
 
 export const themeSetInfoOp = defineOp({
   name: 'theme.setInfo',
-  description: 'Update theme info: authors, sources, comments, showman comments.',
+  description:
+    'Update theme info: authors, sources, comments, showman comments. ' +
+    'Errors: op.invalidParams, node.notFound, node.wrongKind.',
   params: z.strictObject({ node: NodeRefSchema, ...INFO_FIELDS }),
   apply(pkg, params) {
     const theme = requireNode(pkg, params.node, 'theme');
@@ -89,7 +93,9 @@ export const themeSetInfoOp = defineOp({
 
 export const roundSetInfoOp = defineOp({
   name: 'round.setInfo',
-  description: 'Update round info: authors, sources, comments, showman comments.',
+  description:
+    'Update round info: authors, sources, comments, showman comments. ' +
+    'Errors: op.invalidParams, node.notFound, node.wrongKind.',
   params: z.strictObject({ node: NodeRefSchema, ...INFO_FIELDS }),
   apply(pkg, params) {
     const round = requireNode(pkg, params.node, 'round');

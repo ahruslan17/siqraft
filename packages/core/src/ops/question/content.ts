@@ -92,20 +92,24 @@ function contentOp(name: string, paramName: 'question' | 'answer', description: 
 export const questionSetContentOp = contentOp(
   'question.setContent',
   'question',
-  'Replace the question body (`question` content parameter). An empty list removes it.',
+  'Replace the question body (`question` content parameter). An empty list removes it. ' +
+    'Errors: op.invalidParams, op.paramNotAllowed, media.notFound, node.notFound, node.wrongKind.',
 );
 
 export const questionSetAnswerContentOp = contentOp(
   'question.setAnswerContent',
   'answer',
   'Replace the content shown after the answer (`answer` content parameter). ' +
-    'An empty list removes it.',
+    'An empty list removes it. ' +
+    'Errors: op.invalidParams, op.paramNotAllowed, media.notFound, node.notFound, node.wrongKind.',
 );
 
 export const contentSetTextOp = defineOp({
   name: 'content.setText',
   description:
-    'Replace the text of one text item inside the `question` or `answer` content parameter.',
+    'Replace the text of one text item inside the `question` or `answer` content parameter. ' +
+    'Errors: op.invalidParams, param.notFound, param.notContent, item.notText, ' +
+    'index.outOfRange, node.notFound, node.wrongKind.',
   params: z.strictObject({
     question: NodeRefSchema,
     param: z.enum(['question', 'answer']),

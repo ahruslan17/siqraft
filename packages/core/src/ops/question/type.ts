@@ -43,6 +43,15 @@ const SELECTION_MODES = ['any', 'highest', 'allPossible', 'exceptCurrent'] as co
 const STAKE_VISIBILITIES = ['visible', 'hidden'] as const;
 const ANSWER_TYPES = ['text', 'number', 'point', 'select'] as const;
 
+/** Every parameter name whose presence depends on the question type. */
+const TYPE_SPECIFIC_PARAMS = [
+  'theme',
+  'price',
+  'selectionMode',
+  'completionMode',
+  'stakeVisibility',
+] as const;
+
 const NumberSetInputSchema = z.strictObject({
   minimum: z.number().int(),
   maximum: z.number().int(),
@@ -65,10 +74,12 @@ function assertType(question: Question, allowed: ReadonlySet<string>, name: stri
 
 export const questionSetPriceOp = defineOp({
   name: 'question.setPrice',
-  description: 'Set the question price. The price is the cost shown on the board.',
+  description:
+    'Set the question price. The price is the cost shown on the board; -1 marks an ' +
+    'empty table cell. Errors: op.invalidParams, node.notFound, node.wrongKind.',
   params: z.strictObject({
     question: NodeRefSchema,
-    price: z.number().int().min(0),
+    price: z.number().int().min(-1),
   }),
   apply(pkg, params) {
     const question = requireNode(pkg, params.question, 'question');
@@ -79,8 +90,9 @@ export const questionSetPriceOp = defineOp({
 export const questionSetTypeOp = defineOp({
   name: 'question.setType',
   description:
-    'Set a question type. Parameters that belong to the previous type are removed; ' +
-    'the inverse restores the whole question.',
+    'Set a question type. Type-specific parameters that the new type does not use ' +
+    'are removed; the inverse restores the whole question. ' +
+    'Errors: op.invalidParams, node.notFound, node.wrongKind.',
   params: z.strictObject({
     question: NodeRefSchema,
     type: z.enum(QUESTION_TYPES),
@@ -88,10 +100,8 @@ export const questionSetTypeOp = defineOp({
   apply(pkg, params) {
     const question = requireNode(pkg, params.question, 'question');
     const previous = question.node;
-    if (previous.type === params.type) {
-      return replaceQuestion(pkg, question, previous);
-    }
-    const obsolete = new Set(TYPE_PARAMS_BY_TYPE[previous.type] ?? []);
+    const allowed = new Set(TYPE_PARAMS_BY_TYPE[params.type] ?? []);
+    const obsolete = new Set(TYPE_SPECIFIC_PARAMS.filter((name) => !allowed.has(name)));
     return replaceQuestion(pkg, question, {
       ...previous,
       type: params.type,
@@ -106,7 +116,8 @@ export const questionSetTypeParamsOp = defineOp({
     'Set type-specific question parameters: `theme`, `price` (number set), ' +
     '`selectionMode`, `completionMode`, `stakeVisibility`. Each parameter is ' +
     'allowed only for its question types (content-xml.md §4); null removes ' +
-    '`completionMode` or `stakeVisibility`.',
+    '`completionMode` or `stakeVisibility`. ' +
+    'Errors: op.invalidParams, op.paramNotAllowed, node.notFound, node.wrongKind.',
   params: z.strictObject({
     question: NodeRefSchema,
     theme: z.string().optional(),
@@ -194,9 +205,10 @@ function answerOptionsParam(options: readonly string[]) {
 export const questionSetAnswerTypeOp = defineOp({
   name: 'question.setAnswerType',
   description:
-    'Set how the answer is entered: `text`, `number`, `point`, `select`, or ' +
-    'null to remove the answer type. `options` builds the labelled `select` ' +
-    'choices, `deviation` sets the numeric tolerance.',
+    'Set how the answer is entered: `number`, `point`, `select`, or ' +
+    '`text`/null for the default text answer. `options` builds the labelled ' +
+    '`select` choices, `deviation` sets the numeric tolerance. ' +
+    'Errors: op.invalidParams, op.paramNotAllowed, node.notFound, node.wrongKind.',
   params: z.strictObject({
     question: NodeRefSchema,
     answerType: z.enum(ANSWER_TYPES).nullable(),
@@ -239,11 +251,12 @@ export const questionSetAnswerTypeOp = defineOp({
       );
     }
 
-    let nextParams = replaceParam(
-      current.params,
-      'answerType',
-      simpleParam('answerType', answerType),
-    );
+    // `text` is the default answer type, so it is represented by the absence of
+    // the parameter (same as SIQuester), not by an explicit `answerType="text"`.
+    let nextParams =
+      answerType === 'text'
+        ? current.params
+        : replaceParam(current.params, 'answerType', simpleParam('answerType', answerType));
 
     switch (answerType) {
       case 'select':
@@ -268,6 +281,7 @@ export const questionSetAnswerTypeOp = defineOp({
         }
         break;
       case 'text':
+        nextParams = replaceParam(nextParams, 'answerType', null);
         nextParams = replaceParam(nextParams, 'answerOptions', null);
         nextParams = replaceParam(nextParams, 'answerDeviation', null);
         break;
