@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
-
 import { McpServer } from '@modelcontextprotocol/server';
 import { OpError } from '@siqraft/core';
 import { z } from 'zod';
 
 import type { ApplyReport, McpBackend, SaveReport } from './backend.js';
+import { GUIDE_TEXT } from './guide.js';
 import type { IssueView } from './issues.js';
 import { GUIDE_HINT, registerPrompts } from './prompts.js';
 import type { CreatedRefView, NodeRefView } from './refs.js';
@@ -16,6 +15,7 @@ import {
 
 const GUIDE_URI = 'siqraft://guide';
 const TREE_URI = 'siqraft://package/tree';
+const GUIDE_TOOL = 'get_guide';
 const SAVE_TOOL = 'save';
 const VALIDATE_TOOL = 'validate';
 
@@ -193,20 +193,29 @@ function registerSave(server: McpServer, save: NonNullable<McpBackend['save']>):
   );
 }
 
-/** Reads the guide from `src` in tests and from `dist` after a build. */
-function loadGuide(): string {
-  const candidates = [
-    new URL('./guide.md', import.meta.url),
-    new URL('../src/guide.md', import.meta.url),
-  ];
-  for (const candidate of candidates) {
-    try {
-      return readFileSync(candidate, 'utf8');
-    } catch {
-      // Try the next location.
-    }
-  }
-  throw new Error(`MCP guide not found: ${GUIDE_URI}`);
+/**
+ * The guide is a tool as well as a resource: some MCP clients work with tools
+ * better than with resources. It ships as code, so this tool cannot fail.
+ */
+function registerGuide(server: McpServer): void {
+  server.registerTool(
+    GUIDE_TOOL,
+    {
+      description:
+        'Return the Siqraft package guide: package structure, addressing, question types, media limits and workflow. Same text as the siqraft://guide resource.',
+      inputSchema: z.strictObject({}),
+    },
+    () => {
+      if (GUIDE_TEXT.trim() === '') {
+        return toolError(
+          new Error(
+            `The guide is missing from this build; read the resource ${GUIDE_URI} or reinstall Siqraft.`,
+          ),
+        );
+      }
+      return { content: [{ type: 'text' as const, text: GUIDE_TEXT }] };
+    },
+  );
 }
 
 function registerResources(server: McpServer, backend: McpBackend): void {
@@ -219,7 +228,7 @@ function registerResources(server: McpServer, backend: McpBackend): void {
       mimeType: 'text/markdown',
     },
     (uri) => ({
-      contents: [{ uri: uri.href, mimeType: 'text/markdown', text: loadGuide() }],
+      contents: [{ uri: uri.href, mimeType: 'text/markdown', text: GUIDE_TEXT }],
     }),
   );
 
@@ -262,6 +271,7 @@ export function createMcpServer(backend: McpBackend): McpServer {
     registerDefinition(server, backend, definition);
   }
   registerValidate(server, backend);
+  registerGuide(server);
   if (backend.save !== undefined) {
     registerSave(server, backend.save.bind(backend));
   }

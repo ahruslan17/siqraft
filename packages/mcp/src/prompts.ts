@@ -2,7 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 /** Shared hint appended to every MCP prompt; A08 keeps it next to the tools. */
-export const GUIDE_HINT = 'Read the resource siqraft://guide first. Use get_tree before editing.';
+export const GUIDE_HINT =
+  'Call get_guide (or read the resource siqraft://guide) first. Use get_tree before editing.';
 
 /** Prompt names as they appear in `prompts/list`. */
 export const PROMPT_NAMES = [

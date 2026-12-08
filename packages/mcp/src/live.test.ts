@@ -165,12 +165,16 @@ describe('MCP live backend', () => {
     expect(names).toContain('op_question_add');
     expect(names).toContain('get_tree');
     expect(names).toContain('validate');
+    expect(names).toContain('get_guide');
     expect(names).not.toContain('save');
     expect(names).not.toContain('export');
   });
 
   it('forwards ops, queries and validate to the bridge', async () => {
     const harness = await connect('token');
+
+    const guide = await harness.client.callTool({ name: 'get_guide', arguments: {} });
+    expect(guide.isError).toBeUndefined();
 
     const applied = await harness.client.callTool({
       name: 'op_round_add',

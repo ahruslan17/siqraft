@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,10 +6,11 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { describe, expect, it } from 'vitest';
 
 import { FileBackend, type McpBackend } from './backend.js';
+import { GUIDE_TEXT } from './guide.js';
 import { createMcpServer } from './server.js';
 
 /** The guide shipped as the `siqraft://guide` resource and read by agents. */
-const GUIDE = readFileSync(new URL('./guide.md', import.meta.url), 'utf8');
+const GUIDE = GUIDE_TEXT;
 
 /**
  * A tool mention in the guide: every `op_*` operation and every `get_*` or

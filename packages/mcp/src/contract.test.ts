@@ -318,7 +318,12 @@ describe('MCP file backend contract', () => {
 
     const guide = await harness.client.readResource({ uri: 'siqraft://guide' });
     expect(guide.contents[0]?.mimeType).toBe('text/markdown');
-    expect(textOf({ content: guide.contents })).toContain('Siqraft package guide');
+    const guideText = textOf({ content: guide.contents });
+    expect(guideText).toContain('Siqraft package guide');
+
+    const guideTool = await harness.client.callTool({ name: 'get_guide', arguments: {} });
+    expect(guideTool.isError).toBeUndefined();
+    expect(textOf(guideTool)).toBe(guideText);
 
     const tree = await harness.client.readResource({ uri: 'siqraft://package/tree' });
     expect(JSON.parse(textOf({ content: tree.contents }))).toHaveProperty('children');

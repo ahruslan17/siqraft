@@ -60,6 +60,7 @@ e2e-desktop:
 	$(NPM) run build -w @siqraft/desktop
 	$(NPM) run icons -w @siqraft/desktop
 	$(NPM) run pack:app -w @siqraft/desktop
+	$(NODE) apps/desktop/e2e/guide-smoke.mjs
 	cd apps/desktop && ../../node_modules/.bin/electron-builder --dir --linux \
 		--config electron-builder.yml --config.electronVersion=$(ELECTRON_VERSION)
 	DOTNET="$(DOTNET)" SIQRAFT_ORACLE_DLL="$(CURDIR)/$(ORACLE_DLL)" \
