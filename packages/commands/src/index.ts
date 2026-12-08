@@ -63,6 +63,22 @@ export {
   type CommandRegistry,
 } from './registry.js';
 export {
+  questionAddCommand,
+  questionDuplicateCommand,
+  questionMoveCommand,
+  questionRemoveCommand,
+  roundAddCommand,
+  roundMoveCommand,
+  roundRemoveCommand,
+  roundRenameCommand,
+  roundSetTypeCommand,
+  structureCommandDefinitions,
+  themeAddCommand,
+  themeMoveCommand,
+  themeRemoveCommand,
+  themeRenameCommand,
+} from './structure.js';
+export {
   describeChanged,
   describeCreated,
   describeRef,

@@ -61,7 +61,7 @@ export function nearestPaths(pkg: Package, ref: string, limit = 3): string[] {
     .map((entry) => entry.path);
 }
 
-export function nodeNotFound(pkg: Package, ref: string): CommandError {
+export function nodeNotFound(pkg: Package, ref: string, see = 'siqraft help show'): CommandError {
   const nearby = nearestPaths(pkg, ref);
   const suffix = nearby.length === 0 ? '' : ` Did you mean: ${nearby.join(', ')}?`;
   return new CommandError('node.notFound', `Node not found: ${ref}.${suffix}`, {
@@ -69,7 +69,7 @@ export function nodeNotFound(pkg: Package, ref: string): CommandError {
       nearby.length === 0
         ? 'Run `siqraft tree` to list the existing paths.'
         : `Nearest existing paths: ${nearby.join(', ')}.`,
-    see: 'siqraft help show',
+    see,
     nearby,
   });
 }
