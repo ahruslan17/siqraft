@@ -11,10 +11,13 @@ import { Icon } from './components/Icon.js';
 import styles from './components/App.module.css';
 import { EditorPane } from './editor/EditorPane.js';
 import { useT } from './i18n/index.js';
+import { nodeIdAtPath } from './issues/path.js';
+import { ValidationPanel } from './issues/ValidationPanel.js';
 import { connectDesktop, fileNameOf, getDesktopApi } from './lib/desktop.js';
-import { downloadBase64 } from './lib/download.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
 import { MediaPanel } from './media/MediaPanel.js';
+import { SaveDialogs } from './save/SaveDialogs.js';
+import { useSaveFlow } from './save/useSaveFlow.js';
 import { docStore, useDocState } from './store/instance.js';
 import { selectedNode } from './store/store.js';
 import ui from './styles/ui.module.css';
@@ -27,9 +30,12 @@ export function App() {
   const [backend] = useState<UiBackend>(createBackend);
   const [themeMode, setThemeMode] = useThemeMode();
   const [chatOpen, setChatOpen] = useState(true);
+  const [checkOpen, setCheckOpen] = useState(false);
   const [view, setView] = useState<'editor' | 'media'>('editor');
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
+  const saveFlow = useSaveFlow(docStore, backend.kind, state);
+  const { requestSave } = saveFlow;
   const fileInput = useRef<HTMLInputElement>(null);
   const desktop = getDesktopApi();
   const canOpenFile = backend.kind === 'inprocess' || desktop !== null;
@@ -111,23 +117,41 @@ export function App() {
   };
 
   const handleSave = (): void => {
-    void (async () => {
-      if (backend.kind === 'inprocess') {
-        const result = await docStore.save();
-        if (result !== null && typeof result.bytes === 'string' && result.bytes !== '') {
-          downloadBase64(result.path, result.bytes);
-        }
-        return;
+    if (desktop !== null && state.path === null) {
+      handleSaveAs();
+      return;
+    }
+    requestSave();
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        handleSave();
       }
-      if (desktop !== null && state.path === null) {
-        handleSaveAs();
-        return;
-      }
-      const result = await docStore.save();
-      if (result === null) {
-        desktop?.cancelPendingClose();
-      }
-    })();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [handleSave]);
+
+  const handleValidate = (): void => {
+    setCheckOpen(true);
+    void docStore.validate();
+  };
+
+  const handleIssuePath = (path: string): void => {
+    const pkg = state.snapshot;
+    if (pkg === null) {
+      return;
+    }
+    const id = nodeIdAtPath(pkg, path);
+    if (id !== null) {
+      docStore.select(id);
+      setCheckOpen(false);
+    }
   };
 
   useEffect(() => {
@@ -154,10 +178,13 @@ export function App() {
           canOpenFile={canOpenFile}
           onOpenFile={handleOpen}
           onSave={handleSave}
-          onValidate={() => void docStore.validate()}
+          onValidate={handleValidate}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
           mediaActive={view === 'media'}
-          onMedia={() => setView((current) => (current === 'media' ? 'editor' : 'media'))}
+          onMedia={() => {
+            setCheckOpen(false);
+            setView((current) => (current === 'media' ? 'editor' : 'media'));
+          }}
         />
 
         {state.error !== null ? (
@@ -193,12 +220,23 @@ export function App() {
               onSelect={(id) => {
                 docStore.select(id);
                 setView('editor');
+                setCheckOpen(false);
               }}
               onApply={applyOp}
               onSearch={searchTree}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
-              {view === 'media' && state.docId !== null ? (
+              {checkOpen ? (
+                <ValidationPanel
+                  pkg={state.snapshot}
+                  issues={state.issues}
+                  validatedAt={state.validatedAt}
+                  onRevalidate={() => void docStore.validate()}
+                  onSelectPath={handleIssuePath}
+                  onSaveAnyway={() => requestSave(true)}
+                  onClose={() => setCheckOpen(false)}
+                />
+              ) : view === 'media' && state.docId !== null ? (
                 <MediaPanel
                   backend={backend}
                   docId={state.docId}
@@ -223,6 +261,8 @@ export function App() {
           data-testid="open-file"
           onChange={handleFile}
         />
+
+        <SaveDialogs flow={saveFlow} />
       </div>
     </div>
   );
