@@ -297,3 +297,39 @@ SICore пропускает вопрос (`GameEngine.cs:293-305`,
   сценарий с локальным `Node` и компьютерными игроками.
 - Версия `SIPackages` в дереве (`7.13.12`) и на NuGet (`7.14.0`): какую
   считать эталоном для Siqraft.
+
+## 8. Решения siqraft (норматив для T02b, C08, C14)
+
+**`oracle play`.** Прогон `SIEngine` по наброску §3 с `PlaySpecials = true` дважды:
+с `WellKnownGameRules.Simple` и с классическими правилами (если в `WellKnownGameRules`
+есть отдельный набор — какой именно, решает T02b по коду). Отчёт JSON:
+`{ ok, rules, rounds, questionsPlayed, unsupported[], finalPlayed, errors[] }`. Плюс для
+каждого `ContentItem` со ссылкой — проверка `TryGetMedia` (как `oracle check`). Очки
+и игроки (SICore) — не проверяем. Эталон — SIPackages/SIEngine на SHA
+`5bf9de66…` (7.13.12), не NuGet 7.14.0.
+
+**Правила игры в валидаторе (C14).** Коды стабильные, текст — i18n.
+
+| Код | Уровень | Условие | Основание |
+| --- | --- | --- | --- |
+| `question.unsupportedType` | ошибка | `type` не из §4 content-xml.md (`""`, `stake`, `stakeAll`, `secret`, `secretPublicPrice`, `secretNoQuestion`, `noRisk`, `forYourself`, `forAll`) и нет `script` | §5 п. 1 |
+| `media.missing` | ошибка | ссылка `isRef` на файл, которого нет в пакете (включая `logo`) | §5 п. 2 |
+| `media.externalWithQuality` | ошибка | при `quality` — внешняя ссылка | §5 п. 3 |
+| `media.badExtension` | ошибка при `quality`, иначе предупреждение | расширение не из `Quality.cs` | §5 п. 4 |
+| `media.tooLarge` | ошибка при `quality`, иначе предупреждение | картинка > 1 МБ, звук > 5 МБ, видео/HTML > 10 МБ | §4 |
+| `package.tooLargeOnline` | ошибка | итоговый `.siq` > 100 МБ (лимит SIGame Online по умолчанию) | §4 |
+| `round.unknownType` | ошибка | `type` раунда не `standart`/`final` | §5 п. 7 |
+| `final.themeUnplayable` | ошибка | тема финала с пустым именем или без вопросов | §5 п. 6 |
+| `final.extraQuestions` | предупреждение | в теме финала больше одного вопроса (играется первый) | §2 |
+| `package.noPlayableQuestions` | ошибка | ни одного вопроса с ценой ≠ −1 | §5 п. 8 |
+| `question.emptySlot` | предупреждение | цена −1 (пустая клетка, не играется) | §5 п. 5 |
+| `question.nonPositivePrice` | предупреждение | цена 0 или < −1 в обычном раунде | §4 |
+| `question.noRightAnswer` | предупреждение | все верные ответы пустые | §4 |
+| `answer.selectTooFewOptions` | ошибка | `answerType=select` и вариантов < 2 | §5 п. 9 |
+| `theme.empty` | предупреждение | тема обычного раунда без вопросов | §4 |
+| `theme.duplicatePrice` | предупреждение | одинаковые цены в теме | качество пакета |
+| `limits.exceeded` | предупреждение | превышен `PackageLimits` (50/30/30/30/30/30, текст 350, значение 1500) | §4: сервер может применять |
+| `xml.badValue` | предупреждение | битое `bool`/`int`/`TimeSpan` при чтении | content-xml.md §12 п. 10 |
+
+INV-G2: пакет без ошибок этой таблицы проходит `oracle play` с `unsupported = []` и
+`errors = []`.
