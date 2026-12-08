@@ -1,6 +1,9 @@
 NPM ?= npm
+DOTNET ?= $(if $(wildcard $(HOME)/.dotnet/dotnet),$(HOME)/.dotnet/dotnet,dotnet)
+SI_REPO ?= $(HOME)/.cache/siqraft/SI-r2
+ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check
+.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-artifacts
 
 install:
 	$(NPM) ci
@@ -24,3 +27,12 @@ fmt:
 
 fmt-check:
 	$(NPM) run fmt:check
+
+oracle:
+	$(DOTNET) build -c Release tools/oracle -p:SiRepoPath=$(SI_REPO)
+
+oracle-smoke: oracle
+	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" bash tools/oracle/smoke.sh
+
+oracle-artifacts: oracle
+	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" ARTIFACTS_DIR="$(ARTIFACTS_DIR)" bash tools/oracle/artifacts.sh

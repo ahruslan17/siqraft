@@ -3,3 +3,5 @@ dist/
 coverage/
 Artifacts/
 *.tsbuildinfo
+tools/oracle/bin/
+tools/oracle/obj/
