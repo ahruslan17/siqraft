@@ -1,12 +1,12 @@
-import type { MediaCategory, MediaEntry, RawEntry } from './media.js';
+import type { MediaCategory, RawEntry } from '../container/index.js';
 
 /** Node identifier: `n<number>`, unique within a document, never written to the file. */
 export type NodeId = string;
 
 /**
- * Question types accepted by the model (content-xml.md §4) plus `forYourself`,
- * which game-rules.md §8 lists as supported. Legacy aliases (`auction`, `cat`,
- * `bagcat`, `sponsored`, `withButton`) are upgraded by C03 and are not listed.
+ * v5 question types (content-xml.md §4). Input-only names are not listed:
+ * `simple`/`withButton` become `""` and `forYourself` becomes `noRisk` during
+ * the v4 upgrade (content-xml.md §9).
  */
 export const QUESTION_TYPES = [
   '',
@@ -17,8 +17,6 @@ export const QUESTION_TYPES = [
   'secretNoQuestion',
   'noRisk',
   'forAll',
-  'simple',
-  'forYourself',
 ] as const;
 
 /** content-xml.md §6. `standart` is the default and the XML attribute is omitted. */
@@ -145,6 +143,13 @@ export interface GlobalSource {
 export interface GlobalData {
   readonly authors: readonly GlobalAuthor[];
   readonly sources: readonly GlobalSource[];
+}
+
+/** Media attached to the package; `name` is the reference used in content.xml. */
+export interface MediaEntry {
+  readonly name: string;
+  readonly size: number;
+  data(): Uint8Array;
 }
 
 /**

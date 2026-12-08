@@ -4,9 +4,9 @@ import { emptyInfo, type NodeId, type Package } from './types.js';
  * Creates a package with no rounds. Defaults follow content-xml.md §2 and
  * dump.md: version 5, difficulty 5, empty strings and lists.
  */
-export function createEmptyPackage(newId: NodeId, name = ''): Package {
+export function createEmptyPackage(newId: () => NodeId, name = ''): Package {
   return {
-    id: newId,
+    id: newId(),
     name,
     version: 5,
     packageId: '',

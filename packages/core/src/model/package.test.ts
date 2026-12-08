@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { createIdGenerator } from './ids.js';
 import { createEmptyPackage } from './package.js';
 
 describe('createEmptyPackage', () => {
   it('applies the defaults from content-xml.md and dump.md', () => {
-    const pkg = createEmptyPackage('n1');
+    const pkg = createEmptyPackage(createIdGenerator());
 
     expect(pkg.id).toBe('n1');
     expect(pkg.name).toBe('');
@@ -19,7 +20,16 @@ describe('createEmptyPackage', () => {
     expect(pkg.unknownEntries).toEqual([]);
   });
 
-  it('accepts a name', () => {
-    expect(createEmptyPackage('n1', 'My package').name).toBe('My package');
+  it('accepts a name and takes the id from the generator', () => {
+    let next = 0;
+    const newId = () => {
+      next += 1;
+      return `custom-${next}`;
+    };
+
+    expect(createEmptyPackage(newId, 'My package')).toMatchObject({
+      id: 'custom-1',
+      name: 'My package',
+    });
   });
 });
