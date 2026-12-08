@@ -14,6 +14,7 @@ import { useT } from './i18n/index.js';
 import { connectDesktop, fileNameOf, getDesktopApi } from './lib/desktop.js';
 import { downloadBase64 } from './lib/download.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
+import { MediaPanel } from './media/MediaPanel.js';
 import { docStore, useDocState } from './store/instance.js';
 import { selectedNode } from './store/store.js';
 import ui from './styles/ui.module.css';
@@ -26,6 +27,7 @@ export function App() {
   const [backend] = useState<UiBackend>(createBackend);
   const [themeMode, setThemeMode] = useThemeMode();
   const [chatOpen, setChatOpen] = useState(true);
+  const [view, setView] = useState<'editor' | 'media'>('editor');
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -154,6 +156,8 @@ export function App() {
           onSave={handleSave}
           onValidate={() => void docStore.validate()}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
+          mediaActive={view === 'media'}
+          onMedia={() => setView((current) => (current === 'media' ? 'editor' : 'media'))}
         />
 
         {state.error !== null ? (
@@ -186,12 +190,26 @@ export function App() {
               tree={state.tree}
               selectedId={state.selectedId}
               issues={state.issues}
-              onSelect={(id) => docStore.select(id)}
+              onSelect={(id) => {
+                docStore.select(id);
+                setView('editor');
+              }}
               onApply={applyOp}
               onSearch={searchTree}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
-              <EditorPane store={docStore} />
+              {view === 'media' && state.docId !== null ? (
+                <MediaPanel
+                  backend={backend}
+                  docId={state.docId}
+                  snapshot={state.snapshot}
+                  issues={state.issues}
+                  seq={state.seq}
+                  onApply={(call, group) => docStore.apply(call, group)}
+                />
+              ) : (
+                <EditorPane store={docStore} backend={backend} />
+              )}
             </div>
             <ChatPanel open={chatOpen} node={node} onToggle={() => setChatOpen((open) => !open)} />
           </div>

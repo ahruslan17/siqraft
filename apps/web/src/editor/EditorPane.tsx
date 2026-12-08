@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { OpCall, Question } from '@siqraft/core';
 
+import type { UiBackend } from '../backend/types.js';
 import { NodeEditorPlaceholder } from '../components/NodeEditorPlaceholder.js';
 import type { DocStore } from '../store/store.js';
 import { selectedNode } from '../store/store.js';
@@ -16,6 +17,7 @@ interface LoadedQuestion {
 
 export interface EditorPaneProps {
   readonly store: DocStore;
+  readonly backend: UiBackend;
 }
 
 /**
@@ -23,7 +25,7 @@ export interface EditorPaneProps {
  * round and theme editors (D08) for structure nodes. This is the only place
  * App connects the editor to the document store.
  */
-export function EditorPane({ store }: EditorPaneProps) {
+export function EditorPane({ store, backend }: EditorPaneProps) {
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
   const getState = useCallback(() => store.getState(), [store]);
   const state = useSyncExternalStore(subscribe, getState);
@@ -86,6 +88,8 @@ export function EditorPane({ store }: EditorPaneProps) {
         question={question}
         breadcrumb={questionBreadcrumb(context)}
         issues={issues}
+        backend={backend}
+        docId={state.docId ?? ''}
         onApply={onApply}
       />
     </div>
