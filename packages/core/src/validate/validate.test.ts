@@ -272,9 +272,8 @@ const positiveCases: readonly PositiveCase[] = [
     code: 'package.unpackedTooLarge',
     severity: 'warning',
     mutate: (pkg) => {
-      addMedia(pkg, 'Images', 'payload.png', 5000);
+      addMedia(pkg, 'Images', 'payload.png', 201 * MB);
     },
-    options: { packageBytes: 100 },
   },
   {
     name: 'media.duplicateEntry',
@@ -336,6 +335,11 @@ describe.each(positiveCases)('$name', ({ code, severity, mutate, options }) => {
 describe('validate', () => {
   it('returns no issues for the model fixture', () => {
     expect(validate(createTestPackage())).toEqual([]);
+  });
+
+  it('does not flag a small text package as unpackedTooLarge', () => {
+    const issues = validate(clonePackage(), { packageBytes: 293 });
+    expect(issues.map((issue) => issue.code)).not.toContain('package.unpackedTooLarge');
   });
 
   it('sorts by document order and then by code', () => {

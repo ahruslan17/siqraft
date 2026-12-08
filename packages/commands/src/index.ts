@@ -163,6 +163,7 @@ export {
   roundSetTypeCommand,
   structureCommandDefinitions,
   themeAddCommand,
+  themeDuplicateCommand,
   themeMoveCommand,
   themeRemoveCommand,
   themeRenameCommand,

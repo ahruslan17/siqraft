@@ -26,7 +26,7 @@ import {
 } from './backend.js';
 import { CommandError } from './errors.js';
 import { requestBridge } from './bridge-client.js';
-import { describeChanged, describeCreated, type CreatedRefView } from './refs.js';
+import { dedupeRefs, describeChanged, describeCreated, type CreatedRefView } from './refs.js';
 import { applyOpCalls } from './ops-transport.js';
 import {
   BridgeCallError,
@@ -113,7 +113,7 @@ function toIssue(issue: BridgeIssue): Issue {
 
 function reportOf(report: BridgeApplyReport): ApplyReport {
   return {
-    changed: report.changed,
+    changed: dedupeRefs(report.changed),
     ...(report.created === undefined ? {} : { created: report.created }),
     issues: report.issues.map(toIssue),
   };
@@ -145,6 +145,10 @@ export class LiveCommandBackend implements CommandBackend {
 
   get dryRun(): boolean {
     return this.options.dryRun === true;
+  }
+
+  get idsAcrossCalls(): boolean {
+    return true;
   }
 
   async apply(call: OpCall | readonly OpCall[]): Promise<ApplyReport> {
@@ -278,8 +282,8 @@ export class LiveCommandBackend implements CommandBackend {
 
     const after = applied.pkg;
     const issues = newIssues(beforeIssues, validate(after));
-    const changed = applied.results.flatMap((result) =>
-      describeChanged(before, after, result.changed),
+    const changed = dedupeRefs(
+      applied.results.flatMap((result) => describeChanged(before, after, result.changed)),
     );
     const created = applied.results.reduce<CreatedRefView | undefined>(
       (last, result) => describeCreated(result.created, before, after) ?? last,

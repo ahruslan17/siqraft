@@ -23,7 +23,13 @@ import {
 import { CommandError } from './errors.js';
 import { applyOpCalls } from './ops-transport.js';
 import { writePackageFile } from './package-file.js';
-import { describeChanged, describeCreated, type CreatedRefView, type NodeRefView } from './refs.js';
+import {
+  dedupeRefs,
+  describeChanged,
+  describeCreated,
+  type CreatedRefView,
+  type NodeRefView,
+} from './refs.js';
 import { nodeNotFound } from './target.js';
 
 export type MaybePromise<T> = T | Promise<T>;
@@ -92,6 +98,12 @@ export interface HistoryReport {
 export interface CommandBackend {
   /** Current in-memory model; commands resolve refs against it. */
   readonly pkg: Package;
+  /**
+   * True when a node id from one command can be reused in a later command.
+   * A CLI file backend reads the file afresh for every call, so ids are
+   * session-only there; a live document and an MCP file session keep them.
+   */
+  readonly idsAcrossCalls: boolean;
   /** True when mutations are applied to a local copy and never sent. */
   readonly dryRun?: boolean;
   apply(call: OpCall | readonly OpCall[]): MaybePromise<ApplyReport>;
@@ -127,6 +139,11 @@ export interface FileBackendOptions {
   readonly strict?: boolean;
   /** Apply in memory and report, but never write the file. */
   readonly dryRun?: boolean;
+  /**
+   * Whether node ids stay valid across calls. Defaults to true; the CLI
+   * passes false because it reopens the file for every invocation.
+   */
+  readonly idsAcrossCalls?: boolean;
 }
 
 function issueKey(issue: Issue): string {
@@ -200,6 +217,7 @@ export class FileBackend implements CommandBackend {
   private readonly baseDir: string;
   private readonly strict: boolean;
   private readonly dryRunMode: boolean;
+  private readonly stableIds: boolean;
 
   private constructor(
     pkg: Package,
@@ -215,6 +233,7 @@ export class FileBackend implements CommandBackend {
     this.baseDir = options.baseDir ?? process.cwd();
     this.strict = options.strict === true;
     this.dryRunMode = options.dryRun === true;
+    this.stableIds = options.idsAcrossCalls !== false;
   }
 
   static open(options: FileBackendOptions): FileBackend {
@@ -241,6 +260,10 @@ export class FileBackend implements CommandBackend {
     return this.dryRunMode;
   }
 
+  get idsAcrossCalls(): boolean {
+    return this.stableIds;
+  }
+
   apply(call: OpCall | readonly OpCall[]): ApplyReport {
     const calls = Array.isArray(call) ? call : [call as OpCall];
     const before = this.issues();
@@ -258,8 +281,8 @@ export class FileBackend implements CommandBackend {
 
     this.model = applied.pkg;
     const after = this.issues();
-    const changed = applied.results.flatMap((result) =>
-      describeChanged(pkgBefore, this.pkg, result.changed),
+    const changed = dedupeRefs(
+      applied.results.flatMap((result) => describeChanged(pkgBefore, this.pkg, result.changed)),
     );
     const created = applied.results.reduce<CreatedRefView | undefined>(
       (last, result) => describeCreated(result.created, pkgBefore, this.pkg) ?? last,

@@ -65,14 +65,15 @@ export function requireBackend(backend: CommandBackend | undefined): CommandBack
  * closest existing paths (INV-K3).
  */
 export function requireKind<K extends NodeKind>(
-  pkg: Package,
+  backend: CommandBackend,
   ref: string,
   kind: K,
   command: string,
 ): ResolvedKind<K> {
+  const pkg = backend.pkg;
   let resolved: ResolvedNode | undefined;
   try {
-    resolved = resolveRef(pkg, commandNodeRef(pkg, ref));
+    resolved = resolveRef(pkg, commandNodeRef(pkg, ref, backend.idsAcrossCalls, command));
   } catch (error) {
     if (error instanceof CommandError) {
       throw error;
@@ -237,7 +238,10 @@ export const roundRenameCommand = defineCommand({
     return mutate(backend, [
       {
         op: 'round.rename',
-        params: { round: commandNodeRef(backend.pkg, params.ref), name: params.name },
+        params: {
+          round: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'round rename'),
+          name: params.name,
+        },
       },
     ]);
   },
@@ -269,7 +273,10 @@ export const roundMoveCommand = defineCommand({
     return mutate(backend, [
       {
         op: 'round.move',
-        params: { round: commandNodeRef(backend.pkg, params.ref), toIndex },
+        params: {
+          round: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'round move'),
+          toIndex,
+        },
       },
     ]);
   },
@@ -294,7 +301,12 @@ export const roundRemoveCommand = defineCommand({
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
     return mutate(backend, [
-      { op: 'round.remove', params: { round: commandNodeRef(backend.pkg, params.ref) } },
+      {
+        op: 'round.remove',
+        params: {
+          round: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'round remove'),
+        },
+      },
     ]);
   },
 });
@@ -331,7 +343,7 @@ export const roundSetTypeCommand = defineCommand({
       {
         op: 'round.setType',
         params: {
-          round: commandNodeRef(backend.pkg, params.ref),
+          round: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'round set-type'),
           type: ROUND_TYPE_CODES[params.type],
         },
       },
@@ -369,7 +381,7 @@ export const themeAddCommand = defineCommand({
   },
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
-    const round = requireKind(backend.pkg, params.round, 'round', 'theme add');
+    const round = requireKind(backend, params.round, 'round', 'theme add');
     const index = optionalPosition(params.at, round.node.themes.length + 1, 'theme add', '--at');
     return mutate(backend, [
       {
@@ -411,7 +423,10 @@ export const themeRenameCommand = defineCommand({
     return mutate(backend, [
       {
         op: 'theme.rename',
-        params: { theme: commandNodeRef(backend.pkg, params.ref), name: params.name },
+        params: {
+          theme: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'theme rename'),
+          name: params.name,
+        },
       },
     ]);
   },
@@ -445,12 +460,12 @@ export const themeMoveCommand = defineCommand({
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
     const { pkg } = backend;
-    const theme = requireKind(pkg, params.ref, 'theme', 'theme move');
+    const theme = requireKind(backend, params.ref, 'theme', 'theme move');
     const sourceRoundIndex = theme.indices[0] ?? 0;
     const targetRound =
       params.toRound === undefined
         ? undefined
-        : requireKind(pkg, params.toRound, 'round', 'theme move');
+        : requireKind(backend, params.toRound, 'round', 'theme move');
     const sameRound = targetRound === undefined || targetRound.indices[0] === sourceRoundIndex;
     const targetLength = sameRound
       ? (pkg.rounds[sourceRoundIndex]?.themes.length ?? 0)
@@ -474,6 +489,93 @@ export const themeMoveCommand = defineCommand({
   },
 });
 
+const themeDuplicateParams = z.strictObject({
+  ref: z.string().min(1),
+  toRound: z.string().min(1).optional(),
+  at: z.number().int().min(1).optional(),
+});
+
+export const themeDuplicateCommand = defineCommand({
+  name: ['theme', 'duplicate'],
+  summary:
+    'Duplicate a theme with all its questions, content and info (media references kept); ' +
+    '`--to` selects the target round and `--at` a 1-based insertion position.',
+  params: themeDuplicateParams,
+  examples: [
+    {
+      cli: 'siqraft theme duplicate r1.t1 --file fixtures/examples/example.siq',
+      description: 'Append a copy of the first theme with all its questions.',
+    },
+    {
+      cli: 'siqraft theme duplicate r1.t1 --to r2 --at 1 --file fixtures/examples/example.siq',
+      description: 'Insert the copy at the start of the second round.',
+    },
+  ],
+  mutates: true,
+  cli: {
+    positionals: [{ key: 'ref', description: 'theme path or #id', required: true }],
+    options: [
+      { key: 'toRound', flags: '--to <round>', description: 'target round path or #id' },
+      { key: 'at', flags: '--at <n>', description: '1-based insertion position' },
+    ],
+  },
+  async run(backendArg, params) {
+    const backend = requireBackend(backendArg);
+    const { pkg } = backend;
+    const theme = requireKind(backend, params.ref, 'theme', 'theme duplicate');
+    const sourceRoundIndex = theme.indices[0] ?? 0;
+    const targetRound =
+      params.toRound === undefined
+        ? undefined
+        : requireKind(backend, params.toRound, 'round', 'theme duplicate');
+    const targetRoundIndex = targetRound?.indices[0] ?? sourceRoundIndex;
+    const targetLength =
+      targetRound?.node.themes.length ?? pkg.rounds[sourceRoundIndex]?.themes.length ?? 0;
+    const index = optionalPosition(params.at, targetLength + 1, 'theme duplicate', '--at');
+    const insertIndex = index ?? targetLength;
+    const newPath = `r${String(targetRoundIndex + 1)}.t${String(insertIndex + 1)}`;
+    const roundId = targetRound?.node.id ?? pkg.rounds[sourceRoundIndex]?.id;
+    if (roundId === undefined) {
+      throw new CommandError('internal', 'Resolved round disappeared during the command.');
+    }
+
+    const info = theme.node.info;
+    const calls: OpCall[] = [
+      {
+        op: 'theme.add',
+        params: { round: { id: roundId }, name: theme.node.name, index: insertIndex },
+      },
+      ...theme.node.questions.map((question, questionIndex) => ({
+        op: 'question.duplicate',
+        params: {
+          question: { id: question.id },
+          toTheme: { path: newPath },
+          index: questionIndex,
+        },
+      })),
+      {
+        op: 'theme.setInfo',
+        params: {
+          node: { path: newPath },
+          authors: [...info.authors],
+          sources: [...info.sources],
+          comments: info.comments,
+          showmanComments: info.showmanComments,
+        },
+      },
+    ];
+
+    const result = await mutate(backend, calls);
+    if (result.kind !== 'mutation') {
+      return result;
+    }
+    const resolved = resolveRef(backend.pkg, { path: newPath });
+    return resolved === undefined
+      ? result
+      : { ...result, created: { id: resolved.node.id, path: newPath } };
+  },
+});
+
 const themeRemoveParams = z.strictObject({ ref: z.string().min(1) });
 
 export const themeRemoveCommand = defineCommand({
@@ -493,7 +595,12 @@ export const themeRemoveCommand = defineCommand({
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
     return mutate(backend, [
-      { op: 'theme.remove', params: { theme: commandNodeRef(backend.pkg, params.ref) } },
+      {
+        op: 'theme.remove',
+        params: {
+          theme: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'theme remove'),
+        },
+      },
     ]);
   },
 });
@@ -547,7 +654,7 @@ export const questionAddCommand = defineCommand({
   },
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
-    const theme = requireKind(backend.pkg, params.theme, 'theme', 'question add');
+    const theme = requireKind(backend, params.theme, 'theme', 'question add');
     const index = optionalPosition(
       params.at,
       theme.node.questions.length + 1,
@@ -620,12 +727,12 @@ export const questionDuplicateCommand = defineCommand({
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
     const { pkg } = backend;
-    const question = requireKind(pkg, params.ref, 'question', 'question duplicate');
+    const question = requireKind(backend, params.ref, 'question', 'question duplicate');
     const source = themeAt(pkg, question.indices[0] ?? 0, question.indices[1] ?? 0);
     const target =
       params.toTheme === undefined
         ? source
-        : themeMeta(requireKind(pkg, params.toTheme, 'theme', 'question duplicate'));
+        : themeMeta(requireKind(backend, params.toTheme, 'theme', 'question duplicate'));
     const index = optionalPosition(params.at, target.length + 1, 'question duplicate', '--at');
 
     return mutate(backend, [
@@ -669,12 +776,12 @@ export const questionMoveCommand = defineCommand({
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
     const { pkg } = backend;
-    const question = requireKind(pkg, params.ref, 'question', 'question move');
+    const question = requireKind(backend, params.ref, 'question', 'question move');
     const source = themeAt(pkg, question.indices[0] ?? 0, question.indices[1] ?? 0);
     const target =
       params.toTheme === undefined
         ? source
-        : themeMeta(requireKind(pkg, params.toTheme, 'theme', 'question move'));
+        : themeMeta(requireKind(backend, params.toTheme, 'theme', 'question move'));
     const sameTheme = target.id === source.id;
     const toIndex = optionalPosition(
       params.at,
@@ -716,7 +823,14 @@ export const questionRemoveCommand = defineCommand({
     return mutate(backend, [
       {
         op: 'question.remove',
-        params: { question: commandNodeRef(backend.pkg, params.ref) },
+        params: {
+          question: commandNodeRef(
+            backend.pkg,
+            params.ref,
+            backend.idsAcrossCalls,
+            'question remove',
+          ),
+        },
       },
     ]);
   },
@@ -731,6 +845,7 @@ export const structureCommandDefinitions = [
   themeAddCommand,
   themeRenameCommand,
   themeMoveCommand,
+  themeDuplicateCommand,
   themeRemoveCommand,
   questionAddCommand,
   questionDuplicateCommand,

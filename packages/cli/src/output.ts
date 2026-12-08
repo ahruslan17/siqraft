@@ -14,6 +14,8 @@ export interface GlobalOptions extends OutputOptions {
   readonly file?: string;
   readonly dryRun?: boolean;
   readonly strict?: boolean;
+  /** Drop node ids from mutation results (CLI file mode). */
+  readonly omitIds?: boolean;
 }
 
 let jsonCompact = false;

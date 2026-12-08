@@ -26,6 +26,7 @@ describe('command registry', () => {
       'theme add',
       'theme rename',
       'theme move',
+      'theme duplicate',
       'theme remove',
       'question add',
       'question duplicate',
@@ -72,6 +73,14 @@ describe('command registry', () => {
     expect(commandRegistry.get('media_list')).toBeDefined();
     expect(commandRegistry.find('media')?.name).toEqual(['media', 'list']);
     expect(commandMcpName(commandRegistry.get('show')!)).toBe('show');
+  });
+
+  it('resolves every MCP name, including multiword verbs', () => {
+    for (const definition of commandRegistry.list()) {
+      expect(commandRegistry.get(commandMcpName(definition)), commandCliName(definition)).toBe(
+        definition,
+      );
+    }
   });
 
   it('rejects duplicate names', () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { CommandResult, CommandRunContext, CommandDefinition } from './command.js';
-import { commandCliName } from './command.js';
+import { commandCliName, commandMcpName } from './command.js';
 import type { CommandBackend } from './backend.js';
 import { applyCommand } from './apply.js';
 import { CommandError } from './errors.js';
@@ -259,11 +259,15 @@ export function createCommandRegistry(
 ): CommandRegistry {
   const byName = new Map<string, CommandDefinition<unknown>>();
   for (const definition of definitions) {
-    const key = normalizeName(commandCliName(definition));
-    if (byName.has(key)) {
-      throw new Error(`Duplicate command name: ${commandCliName(definition)}`);
+    const ownKeys = new Set<string>();
+    for (const name of [commandCliName(definition), commandMcpName(definition)]) {
+      const key = normalizeName(name);
+      if (byName.has(key) && !ownKeys.has(key)) {
+        throw new Error(`Duplicate command name: ${commandCliName(definition)}`);
+      }
+      ownKeys.add(key);
+      byName.set(key, definition);
     }
-    byName.set(key, definition);
   }
 
   const registry: CommandRegistry = {

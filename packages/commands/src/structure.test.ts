@@ -132,6 +132,40 @@ describe('theme commands', () => {
     expect(backend(file).pkg.rounds[0]?.themes.map((theme) => theme.name)).toEqual(['1']);
   });
 
+  it('duplicates a theme with questions, content and info', async () => {
+    const file = workspace();
+    const source = backend(file).pkg.rounds[0]?.themes[0];
+    expect(source).toBeDefined();
+
+    const duplicated = await mutate(file, 'theme duplicate', { ref: 'r1.t1' });
+    expect(createdPath(duplicated)).toBe('r1.t2');
+    const copy = backend(file).pkg.rounds[0]?.themes[1];
+    expect(copy?.name).toBe(source?.name);
+    expect(copy?.info).toEqual(source?.info);
+    expect(copy?.questions.map((question) => question.price)).toEqual(
+      source?.questions.map((question) => question.price),
+    );
+    expect(copy?.questions.map((question) => question.params)).toEqual(
+      source?.questions.map((question) => question.params),
+    );
+  });
+
+  it('duplicates a theme into another round at a 1-based position', async () => {
+    const file = workspace();
+    await mutate(file, 'round add', { name: 'R2' });
+    const source = backend(file).pkg.rounds[0]?.themes[0];
+
+    const duplicated = await mutate(file, 'theme duplicate', {
+      ref: 'r1.t1',
+      toRound: 'r2',
+      at: 1,
+    });
+    expect(createdPath(duplicated)).toBe('r2.t1');
+    const copy = backend(file).pkg.rounds[1]?.themes[0];
+    expect(copy?.name).toBe(source?.name);
+    expect(copy?.questions).toHaveLength(source?.questions.length ?? -1);
+  });
+
   it('moves a theme to another round', async () => {
     const file = workspace();
     await mutate(file, 'round add', { name: 'R2' });
@@ -157,6 +191,7 @@ describe('question commands', () => {
       wrong: ['2'],
     });
     expect(createdPath(added)).toBe('r1.t1.q3');
+    expect(added.changed.map((ref) => ref.path)).toEqual(['r1.t1.q3']);
 
     const question = backend(file).pkg.rounds[0]?.themes[0]?.questions[2];
     expect(question).toMatchObject({ price: 500, type: 'stake', right: ['3'], wrong: ['2'] });

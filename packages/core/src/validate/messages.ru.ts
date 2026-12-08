@@ -27,7 +27,7 @@ export const messagesRu: Record<ValidationCode, string> = {
   'xml.badValue':
     'Некорректное значение в XML по пути {path}; прочитано как значение по умолчанию.',
   'package.unpackedTooLarge':
-    'Распакованный размер {unpacked} больше двух размеров пакета ({package}).',
+    'Распакованный размер {unpacked} превышает лимит распаковки SIContentService ({limit}).',
   'media.duplicateEntry': 'Дубликат записи «{entry}»: в архиве побеждает последняя.',
   'entry.unsafeName': 'Небезопасное имя записи «{entry}».',
   'entry.nested': 'Вложенная запись «{entry}» будет считаться неизвестной.',

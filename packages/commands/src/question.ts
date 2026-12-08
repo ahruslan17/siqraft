@@ -24,6 +24,7 @@ import {
   requireKind,
   type QuestionTypeName,
 } from './structure.js';
+import { commandNodeRef } from './target.js';
 
 /** Flags that carry a question type parameter, per human type name. */
 const TYPE_FLAGS: Readonly<Record<QuestionTypeName, readonly string[]>> = {
@@ -146,7 +147,15 @@ export const questionSetPriceCommand = defineCommand({
     return mutate(backend, [
       {
         op: 'question.setPrice',
-        params: { question: commandRef(backend.pkg, params.ref), price },
+        params: {
+          question: commandNodeRef(
+            backend.pkg,
+            params.ref,
+            backend.idsAcrossCalls,
+            'question set-price',
+          ),
+          price,
+        },
       },
     ]);
   },
@@ -258,7 +267,12 @@ export const questionSetTypeCommand = defineCommand({
     if (params.completionMode !== undefined) typeParams.completionMode = params.completionMode;
     if (params.stakeVisibility !== undefined) typeParams.stakeVisibility = params.stakeVisibility;
 
-    const question = commandRef(backend.pkg, params.ref);
+    const question = commandNodeRef(
+      backend.pkg,
+      params.ref,
+      backend.idsAcrossCalls,
+      'question set-type',
+    );
     const calls: OpCall[] = [
       {
         op: 'question.setType',
@@ -273,10 +287,6 @@ export const questionSetTypeCommand = defineCommand({
 });
 
 /* ------------------------------------------------------------------ text */
-
-function commandRef(pkg: Package, ref: string) {
-  return ref.startsWith('#') ? { id: ref.slice(1) } : { path: ref };
-}
 
 function contentParam(params: readonly Param[], name: string): Param | undefined {
   return params.find((param) => param.name === name && param.kind === 'content');
@@ -312,7 +322,7 @@ export const questionSetTextCommand = defineCommand({
   },
   run(backendArg, params) {
     const backend = requireBackend(backendArg);
-    const question = requireKind(backend.pkg, params.ref, 'question', 'question set-text');
+    const question = requireKind(backend, params.ref, 'question', 'question set-text');
     const paramName = params.answerPart === true ? 'answer' : 'question';
     const questionRef = { id: question.node.id };
     const param = contentParam(question.node.params, paramName);
@@ -494,7 +504,7 @@ function contentCommand(name: CommandName, answerPart: boolean) {
     },
     run(backendArg, params) {
       const backend = requireBackend(backendArg);
-      const question = requireKind(backend.pkg, params.ref, 'question', command);
+      const question = requireKind(backend, params.ref, 'question', command);
       const items = contentItems(params).map((item) =>
         item.type !== 'text' && item.external !== true && /^https?:\/\//iu.test(item.value)
           ? { ...item, external: true as const }
@@ -572,7 +582,7 @@ export const questionSetAnswersCommand = defineCommand({
       {
         op: 'question.setAnswers',
         params: {
-          question: commandRef(backend.pkg, params.ref),
+          question: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, command),
           right: params.right,
           ...(wrong === undefined ? {} : { wrong }),
         },
@@ -658,7 +668,7 @@ export const questionSetAnswerTypeCommand = defineCommand({
       {
         op: 'question.setAnswerType',
         params: {
-          question: commandRef(backend.pkg, params.ref),
+          question: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, command),
           answerType: params.answerType,
           ...(options === undefined ? {} : { options }),
           ...(params.deviation === undefined ? {} : { deviation: params.deviation }),
@@ -788,7 +798,7 @@ function infoCommand(name: CommandName, kind: 'question' | 'theme' | 'round', op
     },
     run(backendArg, params) {
       const backend = requireBackend(backendArg);
-      const resolved = requireKind(backend.pkg, params.ref, kind, command);
+      const resolved = requireKind(backend, params.ref, kind, command);
       return mutate(backend, [
         { op, params: { node: { id: resolved.node.id }, ...infoPatch(params, command) } },
       ]);

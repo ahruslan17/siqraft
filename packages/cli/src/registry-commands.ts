@@ -84,6 +84,9 @@ async function openBackend(command: Command): Promise<CommandBackend> {
     file,
     ...(options.strict === true ? { strict: true } : {}),
     ...(options.dryRun === true ? { dryRun: true } : {}),
+    // A CLI file call starts from a fresh read, so ids from a previous call
+    // do not name the same nodes. Live and MCP sessions keep them.
+    idsAcrossCalls: false,
   });
 }
 
@@ -121,6 +124,7 @@ async function execute(
     ...(options.file === undefined ? {} : { file: options.file }),
     ...(options.dryRun === true ? { dryRun: true } : {}),
     ...(options.strict === true ? { strict: true } : {}),
+    ...(backend !== undefined && !backend.idsAcrossCalls ? { omitIds: true } : {}),
   };
   process.exitCode = outputResult(definition, result, outputOptions);
   if (

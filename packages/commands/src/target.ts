@@ -2,9 +2,29 @@ import { parsePath, walk, type NodeRef, type Package } from '@siqraft/core';
 
 import { CommandError } from './errors.js';
 
+/** A node id is only meaningful while the same document stays open. */
+export function idSessionOnly(command: string): CommandError {
+  return new CommandError(
+    'ref.idSessionOnly',
+    'Node ids are session-only: a `.siq` file is read again for every CLI call.',
+    {
+      hint: 'In file mode address a node by path (`r1.t2.q3`).',
+      see: `siqraft help ${command}`,
+    },
+  );
+}
+
 /** Fills in `final` as the final round and turns `#n42` into an id reference. */
-export function commandNodeRef(pkg: Package, ref: string): NodeRef {
+export function commandNodeRef(
+  pkg: Package,
+  ref: string,
+  idsAcrossCalls = true,
+  command = 'show',
+): NodeRef {
   if (ref.startsWith('#')) {
+    if (!idsAcrossCalls) {
+      throw idSessionOnly(command);
+    }
     return { id: ref.slice(1) };
   }
   const finalPath = finalRoundPath(pkg);

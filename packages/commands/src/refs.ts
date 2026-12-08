@@ -49,6 +49,25 @@ export function describeChanged(
   return refs.map((ref) => describeRef(ref, index));
 }
 
+/**
+ * One entry per changed node. A command may build a batch of ops that touch
+ * the same node (`question add` also sets answers), and consumers should not
+ * have to collapse identical `{id, path}` pairs themselves.
+ */
+export function dedupeRefs(refs: readonly NodeRefView[]): NodeRefView[] {
+  const seen = new Set<string>();
+  const result: NodeRefView[] = [];
+  for (const ref of refs) {
+    const key = ref.id === '' ? `path:${ref.path}` : `id:${ref.id}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(ref);
+  }
+  return result;
+}
+
 export function describeCreated(
   created: CreatedRef | undefined,
   before: Package,

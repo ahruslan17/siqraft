@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { CommandError } from '@siqraft/commands';
 import type { OpCall } from '@siqraft/core';
 
 import { CliError } from './errors.js';
@@ -24,6 +25,16 @@ function asCall(value: unknown, index: number | undefined): OpCall {
   const record = value as Record<string, unknown>;
   if (typeof record['op'] !== 'string' || record['op'] === '') {
     throw new CliError('ops.invalidCall', `${where} must have a non-empty "op" string`, 2);
+  }
+  if (record['op'].startsWith('_')) {
+    throw new CommandError(
+      'op.internal',
+      `${where} uses the internal operation "${record['op']}", which \`op\` does not accept.`,
+      {
+        hint: 'Use a public operation from `siqraft ops`, or a registry command from `siqraft help`.',
+        see: 'siqraft help',
+      },
+    );
   }
   return { op: record['op'], params: record['params'] };
 }

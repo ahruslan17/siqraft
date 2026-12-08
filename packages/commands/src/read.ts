@@ -106,7 +106,11 @@ export const treeCommand = defineCommand({
       query: 'tree',
       params: {
         ...(params.depth === undefined ? {} : { depth: params.depth }),
-        ...(params.under === undefined ? {} : { under: commandNodeRef(backend.pkg, params.under) }),
+        ...(params.under === undefined
+          ? {}
+          : {
+              under: commandNodeRef(backend.pkg, params.under, backend.idsAcrossCalls, 'tree'),
+            }),
       },
     })) as TreeNode;
     return { kind: 'read', data };
@@ -135,7 +139,9 @@ export const showCommand = defineCommand({
     const backend = requireBackend(backendArg);
     const data = (await backend.query({
       query: 'node.get',
-      params: { node: commandNodeRef(backend.pkg, params.ref) },
+      params: {
+        node: commandNodeRef(backend.pkg, params.ref, backend.idsAcrossCalls, 'show'),
+      },
     })) as NodeGetResult;
     return { kind: 'read', data };
   },
