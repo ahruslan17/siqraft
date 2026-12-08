@@ -8,8 +8,8 @@ export interface AgentProfile {
   readonly id: string;
   readonly title: string;
   readonly command: string;
-  readonly args?: string[];
-  readonly env?: Record<string, string>;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** Events the manager pushes towards the UI transport. */
