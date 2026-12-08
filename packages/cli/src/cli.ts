@@ -14,6 +14,7 @@ import {
   type TreeDepth,
   type TreeNode,
 } from '@siqraft/core';
+import { serveFileMcp } from '@siqraft/mcp';
 import { Command, CommanderError } from 'commander';
 
 import { CliError, errorInfo, type ExitCode } from './errors.js';
@@ -45,6 +46,11 @@ interface ValidateOptions extends OutputOptions {
 interface NewOptions extends OutputOptions {
   readonly name?: string;
   readonly force?: boolean;
+}
+
+interface McpOptions {
+  readonly file?: string;
+  readonly create?: boolean;
 }
 
 function writeText(text: string): void {
@@ -326,6 +332,18 @@ export function createProgram(): Command {
   ).action((file: string, options: ValidateOptions) => {
     handle(options, () => cmdValidate(file, options));
   });
+
+  program
+    .command('mcp')
+    .description('run the MCP server over stdio')
+    .requiredOption('--file <path>', 'package to open')
+    .option('--create', 'create an empty package when the file is missing')
+    .action(async (options: McpOptions) => {
+      if (options.file === undefined) {
+        throw new CliError('args.file', 'Missing required option --file', 2);
+      }
+      await serveFileMcp({ file: options.file, create: options.create === true });
+    });
 
   return program;
 }
