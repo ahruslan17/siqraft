@@ -1,6 +1,17 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
-import { readPackage, type ContainerWarning, type Package, type XmlWarning } from '@siqraft/core';
+import {
+  createEmptyPackage,
+  createIdGenerator,
+  readPackage,
+  writePackage,
+  type ContainerWarning,
+  type Package,
+  type XmlWarning,
+} from '@siqraft/core';
+
+import { CliError } from './errors.js';
+import { atomicWrite } from './fs.js';
 
 export interface LoadedPackage {
   readonly pkg: Package;
@@ -31,4 +42,23 @@ export function splitWarnings(warnings: ReadonlyArray<ContainerWarning | XmlWarn
   }
 
   return { containerWarnings, xmlWarnings };
+}
+
+export interface CreatePackageOptions {
+  readonly force: boolean;
+}
+
+/** Serializes a new empty package through core and writes it atomically. */
+export function createPackage(file: string, name: string, options: CreatePackageOptions): void {
+  if (!options.force && existsSync(file)) {
+    throw new CliError('output.exists', `File already exists: ${file}`, 2);
+  }
+
+  const pkg = createEmptyPackage(createIdGenerator(), name);
+  atomicWrite(file, writePackage(pkg));
+}
+
+/** Writes a model atomically, replacing an existing output file. */
+export function writePackageFile(file: string, pkg: Package): void {
+  atomicWrite(file, writePackage(pkg));
 }
