@@ -27,6 +27,18 @@ describe('quick task templates', () => {
     }
   });
 
+  it('names the matching skill in the filled prompt', () => {
+    expect(quickTaskText('generateTheme', 'ru', node)).toMatch(/^Используй скилл generate-theme:/);
+    expect(quickTaskText('checkFacts', 'en', node)).toMatch(/^Use the skill check-facts:/);
+    expect(QUICK_TASKS.map((task) => task.skill)).toEqual([
+      'generate-theme',
+      'check-facts',
+      'find-duplicates',
+      'balance-difficulty',
+      'import-text',
+    ]);
+  });
+
   it('falls back to the whole package without a selection', () => {
     expect(quickTaskText('generateTheme', 'ru', null)).toContain('весь пакет');
     expect(quickTaskText('generateTheme', 'en', undefined)).toContain('the whole package');

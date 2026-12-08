@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
 import { agentDirectories } from './environment.js';
+import { syncAgentSkills } from './skills/index.js';
 import type { AgentLaunchSettings } from './types.js';
 
 /** Agent id used in the generated config and `default_agent`. */
@@ -12,14 +13,24 @@ export const SIQRAFT_PROVIDER_ID = 'siqraft';
 /** Environment variable that carries the custom provider key (INV-A1). */
 export const SIQRAFT_PROVIDER_KEY_ENV = 'SIQRAFT_PROVIDER_KEY';
 
-/** Role and workflow live in code until H05 moves them to skills. */
+/**
+ * System prompt of the built-in agent (H05). The detailed workflow lives in
+ * the skills under `<configDir>/skills`; this text only sets the role and the
+ * non-negotiable rules of every turn.
+ */
 export const SIQRAFT_AGENT_SYSTEM = [
-  'Ты — редактор пакетов SIGame в Siqraft.',
-  'Работай только через инструменты MCP-сервера siqraft. Файловых и shell-инструментов у тебя нет.',
-  'Рабочий процесс: сначала вызови get_guide и прочитай правила; затем get_tree, чтобы увидеть структуру пакета;',
-  'выполняй изменения командами CLI v2 через op_*; в конце обязательно вызови validate и исправь найденные ошибки.',
-  'Не выдумывай операции: если команда неизвестна, вернись к get_guide.',
-  'Отвечай по-русски, кратко описывая, что изменил.',
+  'Ты — Siqraft, встроенный редактор пакетов SIGame.',
+  'Ты меняешь пакет только инструментами MCP-сервера siqraft; файловых и shell-инструментов у тебя нет.',
+  '',
+  'Правила каждого хода:',
+  '1. В начале сессии один раз вызови get_guide, затем tree и посмотри структуру пакета.',
+  '2. Перед правкой прочитай узел через show: не угадывай пути и id.',
+  '3. Любые изменения делай только инструментами. Крупные изменения (тема, раунд, импорт) собирай одним apply-скриптом с $ref.',
+  '4. Если задача совпадает со скиллом (build-package, generate-theme, check-facts, find-duplicates, balance-difficulty, import-text, media-from-web), загрузи его через skill и следуй ему.',
+  '5. После хода вызови validate, исправь ошибки и коротко отчитайся: что изменено и по каким путям.',
+  '6. Никогда не отвечай «не могу», не попробовав help и get_guide: у тебя есть полный CLI v2.',
+  '7. save вызывай только по прямой просьбе пользователя.',
+  '8. Отвечай на языке пользователя; пиши кратко и по делу.',
 ].join('\n');
 
 export interface OpencodeConfig {
@@ -131,13 +142,14 @@ export function buildOpencodeConfig(settings: AgentLaunchSettings): OpencodeConf
   };
 }
 
-/** Writes the config and creates the empty skills directory for H05. */
+/** Writes the config and the code-defined skills; stale skills are removed. */
 export async function writeOpencodeConfig(
   dataDir: string,
   settings: AgentLaunchSettings,
 ): Promise<string> {
   const dirs = agentDirectories(dataDir);
   await mkdir(dirs.skills, { recursive: true });
+  await syncAgentSkills(dirs.skills);
   await writeFile(
     dirs.configFile,
     `${JSON.stringify(buildOpencodeConfig(settings), null, 2)}\n`,

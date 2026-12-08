@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -82,7 +82,7 @@ describe('buildOpencodeConfig', () => {
 });
 
 describe('writeOpencodeConfig', () => {
-  it('writes the config under agent/config and creates an empty skills directory', async () => {
+  it('writes the config and the code-defined skills under agent/config', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'siqraft-config-'));
     directories.push(dataDir);
 
@@ -94,6 +94,21 @@ describe('writeOpencodeConfig', () => {
     expect(file).toBe(join(dataDir, 'agent', 'config', 'opencode.jsonc'));
     const parsed = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
     expect(parsed['default_agent']).toBe(SIQRAFT_AGENT_ID);
-    expect((await stat(join(dataDir, 'agent', 'config', 'skills'))).isDirectory()).toBe(true);
+    const skills = join(dataDir, 'agent', 'config', 'skills');
+    expect((await stat(skills)).isDirectory()).toBe(true);
+    expect(await readFile(join(skills, 'build-package', 'SKILL.md'), 'utf8')).toContain(
+      'name: build-package',
+    );
+  });
+
+  it('removes a skill directory that is no longer in the set', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'siqraft-config-'));
+    directories.push(dataDir);
+    const stale = join(dataDir, 'agent', 'config', 'skills', 'old-skill');
+    await mkdir(stale, { recursive: true });
+
+    await writeOpencodeConfig(dataDir, { websearch: { enabled: true } });
+
+    await expect(stat(stale)).rejects.toThrow();
   });
 });

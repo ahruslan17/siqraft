@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveOpencodeBinary } from './binary.js';
 import { buildOpencodeConfig, writeOpencodeConfig } from './config.js';
 import { buildAgentEnvironment } from './environment.js';
+import { AGENT_SKILL_NAMES } from './skills/index.js';
 
 const FAKE_OPENCODE_KEY = 'oc_sk_contract_should_never_be_written';
 const FAKE_PROVIDER_KEY = 'sk-contract-should-never-be-written';
@@ -387,6 +388,90 @@ contract('built-in OpenCode contract (H03)', () => {
       );
       process.stdout.write(`INV-H1 commands: ${commandNames.join(', ') || '(none)'}\n`);
       expect(builtinCommands).toEqual([]);
+    } finally {
+      await fake.close();
+    }
+  }, 120_000);
+
+  it('H05: the agent sees the generated skills and the new system prompt', async () => {
+    const fake = await startFakeOpenAI();
+    const dir = await mkdtemp(join(tmpdir(), 'siqraft-opencode-skills-'));
+    directories.push(dir);
+    const home = join(dir, 'agent', 'home');
+    await mkdir(home, { recursive: true });
+
+    try {
+      await writeOpencodeConfig(dir, {
+        custom: { baseURL: fake.url, models: ['fake-model'], selectedModel: 'fake-model' },
+        websearch: { enabled: true },
+      });
+      const env = buildAgentEnvironment({
+        dataDir: dir,
+        keys: { providerApiKey: 'sk-contract-fake-provider' },
+      });
+
+      const child = spawn(binary ?? '', ['acp'], {
+        cwd: home,
+        env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+
+      const app = acp.client({ name: 'siqraft-contract' });
+      if (child.stdin === null || child.stdout === null) {
+        throw new Error('opencode acp has no stdio pipes');
+      }
+      const connection = app.connect(
+        acp.ndJsonStream(
+          Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+          Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+        ),
+      );
+
+      try {
+        await connection.agent.request(acp.methods.agent.initialize, {
+          protocolVersion: 1,
+          clientCapabilities: {},
+          clientInfo: { name: 'siqraft-contract', version: '0.0.0' },
+        });
+        const created = await connection.agent.request(acp.methods.agent.session.new, {
+          cwd: home,
+          mcpServers: [
+            {
+              name: 'siqraft',
+              command: process.execPath,
+              args: [CLI, 'mcp', '--file', join(dir, 'contract-skills.siq'), '--create'],
+              env: [],
+            },
+          ],
+        });
+        await connection.agent.request(acp.methods.agent.session.prompt, {
+          sessionId: created.sessionId,
+          prompt: [{ type: 'text', text: 'Reply with OK.' }],
+        });
+      } catch (error) {
+        throw new Error(`${String(error)}\nopencode stderr:\n${stderr}`);
+      } finally {
+        connection.close();
+        child.kill();
+      }
+
+      const body = await Promise.race([
+        fake.waitForTools(),
+        new Promise<never>((_resolve, reject) =>
+          setTimeout(
+            () => reject(new Error('the fake OpenAI endpoint got no chat request')),
+            30_000,
+          ),
+        ),
+      ]);
+      const text = JSON.stringify(body);
+      expect(text).toContain('<available_skills>');
+      for (const name of AGENT_SKILL_NAMES) {
+        expect(text).toContain(`<id>${name}</id>`);
+      }
+      expect(text).toContain('встроенный редактор пакетов SIGame');
     } finally {
       await fake.close();
     }

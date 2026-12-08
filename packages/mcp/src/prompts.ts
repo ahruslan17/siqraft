@@ -5,7 +5,11 @@ import { z } from 'zod';
 export const GUIDE_HINT =
   'Call get_guide (or read the resource siqraft://guide) first. Use tree before editing.';
 
-/** Prompt names as they appear in `prompts/list`. */
+/**
+ * Prompt names as they appear in `prompts/list`. The five headless tasks mirror
+ * five of the agent skills (H05); `build-package` and `media-from-web` stay
+ * skill-only because they need the built-in agent's session.
+ */
 export const PROMPT_NAMES = [
   'generate_theme',
   'check_facts',
@@ -27,8 +31,9 @@ function scope(node: string | undefined, fallback = 'the open package'): string 
 }
 
 /**
- * MCP prompts are the headless equivalent of the web quick tasks (A08): the
- * same five jobs, with an optional package node and a theme name.
+ * MCP prompts are the headless equivalent of the web quick tasks (A08). Each
+ * text names the matching Siqraft skill so a client with the skill set loads
+ * it, and still spells out the steps for a client without one.
  */
 export function registerPrompts(server: McpServer): void {
   server.registerPrompt(
@@ -44,8 +49,9 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ theme, node, questions }) =>
       promptResult(
-        `Write a SIGame theme named "${theme}" in ${scope(node)} with ${questions ?? 'five'} questions. ` +
-          `Prices must grow with difficulty, each question has exactly one right answer, and each fact must have a source. ` +
+        `Use the skill \`generate-theme\` if it is available. ` +
+          `Write a SIGame theme named "${theme}" in ${scope(node)} with ${questions ?? 'five'} questions. ` +
+          `Prices grow with difficulty inside the theme, each question has exactly one right answer, and each fact has a source. ` +
           `${GUIDE_HINT} Add the theme with theme_add and each question with question_add, then call validate.`,
       ),
   );
@@ -62,9 +68,10 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ node, scope: explicitScope }) =>
       promptResult(
-        `Check every factual claim in ${scope(node, explicitScope)}. ` +
-          `Find wrong, ambiguous or unsourced claims and list them with paths and sources. ` +
-          `Do not edit anything yet. ${GUIDE_HINT} Use tree and show to read questions.`,
+        `Use the skill \`check-facts\` if it is available. ` +
+          `Check every factual claim in ${scope(node, explicitScope)} with websearch and webfetch. ` +
+          `List wrong, ambiguous or unsourced claims with paths and sources and do not edit anything yet. ` +
+          `${GUIDE_HINT} Use tree and show to read questions.`,
       ),
   );
 
@@ -80,9 +87,10 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ node, scope: explicitScope }) =>
       promptResult(
-        `Find duplicate and near-duplicate questions in ${scope(node, explicitScope)}: ` +
+        `Use the skill \`find-duplicates\` if it is available. ` +
+          `Find duplicate and near-duplicate questions in ${scope(node, explicitScope)}: ` +
           `the same answer, the same wording or the same fact. ` +
-          `Report pairs with paths and propose a fix. ${GUIDE_HINT}`,
+          `Report pairs with paths and propose a fix; apply it only with the user's consent. ${GUIDE_HINT}`,
       ),
   );
 
@@ -98,7 +106,8 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ node, round }) =>
       promptResult(
-        `Balance difficulty and prices in ${round ?? scope(node)} of the open package. ` +
+        `Use the skill \`balance-difficulty\` if it is available. ` +
+          `Balance difficulty and prices in ${round ?? scope(node)} of the open package. ` +
           `In a standard round, price must match difficulty and not repeat within a theme. ` +
           `Show the plan, then apply question_set_price fixes and call validate. ${GUIDE_HINT}`,
       ),
@@ -116,7 +125,8 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ text, node }) =>
       promptResult(
-        `Turn this text into SIGame questions for ${scope(node)}. ` +
+        `Use the skill \`import-text\` if it is available. ` +
+          `Turn this text into SIGame questions for ${scope(node)}. ` +
           `Keep the original facts, split it into themes or questions only where it is unambiguous, and cite the source. ` +
           `${GUIDE_HINT} Then add them with question_add or an apply script and call validate.\n\n${text}`,
       ),
