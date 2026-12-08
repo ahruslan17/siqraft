@@ -2,7 +2,7 @@
 
 Исследование к тикету SQ-R-OC. Проверка фактов и практический прогон, без изменений продуктового кода.
 
-**Итог: вшиваем, но только фиксированную версию OpenCode 2.x с изолированным конфигом, белым списком инструментов и своим набором скиллов.** OpenCode закрывает все требования: один бинарник без Node, ACP, кастомный OpenAI-совместимый провайдер, отключаемые файловые и шелл-инструменты, свой системный промпт, SKILL.md, веб-поиск без ключа. Главные риски — размер, быстрые обновления и хрупкость отключения инструментов по ID плагинов. Их закрывают фиксацией версии и регрессионными тестами.
+**Итог: вшиваем, но только фиксированную версию OpenCode 2.x с изолированным конфигом, белым списком инструментов и своим набором скиллов.** OpenCode закрывает все требования: один бинарник без Node, ACP, кастомный OpenAI-совместимый провайдер, подписка OpenCode (Go/Console), отключаемые файловые и шелл-инструменты, свой системный промпт, SKILL.md, веб-поиск без ключа. Главные риски — размер, быстрые обновления и хрупкость отключения инструментов по ID плагинов. Их закрывают фиксацией версии и регрессионными тестами.
 
 Версии: прогон на `opencode 2.3.0`; последний стабильный на 2026-12-08 — `v2.4.6`; старая ветка на npm — `opencode-ai@1.19.6`. Ссылки на исходники даны на тег `v2.4.6` репозитория `anomalyco/opencode`, для v1 — на тег `v1.19.6`.
 
@@ -244,38 +244,159 @@ description: Use when the user asks about Prague…
 - Windows и macOS не запускались. Размеры Linux/Windows, формат PE и отсутствие Node проверены по артефактам, не запуском.
 - Слабый провайдер/модель может давать пустые тексты вопросов. Это качество модели и промпта, а не ACP.
 
+## 8. Подписка OpenCode
+
+Требование: в приложении должно быть можно подключить и любой OpenAI-совместимый API, и подписку OpenCode. Оба варианта проверены на v2.3.0, документация и исходники — v2.4.6. Вывод: подписка подключается; для MVP достаточно ключа OpenCode в `OPENCODE_API_KEY`, без входа через браузер.
+
+### 8.1 Что такое подписка сейчас
+
+| Продукт | Что это | Provider ID | Модели | Веб-поиск |
+| --- | --- | --- | --- | --- |
+| OpenCode Console | Опциональный сервис: workspace, inference, бюджеты, политики, hosted web search | — | — | Отдельная интеграция, платная |
+| OpenCode Models (бывший Zen) | Pay-as-you-go и бесплатные модели через Console | `opencode` | 111 моделей в публичном каталоге на 2026-12-08 | Нет, только через Console |
+| OpenCode Go | Подписка: Go $10/мес, Go Plus $40/мес, Go Teams $20/участник/мес | `opencode-go` | 36 записей в `/inference/go/v1/models` на 2026-12-08 | Нет, только через Console |
+| Console Providers | Свои ключи Anthropic/OpenAI/AWS и т.д. через шлюз Console | зависит от провайдера | Модели подключаемого провайдера | Нет |
+
+«Zen» — старое имя OpenCode Models (`services/site/src/lib/voice-answers.ts:87,110`, v2.4.6). В TUI провайдер `opencode` до сих пор подписан «OpenCode Zen» (`packages/lab/mocks/app/hooks/use-providers.ts:26`), но в документации это Console Models.
+
+Состав моделей:
+
+- Go: `deepseek-v4.1-flash`, `deepseek-v4-pro`, `glm-5.3`, `gpt-5.6-luna`, `gpt-6-luna`, `claude-haiku-5-5`, `kimi-k3`, `kimi-k3.1-pro`, `qwen3.8-max`, `minimax-m4`, decision- и embedding-модели. Полный список — `GET https://opencode.ai/inference/go/v1/models` (36 записей, проверено 2026-12-08). Список меняется, его нельзя хардкодить.
+- Console Models: 111 записей в `GET https://opencode.ai/inference/v1/models` на ту же дату, включая `claude-opus-5-5`, `gpt-6.2-astra`, `gemini-4-neon`, бесплатные `big-pickle`, `deepseek-v4.1-flash-free` и другие. Таблица с endpoint'ами — https://opencode.ai/docs/console/models/.
+- Цены и лимиты Go: https://opencode.ai/docs/console/go/. Один allowance на все платные модели; 5-часовой лимит — 20% месячного, недельный — 50%; переход на другую модель не создаёт отдельный лимит.
+- Публичный каталог шире фактического: доступность зависит от workspace, плана, региона и privacy-настроек. Go-модели с пометкой restricted требуют включить регион Global или разрешить обучение на данных; список и лимиты — данные с сервера.
+
+Веб-поиск не входит в подписку Go автоматически. Hosted Web Search — отдельная интеграция Console: владелец workspace включает её, каждый успешный поиск стоит $0.01 и списывается с баланса workspace (https://opencode.ai/docs/console/websearch/). После включения workspace-конфиг сам выбирает провайдера `opencode`, а пользовательский `websearch.provider` его перекрывает. Если hosted search не включён, остаётся keyless Exa из раздела 6.
+
+### 8.2 Вход и хранение авторизации
+
+Два способа:
+
+1. **OpenCode account, device flow.** TUI `/connect` → OpenCode → браузер. Плагин делает `POST {server}/auth/device/code` с `client_id=opencode-cli`, получает `device_code`, `user_code`, `verification_uri_complete`, затем опрашивает `/auth/device/token` (`packages/core/src/plugin/provider/opencode.ts:124-143,795-815`). В credential сохраняются `access_token`, `refresh_token`, `expires_in`, `org_id` (`:40-52`); refresh идёт через `grant_type=refresh_token` (`:148-170`). Это OAuth, не API-ключ.
+2. **API key.** Личный ключ участника или ключ service account: Console → **Account › Personal API keys** либо **Settings › Service accounts**, формат `oc_sk_...` (https://opencode.ai/docs/console/api/). В OpenCode это метод `API key (service account)` (`opencode.ts:470`). Ключ можно передать переменной `OPENCODE_API_KEY`: она работает и для `opencode`, и для `opencode-go` (`opencode.ts:481,493`; https://opencode.ai/docs/console/harnesses/pi/ — «Both providers read the key from `OPENCODE_API_KEY`»; проверено `opencode auth list` — обе интеграции показываются как `environment`).
+
+Где хранится:
+
+- v2 хранит credentials в SQLite, а не в `auth.json`: `<XDG_DATA_HOME>/opencode/opencode.db` (или `opencode-<channel>.db`; переопределяется `OPENCODE_DB`). Путь: `packages/cli/src/database-path.ts:4-12`, `packages/cli/src/server-process.ts:115`.
+- Старый `auth.json` из `<data>/auth.json` импортируется один раз миграцией `packages/core/src/database/migration/20260805200742_import_legacy_credentials.ts:39`.
+- `XDG_DATA_HOME` уважается: в изолированном прогоне `opencode debug paths` показал `db /tmp/oc-research/run/data/opencode/opencode.db`. При `OPENCODE_API_KEY` в базе нет строк credentials: проверено `select count(*) from credential` → 0.
+
+Для Siqraft это значит: если ключ передаётся env, писать в базу ничего не нужно. Если пользователь выбирает браузерный вход, токены лягут в изолированную БД приложения, не в `~/.local/share/opencode`.
+
+### 8.3 Можно ли войти программно
+
+**ACP.** `initialize` всегда возвращает один auth method `opencode-login` (`packages/cli/src/acp/service.ts:132-152`). Если клиент объявил `auth.terminal`, метод получает `type: "terminal"` и аргумент `--login`; если объявил `_meta["terminal-auth"]`, в метод добавляется готовая команда `opencode auth login` (`:136-147`). `authenticate` при этом ничего не делает: проверяет `methodId` и возвращает `{}` (`:157-161`). Практическая проверка в изолированном конфиге:
+
+```json
+{
+  "authMethods": [{
+    "id": "opencode-login",
+    "type": "terminal",
+    "args": ["--login"],
+    "_meta": { "terminal-auth": { "command": "opencode", "args": ["auth", "login"] } }
+  }],
+  "agentInfo": { "name": "OpenCode", "version": "2.3.0" }
+}
+```
+
+`authenticate` вернул `{}`. То есть ACP не собирает ни ключ, ни OAuth-код: клиент должен запустить `opencode acp --login` в терминале, дождаться выхода и переподключиться (https://opencode.ai/docs/cli/acp/#authentication).
+
+**CLI.** `opencode auth login [target] --method <id> --answer key=value` умеет неинтерактивный ввод только для form-полей. Метод `key` всё равно вызывает `secret()` и требует TTY (`packages/cli/src/commands/handlers/auth/login.ts:158-165`); без TTY команда завершилась `Cancelled`. Device-flow печатает URL и опрашивает сервер, но процесс должен жить, а браузер — открыться; это не чистый API. `auth import` умеет принять JSON с секретами, но тогда ключ надо записать в файл или stdin, что противоречит правилу «только env».
+
+**Env.** `OPENCODE_API_KEY` — рабочий программный путь без записи на диск. Проверено: `opencode auth list` показал `OpenCode Go` и `OpenCode Console` как `environment`; запрос к `opencode-go/kimi-k3` вернул `GO_OK`. Для кастомного провайдера остаётся его собственный env (`LITELLM_API_KEY` в прогоне).
+
+Что показывать в UI:
+
+- Основной вариант: «Ключ OpenCode» — поле вставки, ссылка на Console → Account → Personal API keys (и пояснение про service account для общих машин). Ключ хранить в keychain, передавать дочернему процессу через `OPENCODE_API_KEY`, не писать в конфиг и логи. Env читается при старте, поэтому после сохранения ключа ACP-процесс нужно перезапустить.
+- Дополнительный вариант: «Войти в браузере» — запустить `opencode auth login opencode` (или `opencode acp --login`) в PTY, показать URL и код из вывода, дождаться выхода. После этого токены лежат в изолированной БД. Для ACP-сессии достаточно перезапустить процесс.
+- Не обещать OAuth через `session/authenticate`: этот метод no-op.
+- Для Go отдельного входа нет: тот же ключ/аккаунт, у которого есть подписка Go. Проверять наличие Go-моделей в каталоге после подключения.
+
+### 8.4 Оба варианта в одном изолированном конфиге
+
+Подписка не требует записи провайдера в конфиг: при наличии `OPENCODE_API_KEY` (или Console-сессии) провайдеры `opencode` и `opencode-go` появляются сами. Кастомный провайдер объявляется рядом:
+
+```jsonc
+{
+  "providers": {
+    "acme": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "env": ["ACME_API_KEY"],
+      "settings": { "baseURL": "https://llm.example/v1" },
+      "models": { "my-model": { "capabilities": { "tools": true } } }
+    }
+  },
+  "model": "acme/my-model"
+}
+```
+
+В одном ACP-процессе с `OPENCODE_API_KEY` и `LITELLM_API_KEY` каталог моделей содержал и `litellm/deepseek-v4-flash`, и десятки `opencode/...`, и `opencode-go/...`. Переключение без перезапуска:
+
+```json
+{ "sessionId": "ses_...", "configId": "model", "value": "opencode-go/kimi-k3" }
+```
+
+Это `session/set_config_option`; OpenCode меняет модель сессии и возвращает обновлённые `configOptions` (`packages/cli/src/acp/config-option.ts:34-75`, `packages/cli/src/acp/service.ts:265-271`). Проверено в одном процессе: `litellm` → `opencode-go/kimi-k3` → `litellm`, ответы `CUSTOM_OK`, `GO_SWITCH_OK`, `CUSTOM_BACK_OK`. Добавление нового провайдера в конфиг — это изменение конфига, его подхватывает watcher/reload; переключение между уже известными моделями перезапуска не требует. Сессия хранит выбранную модель отдельно, поэтому смена `default_agent`/`model` в конфиге не меняет старые сессии.
+
+Для Siqraft: строить список моделей из `configOptions` после `session/new`, показывать группы «OpenCode», «OpenCode Go», «Свой API» и вызывать `set_config_option`. Никакого перезапуска ACP-процесса при смене модели.
+
+### 8.5 Практическая проверка подписки
+
+Доступ к Go был. Ключ читался из файла в переменную и нигде не записан; в артефактах и логах его нет.
+
+- `opencode auth list` в изолированном окружении: `OpenCode Go — OPENCODE_API_KEY — environment`, `OpenCode Console — OPENCODE_API_KEY — environment`.
+- Запрос `opencode run --model opencode-go/kimi-k3` вернул `GO_OK`; прямой запрос к Go API с тем же ключом вернул `billing_source: "go"`.
+- ACP `initialize` вернул `opencode-login`; `authenticate` вернул `{}`.
+- Переключение моделей в одной ACP-сессии проверено, см. 8.4.
+- В изолированной БД `credential` = 0 строк: ключ не сохранялся.
+- Device flow не завершался: для него нужен браузер и живой процесс. Поведение и путь токенов описаны по исходникам.
+
+Ограничения: Go-модели и лимиты меняются; ключ Go действует в одном workspace; для hosted web search нужен включённый workspace-интеграция и баланс. Всё это — данные с сервера, а не константы Siqraft.
+
 ## Риски
 
 | Риск | Оценка | Что делать |
 | --- | --- | --- |
-| Размер | +127–129 МиБ на платформу в архиве, +260–263 МиБ на диске | Решить: вшивать в установщик или скачивать при первом запуске. Считать бюджет Electron-сборки |
+| Размер | +127–129 МиБ на платформу в архиве, +260–263 МиБ на диске | Вшиваем в установщик (принято); учесть размер в бюджете Electron-сборки |
 | Две линии версий | v2.4.6 и v1.19.6 живут одновременно; `npm opencode-ai` ставит v1 | Вшивать только v2, убрать npm-подсказку, проверять `opencode --version` при старте |
 | Быстрые обновления | Релизы почти ежедневно; внутренние ID плагинов и схема конфига могут меняться | Фиксировать версию, обновлять осознанно, держать контрактный тест на список инструментов |
 | Отключение инструментов по ID | Список `opencode.tool.*` — деталь реализации; смена ID молча вернёт shell | Три слоя: `plugins`, `permissions`, `policies`; тест «shell/read недоступны» на каждой версии |
 | Сеть в рантайме | models.dev по умолчанию скачивается; чужие npm-пакеты ставятся в рантайме | `OPENCODE_DISABLE_MODELS_FETCH=1`, только нативный пакет, `file://` для своих |
-| Веб-поиск | Keyless Exa — сторонний сервис без SLA; запросы уходят наружу | Выбрать провайдера и ключ, раскрыть политику, предусмотреть отключение поиска |
+| Веб-поиск | Keyless Exa — сторонний сервис без SLA; запросы уходят наружу | Keyless Exa по умолчанию (принято), выключатель в настройках, раскрытие внешнего запроса |
 | Windows | `.exe` 275 МБ подписан сертификатом Anomaly Innovations; модификация `.exe` ломает подпись; SmartScreen-репутация новой сборки | Вшивать `.exe` как есть, не модифицировать; проверить запуск и ACP на Windows |
 | Системный промпт | `system` заменяет базовый, но список инструментов и инструкции добавляются | Проверять фактический запрос; не класть `AGENTS.md` в `cwd`; скрыть лишние built-in команды |
 | Live MCP | Мост не прогнан | Добавить интеграционный тест `siqraft mcp --live` + `opencode acp` |
+| Подписка OpenCode | Ключ Go привязан к workspace; device flow требует браузер и PTY; модели и лимиты меняются; hosted search платный | keychain + `OPENCODE_API_KEY`; список моделей с сервера; hosted search opt-in; обрабатывать 401/403/`EntitlementError` |
 | Юридическое | MIT позволяет распространение, но не даёт прав на товарный знак | Приложить LICENSE, не называть продукт OpenCode, проверить упоминание вендора |
 
 ## Что придётся сделать в Siqraft
 
-1. **Упаковка.** Вложить `opencode`/`opencode.exe` фиксированной версии в ресурсы Electron, проверять sha256, приложить MIT LICENSE. Решить, вшивать архив или скачивать при первом запуске.
-2. **Запуск.** В `packages/server/src/agents/manager.ts` добавить изолированное окружение из раздела 2 и абсолютный путь к бинарнику. Не наследовать `HOME`/XDG пользователя.
+1. **Упаковка.** Вложить `opencode`/`opencode.exe` фиксированной версии в ресурсы Electron, проверять sha256, приложить MIT LICENSE. Вшиваем в установщик; скачивание при первом запуске не используем.
+2. **Запуск.** В `packages/server/src/agents/manager.ts` добавить изолированное окружение из раздела 2 и абсолютный путь к бинарнику. Не наследовать `HOME`/XDG пользователя. В env добавлять ключи: `OPENCODE_API_KEY` для подписки и ключ кастомного провайдера; значения — из keychain, не из конфига.
 3. **Конфиг.** Генерировать `opencode.jsonc` из пользовательских base URL, модели и имени env-переменной с ключом. Список моделей брать из `/models` эндпоинта и записывать в `providers.<id>.models`: для произвольного OpenAI-совместимого провайдера OpenCode сам `/models` не опрашивает. Ключ хранить в keychain/секрете, в файл не писать.
 4. **Профиль.** Убрать `npm install -g opencode-ai` из `profiles.ts`; проверять версию v2 и наличие бинарника, а не npm-шим.
 5. **Инструменты.** Белый список `plugins` + `permissions` + `policies`; регрессионный тест, что модель видит только MCP Siqraft, `webfetch`, `websearch`, `skill`.
-6. **Промпт и скиллы.** Свой агент с `system`, `default_agent`, набор SKILL.md в изолированном `<configDir>/skills` или через массив `skills`. Скрыть или принять built-in `init`/`review`/`goal`.
-7. **Поиск.** Задать `websearch.provider`; выбрать keyless Exa как дефолт или свой ключ Tavily/Parallel. Добавить выключатель поиска.
+6. **Промпт и скиллы.** Свой агент с `system`, `default_agent`, набор SKILL.md в изолированном `<configDir>/skills` или через массив `skills`. Built-in `init`/`review`/`goal` скрываем (принято).
+7. **Поиск.** Keyless Exa по умолчанию (принято), выключатель в настройках и раскрытие, что запросы уходят во внешний сервис. Hosted OpenCode Web Search — отдельная опция для workspace, где он включён.
 8. **ACP-UI.** Отрисовывать `session/request_permission`, `available_commands_update`, `tool_call` с диффами, `usage_update`, child sessions. Часть уже есть в `AgentManager`.
 9. **Тесты.** Изоляция (ни одного чтения `~/.config/opencode` и `~/.agents`), список инструментов, ACP-smoke, Windows, live MCP.
 10. **Обновления.** Процесс «поднять версию → прогнать контрактный тест → проверить размер и changelog». Не автообновлять.
+11. **Подписка.** Добавить в настройки выбор «OpenCode»: поле ключа (Console → Account/Service accounts), проверка через `/inference/go/v1/models`, хранение в keychain, передача `OPENCODE_API_KEY`. Опционально — browser device flow через `opencode auth login` в PTY. Список моделей брать из ACP `configOptions`, переключение — `set_config_option`, без перезапуска. Показывать лимиты Go и ошибки `EntitlementError`.
 
 ## Что осталось решить
 
-- **Вшивать бинарник или скачивать при первом запуске.** Вшивание даёт офлайн-старт и предсказуемость, но добавляет 127–129 МиБ на платформу. Скачивание экономит установщик, но требует сеть и проверку целостности. Нужно решение владельца.
-- **Провайдер поиска по умолчанию.** Keyless Exa не требует ключа и уже работает, но это сторонний сервис и запросы уходят наружу. Альтернатива — свой ключ Tavily/Parallel или отключение поиска по настройке.
-- **Поддержка v1.** Можно не поддерживать: вшитый v2 снимает вопрос. Если оставлять внешний `opencode` из PATH, придётся поддерживать две схемы конфига.
-- **Подпись Windows.** Бинарник уже подписан Anomaly Innovations. Нужно решить, устраивает ли Siqraft чужая подпись в своём установщике и что делать, если вендор перевыпустит сертификат.
-- **Built-in команды и агенты.** Скрывать `init`/`review`/`goal` или оставить; на состав ответа они не влияют, но видны в ACP.
+Принято:
+
+- **Бинарник.** Вшиваем в установщик бинарник OpenCode v2 фиксированной версии; обновление — только осознанным апдейтом с регрессионным прогоном.
+- **Версии.** v1 не поддерживаем. Вшитый v2 — единственная поддерживаемая версия; внешний `opencode` из PATH не используется.
+- **Поиск.** По умолчанию keyless Exa с выключателем в настройках. В UI и документации сказано, что поисковые запросы уходят во внешний сервис; hosted OpenCode Web Search можно включить отдельно, если workspace его предоставляет.
+- **Built-in команды.** `init`, `review`, `goal` скрываем из интерфейса Siqraft.
+- **Windows.** Оставляем вендорскую подпись `.exe`; файл не модифицируем.
+- **Подписка.** Основной путь — ключ OpenCode (`OPENCODE_API_KEY`) из Console, хранение в keychain и передача в env дочернего процесса. Браузерный device flow — дополнительный путь, не обязательный для MVP.
+
+Осталось определить перед реализацией:
+
+- **UI входа в подписку.** Достаточно ли поля «вставить ключ OpenCode» на первом этапе или сразу делать кнопку «Войти в браузере» с PTY и разбором URL/кода. Оба пути технически возможны; ACP `authenticate` для этого не годится.
+- **Hosted web search.** Показывать ли его как отдельную опцию для workspace с Console или всегда использовать keyless Exa, пока пользователь не включит hosted search вручную.
+- **Проверка ключа.** Когда валидировать ключ Go/Console: при сохранении (запрос к `/inference/go/v1/models`) или лениво, при первом запросе.
+- **Биллинг и ошибки лимитов.** Как показывать `go-limit`/`free-limit` и `EntitlementError` в UI Siqraft; OpenCode отдаёт их как ошибки провайдера.
