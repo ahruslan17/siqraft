@@ -168,6 +168,18 @@ export class RemoteBackend implements UiBackend {
     return this.call('media.add', params);
   }
 
+  async 'agent.profiles'(
+    params: MethodParams<'agent.profiles'>,
+  ): Promise<MethodResult<'agent.profiles'>> {
+    return this.call('agent.profiles', params);
+  }
+
+  async 'agent.saveCustom'(
+    params: MethodParams<'agent.saveCustom'>,
+  ): Promise<MethodResult<'agent.saveCustom'>> {
+    return this.call('agent.saveCustom', params);
+  }
+
   async 'agent.list'(params: MethodParams<'agent.list'>): Promise<MethodResult<'agent.list'>> {
     return this.call('agent.list', params);
   }
