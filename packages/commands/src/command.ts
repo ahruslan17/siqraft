@@ -64,12 +64,20 @@ export interface CommandCli {
 export type CommandResult =
   | { readonly kind: 'read'; readonly data: unknown }
   | { readonly kind: 'issues'; readonly issues: readonly Issue[]; readonly data: unknown }
-  | { readonly kind: 'text'; readonly text: string; readonly data?: unknown }
+  | {
+      readonly kind: 'text';
+      readonly text: string;
+      readonly data?: unknown;
+      /** Raw bytes for commands such as `media get --out -`; the CLI writes them as-is. */
+      readonly bytes?: Uint8Array | undefined;
+    }
   | {
       readonly kind: 'mutation';
       readonly changed: readonly NodeRefView[];
       readonly created?: CreatedRefView | undefined;
       readonly issues: readonly Issue[];
+      /** Optional next step for the agent; not part of the machine contract. */
+      readonly hint?: string | undefined;
     };
 
 export interface CommandRunContext {
@@ -90,6 +98,11 @@ export interface CommandDefinition<P = unknown> {
   readonly mutates: boolean;
   /** False for `help`/`guide`: no target selection is needed. */
   readonly requiresTarget?: boolean | undefined;
+  /**
+   * Verb used when the noun is typed without one, for example `media` ->
+   * `media list`. The CLI reads this from the registry, not from command code.
+   */
+  readonly defaultVerb?: string | undefined;
   readonly liveOnly?: boolean | undefined;
   readonly fileOnly?: boolean | undefined;
   readonly cli?: CommandCli | undefined;

@@ -211,6 +211,7 @@ export const mediaListCommand = defineCommand({
     },
   ],
   mutates: false,
+  defaultVerb: 'list',
   cli: {
     positionals: [],
     options: [

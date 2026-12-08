@@ -5,6 +5,8 @@ export {
   type CommandBackend,
   type FileBackendOptions,
   type MaybePromise,
+  type MediaAddInput,
+  type MediaGetInput,
 } from './backend.js';
 export {
   commandCliName,
@@ -45,6 +47,13 @@ export {
   type CreatePackageOptions,
   type LoadedPackage,
 } from './package-file.js';
+export {
+  mediaAddCommand,
+  mediaCommandDefinitions,
+  mediaGetCommand,
+  mediaRemoveCommand,
+  mediaRenameCommand,
+} from './media.js';
 export {
   infoCommand,
   mediaListCommand,

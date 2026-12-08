@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { FileBackend } from './backend.js';
 import type { CommandCli, CommandDefinition } from './command.js';
+import { mediaCommandDefinitions } from './media.js';
 import { packageCommandDefinitions } from './package.js';
 import { questionCommandDefinitions } from './question.js';
 import { commandRegistry } from './registry.js';
@@ -201,6 +202,7 @@ describe('command examples', () => {
     ...structureCommandDefinitions,
     ...questionCommandDefinitions,
     ...packageCommandDefinitions,
+    ...mediaCommandDefinitions,
   ] as unknown as readonly CommandDefinition<unknown>[];
 
   for (const definition of definitions) {
@@ -214,9 +216,16 @@ describe('command examples', () => {
         expect(registered, command).toBeDefined();
 
         const result = await commandRegistry.run(registered!, FileBackend.open({ file }), params);
-        expect(result.kind).toBe('mutation');
-        if (result.kind === 'mutation') {
-          expect(result.changed.length).toBeGreaterThan(0);
+        if (command === 'media get') {
+          expect(result.kind).toBe('text');
+          if (result.kind === 'text') {
+            expect(result.bytes).toBeDefined();
+          }
+        } else {
+          expect(result.kind).toBe('mutation');
+          if (result.kind === 'mutation') {
+            expect(result.changed.length).toBeGreaterThan(0);
+          }
         }
       });
     }

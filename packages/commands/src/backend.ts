@@ -12,6 +12,7 @@ import {
   writePackage,
   type ContainerWarning,
   type Issue,
+  type MediaCategory,
   type OpCall,
   type Package,
   type QueryCall,
@@ -34,6 +35,18 @@ export interface ApplyReport {
   readonly issues: readonly Issue[];
 }
 
+/** Bytes and final name of one media file to install. */
+export interface MediaAddInput {
+  readonly category: MediaCategory;
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
+export interface MediaGetInput {
+  readonly category: MediaCategory;
+  readonly name: string;
+}
+
 /**
  * Everything a command needs from a document, independent of where it lives.
  * Live implementations land in K06; media methods in K04.
@@ -46,7 +59,10 @@ export interface CommandBackend {
   validate(): MaybePromise<Issue[]>;
   history(): never;
   save(): never;
-  mediaGet(): never;
+  /** Install bytes; returns the actual (sanitized) name as `created`. */
+  mediaAdd(input: MediaAddInput): MaybePromise<ApplyReport>;
+  /** Read the bytes of one media file. */
+  mediaGet(input: MediaGetInput): MaybePromise<Uint8Array>;
 }
 
 export interface FileBackendOptions {
@@ -235,8 +251,28 @@ export class FileBackend implements CommandBackend {
     throw notImplemented('Saving through the command backend', 'K06');
   }
 
-  mediaGet(): never {
-    throw notImplemented('Binary media download', 'K04');
+  mediaAdd(input: MediaAddInput): ApplyReport {
+    return this.apply({
+      op: 'media.add',
+      params: { category: input.category, name: input.name, data: input.bytes },
+    });
+  }
+
+  mediaGet(input: MediaGetInput): Uint8Array {
+    const entry = this.model.media[input.category].find(
+      (candidate) => candidate.name === input.name,
+    );
+    if (entry === undefined) {
+      throw new CommandError(
+        'media.notFound',
+        `Media file not found: ${input.category}/${input.name}.`,
+        {
+          hint: 'Run `siqraft media list` to see the media files in the package.',
+          see: 'siqraft help media get',
+        },
+      );
+    }
+    return entry.data().slice();
   }
 
   private issues(): Issue[] {
