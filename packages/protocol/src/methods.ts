@@ -139,7 +139,7 @@ export const METHODS = {
     result: z.unknown(),
   },
   'agent.start': {
-    params: z.strictObject({ profileId: z.string().min(1) }),
+    params: z.strictObject({ profileId: z.string().min(1), docId: DocIdSchema }),
     result: z.strictObject({ sessionId: SessionIdSchema }),
   },
   'agent.prompt': {
