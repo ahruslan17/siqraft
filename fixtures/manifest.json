@@ -1,0 +1,649 @@
+[
+  {
+    "path": "fixtures/si/test.siq",
+    "origin": "repo",
+    "version": 5,
+    "features": ["v5", "media", "escapedNames", "cyrillicNames", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "fixtures/si/AdvancedTypesTest.xml",
+    "origin": "repo",
+    "version": 5,
+    "features": ["v5", "allTypes"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "fixtures/si/ContentPlacementTest.xml",
+    "origin": "repo",
+    "version": 5,
+    "features": ["v5", "placement"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "fixtures/si/GlobalDataTest.xml",
+    "origin": "repo",
+    "version": 5,
+    "features": ["v5", "global"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "fixtures/si/ScriptTest.xml",
+    "origin": "repo",
+    "version": 5,
+    "features": ["v5", "script"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "AdvancedTypesTest.siq",
+    "origin": "built",
+    "version": 5,
+    "features": ["v5", "allTypes"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "ContentPlacementTest.siq",
+    "origin": "built",
+    "version": 5,
+    "features": ["v5", "placement"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "GlobalDataTest.siq",
+    "origin": "built",
+    "version": 5,
+    "features": ["v5", "global"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "ScriptTest.siq",
+    "origin": "built",
+    "version": 5,
+    "features": ["v5", "script"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/1.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/2.1.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/2.2.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/2.3.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Pack3_0.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Pack3_1.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Pack3_2.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package4_1.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package4_4.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_1.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_10.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_11.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_12.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_2.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_3.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_4.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_5.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_6.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_7.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_8.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package5_9.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_1.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_10.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_11.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_12.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_13.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_14.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_15.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_16.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_17.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_18.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_19.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_2.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_20.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_21.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_22.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_23.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_3.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_4.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_5.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_6.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_7.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_8.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Package_2010_9.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/Petrov_questions.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack1-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack2-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack3-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack4-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "global", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack5-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack6-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack7-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/pack8-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "src/SIGame/SIGame/Data/packf-07.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "cyrillicNames", "allTypes", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/Common/SIPackages.Tests/SIGameTest.siq",
+    "origin": "external",
+    "version": 4,
+    "features": ["v4", "media", "cyrillicNames", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/Common/SIPackages.Tests/SIGameTestNew.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "media", "cyrillicNames", "allTypes", "placement", "final", "quality"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/SIGame/SIGame.Tests/SIGameTest.siq",
+    "origin": "external",
+    "version": 4,
+    "features": ["v4", "media", "cyrillicNames", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/SIGame/SIGame.Tests/SIGameTest2.siq",
+    "origin": "external",
+    "version": 5,
+    "features": [
+      "v5",
+      "media",
+      "escapedNames",
+      "cyrillicNames",
+      "allTypes",
+      "placement",
+      "quality"
+    ],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/SIGame/SIGame.Tests/SIGameTestEn.siq",
+    "origin": "external",
+    "version": 5,
+    "features": ["v5", "media", "escapedNames", "allTypes", "placement", "final", "quality"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/SIGame/SIGame.Tests/SIGameTestNew.siq",
+    "origin": "external",
+    "version": 5,
+    "features": [
+      "v5",
+      "media",
+      "escapedNames",
+      "cyrillicNames",
+      "allTypes",
+      "placement",
+      "final",
+      "quality"
+    ],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  },
+  {
+    "path": "test/SImulator/SImulator.ViewModel.Tests/Resources/1.siq",
+    "origin": "external",
+    "version": 3,
+    "features": ["v3", "cyrillicNames", "final", "oldOpc"],
+    "expect": {
+      "oracleCheck": "ok"
+    }
+  }
+]
