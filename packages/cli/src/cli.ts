@@ -14,7 +14,6 @@ import {
   type TreeDepth,
   type TreeNode,
 } from '@siqraft/core';
-import { serveFileMcp, serveLiveMcp } from '@siqraft/mcp';
 import { Command, CommanderError } from 'commander';
 
 import { CliError, errorInfo, type ExitCode } from './errors.js';
@@ -509,6 +508,8 @@ export function createProgram(): Command {
             2,
           );
         }
+        // Loaded on demand: the MCP SDK is only needed by this command.
+        const { serveLiveMcp } = await import('@siqraft/mcp');
         await serveLiveMcp({ endpoint: options.live, token: options.token });
         return;
       }
@@ -516,6 +517,7 @@ export function createProgram(): Command {
       if (options.file === undefined) {
         throw new CliError('args.file', 'Missing required option --file or --live', 2);
       }
+      const { serveFileMcp } = await import('@siqraft/mcp');
       await serveFileMcp({ file: options.file, create: options.create === true });
     });
 

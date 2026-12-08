@@ -244,13 +244,13 @@ exports[`siqraft CLI > shows package info in both modes > info-json 1`] = `
 }
 `;
 
-exports[`siqraft CLI > validates with localized issues and exit code 1 on errors > validate-human-ru 1`] = `
+exports[`siqraft CLI > validates with localized issues > validate-human-ru 1`] = `
 "r1.t1: предупреждение: Цена 1 встречается в теме несколько раз (2).
 Итого: ошибок 0, предупреждений 1.
 "
 `;
 
-exports[`siqraft CLI > validates with localized issues and exit code 1 on errors > validate-json 1`] = `
+exports[`siqraft CLI > validates with localized issues > validate-json 1`] = `
 [
   {
     "code": "theme.duplicatePrice",
