@@ -8,6 +8,7 @@ import {
 import type { MediaEntry, Package } from '../model/index.js';
 import { createIdGenerator } from '../model/index.js';
 import { readPackageTree } from './convert.js';
+import { isBlankXmlBytes } from './decode.js';
 import { parseXml, type XmlNode } from './tree.js';
 import type { ReadXmlContext, ReadXmlInput, ReadXmlResult, XmlWarning } from './types.js';
 
@@ -20,10 +21,10 @@ import type { ReadXmlContext, ReadXmlInput, ReadXmlResult, XmlWarning } from './
 export function readContentXml(input: ReadXmlInput, ctx: ReadXmlContext): ReadXmlResult {
   const contentRoot = parseXml(input.contentXml);
   const extras: { authorsXml?: XmlNode; sourcesXml?: XmlNode } = {};
-  if (input.authorsXml !== undefined) {
+  if (input.authorsXml !== undefined && !isBlankXmlBytes(input.authorsXml)) {
     extras.authorsXml = parseXml(input.authorsXml);
   }
-  if (input.sourcesXml !== undefined) {
+  if (input.sourcesXml !== undefined && !isBlankXmlBytes(input.sourcesXml)) {
     extras.sourcesXml = parseXml(input.sourcesXml);
   }
 

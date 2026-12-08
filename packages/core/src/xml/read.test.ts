@@ -262,7 +262,8 @@ describe('package attributes (content-xml.md §2)', () => {
     expect(warnings).toEqual([
       {
         code: 'xml.badValue',
-        path: 'package/@difficulty',
+        path: '',
+        field: '@difficulty',
         message: 'Expected an integer, got "ten"',
       },
     ]);
@@ -365,6 +366,23 @@ describe('tree, global and info (content-xml.md §3)', () => {
     ]);
   });
 
+  it('treats empty or whitespace/BOM-only Texts files as absent', () => {
+    const bomAndWhitespace = new Uint8Array([0xef, 0xbb, 0xbf, 0x20, 0x0a, 0x09, 0x0d]);
+    const result = readContentXml(
+      {
+        contentXml: encodeUtf8(
+          '<package><global><Authors><Author id="a1"><Name>One</Name></Author></Authors></global></package>',
+        ),
+        authorsXml: new Uint8Array(0),
+        sourcesXml: bomAndWhitespace,
+      },
+      { newId: createIdGenerator() },
+    );
+    expect(result.package.global.authors.map((author) => author.id)).toEqual(['a1']);
+    expect(result.package.global.sources).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
   it('reads global and files together without losing global', () => {
     const { package: pkg } = read(
       '<package><global><Authors><Author id="a"><Name>N</Name></Author></Authors></global>' +
@@ -456,6 +474,12 @@ describe('content params (content-xml.md §5)', () => {
       'xml.badValue',
       'xml.badValue',
       'xml.badValue',
+    ]);
+    expect(warnings.map((warning) => [warning.path, warning.field])).toEqual([
+      ['r1.t1.q1', '@price'],
+      ['r1.t1.q1', 'params.q.items[0]@isRef'],
+      ['r1.t1.q1', 'params.q.items[0]@duration'],
+      ['r1.t1.q1', 'params.q.items[0]@waitForFinish'],
     ]);
   });
 

@@ -37,10 +37,17 @@ const INT_MIN = -2_147_483_648;
 const INT_MAX = 2_147_483_647;
 const TIMESPAN_PATTERN = /^(-)?(?:(\d+)\.)?(\d{1,2}):(\d{1,2}):(\d{1,2})(?:\.(\d{1,7}))?$/;
 
-function warn(state: ConvertState, path: string, expected: string, raw: string): void {
+function warn(
+  state: ConvertState,
+  path: string,
+  field: string,
+  expected: string,
+  raw: string,
+): void {
   state.warnings.push({
     code: 'xml.badValue',
     path,
+    field,
     message: `Expected ${expected}, got ${JSON.stringify(raw)}`,
   });
 }
@@ -61,7 +68,14 @@ function parseIntInvariant(raw: string): number | undefined {
   return value;
 }
 
-function intAttribute(node: XmlNode, name: string, fallback: number, state: ConvertState): number {
+function intAttribute(
+  node: XmlNode,
+  name: string,
+  fallback: number,
+  state: ConvertState,
+  path: string,
+  fieldPrefix: string,
+): number {
   const raw = node.attributes.get(name);
   if (raw === undefined) {
     return fallback;
@@ -69,7 +83,7 @@ function intAttribute(node: XmlNode, name: string, fallback: number, state: Conv
   const value = parseIntInvariant(raw);
   if (value === undefined) {
     // docs/format/content-xml.md §8: bad ints read as 0, same as SIPackages.
-    warn(state, `${node.path}/@${name}`, 'an integer', raw);
+    warn(state, path, `${fieldPrefix}@${name}`, 'an integer', raw);
     return 0;
   }
   return value;
@@ -80,6 +94,8 @@ function boolAttribute(
   name: string,
   fallback: boolean,
   state: ConvertState,
+  path: string,
+  fieldPrefix: string,
 ): boolean {
   const raw = node.attributes.get(name);
   if (raw === undefined) {
@@ -93,7 +109,7 @@ function boolAttribute(
     return false;
   }
   // docs/format/content-xml.md §8: bad booleans read as false.
-  warn(state, `${node.path}/@${name}`, 'true or false', raw);
+  warn(state, path, `${fieldPrefix}@${name}`, 'true or false', raw);
   return false;
 }
 
@@ -117,27 +133,39 @@ export function parseTimeSpanMs(raw: string): number | undefined {
   return sign === '-' ? -milliseconds : milliseconds;
 }
 
-function timeSpanAttribute(node: XmlNode, name: string, state: ConvertState): number {
+function timeSpanAttribute(
+  node: XmlNode,
+  name: string,
+  state: ConvertState,
+  path: string,
+  fieldPrefix: string,
+): number {
   const raw = node.attributes.get(name);
   if (raw === undefined) {
     return 0;
   }
   const value = parseTimeSpanMs(raw);
   if (value === undefined) {
-    warn(state, `${node.path}/@${name}`, 'a TimeSpan (hh:mm:ss[.fffffff])', raw);
+    warn(state, path, `${fieldPrefix}@${name}`, 'a TimeSpan (hh:mm:ss[.fffffff])', raw);
     return 0;
   }
   return value;
 }
 
-function intText(node: XmlNode, fallback: number, state: ConvertState): number {
+function intText(
+  node: XmlNode,
+  fallback: number,
+  state: ConvertState,
+  path: string,
+  field: string,
+): number {
   const raw = textContent(node).trim();
   if (raw === '') {
     return fallback;
   }
   const value = parseIntInvariant(raw);
   if (value === undefined) {
-    warn(state, node.path, 'an integer', raw);
+    warn(state, path, field, 'an integer', raw);
     return 0;
   }
   return value;
@@ -170,13 +198,14 @@ function readGlobalAuthor(node: XmlNode): GlobalAuthor {
   };
 }
 
-function readGlobalSource(node: XmlNode, state: ConvertState): GlobalSource {
+function readGlobalSource(node: XmlNode, state: ConvertState, index: number): GlobalSource {
   const yearNode = firstDescendant(node, 'Year');
   return {
     id: stringAttribute(node, 'id'),
     author: textOf(firstDescendant(node, 'Author')),
     title: textOf(firstDescendant(node, 'Title')),
-    year: yearNode === undefined ? 0 : intText(yearNode, 0, state),
+    year:
+      yearNode === undefined ? 0 : intText(yearNode, 0, state, '', `global.sources[${index}].year`),
     publish: textOf(firstDescendant(node, 'Publish')),
     city: textOf(firstDescendant(node, 'City')),
   };
@@ -189,9 +218,12 @@ function readGlobal(node: XmlNode | undefined, state: ConvertState): GlobalData 
   const authors = findDescendants(node, 'Authors').flatMap((list) =>
     findDescendants(list, 'Author').map(readGlobalAuthor),
   );
-  const sources = findDescendants(node, 'Sources').flatMap((list) =>
-    findDescendants(list, 'Source').map((source) => readGlobalSource(source, state)),
-  );
+  const sources: GlobalSource[] = [];
+  for (const list of findDescendants(node, 'Sources')) {
+    for (const source of findDescendants(list, 'Source')) {
+      sources.push(readGlobalSource(source, state, sources.length));
+    }
+  }
   return { authors, sources };
 }
 
@@ -205,9 +237,13 @@ export function readAuthorsFile(root: XmlNode): GlobalAuthor[] {
   return nodes.map(readGlobalAuthor);
 }
 
-export function readSourcesFile(root: XmlNode, state: ConvertState): GlobalSource[] {
+export function readSourcesFile(
+  root: XmlNode,
+  state: ConvertState,
+  startIndex = 0,
+): GlobalSource[] {
   const nodes = root.name === 'Source' ? [root] : findDescendants(root, 'Source');
-  return nodes.map((source) => readGlobalSource(source, state));
+  return nodes.map((source, index) => readGlobalSource(source, state, startIndex + index));
 }
 
 function readTags(node: XmlNode): string[] {
@@ -222,7 +258,12 @@ function readTags(node: XmlNode): string[] {
   return tags;
 }
 
-function readContentItem(node: XmlNode, state: ConvertState): ContentItem {
+function readContentItem(
+  node: XmlNode,
+  state: ConvertState,
+  path: string,
+  fieldBase: string,
+): ContentItem {
   const type = stringAttribute(node, 'type', 'text');
   const placement = node.attributes.has('placement')
     ? stringAttribute(node, 'placement')
@@ -230,17 +271,23 @@ function readContentItem(node: XmlNode, state: ConvertState): ContentItem {
   return {
     type,
     value: textContent(node),
-    isRef: boolAttribute(node, 'isRef', false, state),
+    isRef: boolAttribute(node, 'isRef', false, state, path, fieldBase),
     placement,
-    durationMs: timeSpanAttribute(node, 'duration', state),
-    waitForFinish: boolAttribute(node, 'waitForFinish', true, state),
+    durationMs: timeSpanAttribute(node, 'duration', state, path, fieldBase),
+    waitForFinish: boolAttribute(node, 'waitForFinish', true, state, path, fieldBase),
   };
 }
 
-function readParams(container: XmlNode, state: ConvertState): Param[] {
+function readParams(
+  container: XmlNode,
+  state: ConvertState,
+  path: string,
+  fieldPrefix: string,
+): Param[] {
   const params: Param[] = [];
   for (const node of childElements(container, 'param')) {
-    const param = readParam(node, state);
+    const name = stringAttribute(node, 'name');
+    const param = readParam(node, state, path, `${fieldPrefix}${name}`);
     if (param !== undefined) {
       params.push(param);
     }
@@ -248,13 +295,18 @@ function readParams(container: XmlNode, state: ConvertState): Param[] {
   return params;
 }
 
-function readParam(node: XmlNode, state: ConvertState): Param | undefined {
+function readParam(
+  node: XmlNode,
+  state: ConvertState,
+  path: string,
+  fieldBase: string,
+): Param | undefined {
   // StepParameters.cs:37 skips self-closing params entirely.
   if (node.selfClosing) {
     return undefined;
   }
   const name = stringAttribute(node, 'name');
-  const isRef = boolAttribute(node, 'isRef', false, state);
+  const isRef = boolAttribute(node, 'isRef', false, state, path, fieldBase);
   if (isRef) {
     return { name, isRef, kind: 'simple', value: textContent(node) };
   }
@@ -266,19 +318,22 @@ function readParam(node: XmlNode, state: ConvertState): Param | undefined {
         name,
         isRef,
         kind: 'content',
-        items: childElements(node, 'item').map((item) => readContentItem(item, state)),
+        items: childElements(node, 'item').map((item, index) =>
+          readContentItem(item, state, path, `${fieldBase}.items[${index}]`),
+        ),
       };
     case 'group':
-      return { name, isRef, kind: 'group', params: readParams(node, state) };
+      return { name, isRef, kind: 'group', params: readParams(node, state, path, `${fieldBase}.`) };
     case 'numberSet': {
       const set = firstDescendant(node, 'numberSet');
+      const fieldPrefix = `${fieldBase}.numberSet`;
       return {
         name,
         isRef,
         kind: 'numberSet',
-        minimum: set === undefined ? 0 : intAttribute(set, 'minimum', 0, state),
-        maximum: set === undefined ? 0 : intAttribute(set, 'maximum', 0, state),
-        step: set === undefined ? 0 : intAttribute(set, 'step', 0, state),
+        minimum: set === undefined ? 0 : intAttribute(set, 'minimum', 0, state, path, fieldPrefix),
+        maximum: set === undefined ? 0 : intAttribute(set, 'maximum', 0, state, path, fieldPrefix),
+        step: set === undefined ? 0 : intAttribute(set, 'step', 0, state, path, fieldPrefix),
       };
     }
     default:
@@ -286,11 +341,11 @@ function readParam(node: XmlNode, state: ConvertState): Param | undefined {
   }
 }
 
-function readScript(node: XmlNode, state: ConvertState): Step[] {
-  return childElements(node, 'step').map((step) => ({
+function readScript(node: XmlNode, state: ConvertState, path: string): Step[] {
+  return childElements(node, 'step').map((step, index) => ({
     // Step.cs:14: `showContent` is the default type when the attribute is absent.
     type: stringAttribute(step, 'type', 'showContent'),
-    params: readParams(step, state),
+    params: readParams(step, state, path, `script.steps[${index}].params.`),
   }));
 }
 
@@ -318,7 +373,12 @@ function readRightAndWrong(node: XmlNode): { right: string[]; wrong: string[] } 
   return { right, wrong };
 }
 
-function readQuestion(node: XmlNode, state: ConvertState, upgradeMode: boolean): Question {
+function readQuestion(
+  node: XmlNode,
+  state: ConvertState,
+  upgradeMode: boolean,
+  path: string,
+): Question {
   const rawType = stringAttribute(node, 'type');
   const hasV4Elements =
     firstChild(node, 'type') !== undefined ||
@@ -332,16 +392,16 @@ function readQuestion(node: XmlNode, state: ConvertState, upgradeMode: boolean):
   const paramsNode = firstChild(node, 'params');
   return {
     id: state.newId(),
-    price: intAttribute(node, 'price', 0, state),
+    price: intAttribute(node, 'price', 0, state, path, ''),
     type: rawType,
     info: readInfo(firstChild(node, 'info')),
-    script: scriptNode === undefined ? null : readScript(scriptNode, state),
-    params: paramsNode === undefined ? [] : readParams(paramsNode, state),
+    script: scriptNode === undefined ? null : readScript(scriptNode, state, path),
+    params: paramsNode === undefined ? [] : readParams(paramsNode, state, path, 'params.'),
     ...readRightAndWrong(node),
   };
 }
 
-function readTheme(node: XmlNode, state: ConvertState, upgradeMode: boolean): Theme {
+function readTheme(node: XmlNode, state: ConvertState, upgradeMode: boolean, path: string): Theme {
   const questionsNode = firstChild(node, 'questions');
   const questionNodes =
     questionsNode === undefined
@@ -351,11 +411,13 @@ function readTheme(node: XmlNode, state: ConvertState, upgradeMode: boolean): Th
     id: state.newId(),
     name: stringAttribute(node, 'name'),
     info: readInfo(firstChild(node, 'info')),
-    questions: questionNodes.map((question) => readQuestion(question, state, upgradeMode)),
+    questions: questionNodes.map((question, index) =>
+      readQuestion(question, state, upgradeMode, `${path}.q${index + 1}`),
+    ),
   };
 }
 
-function readRound(node: XmlNode, state: ConvertState, upgradeMode: boolean): Round {
+function readRound(node: XmlNode, state: ConvertState, upgradeMode: boolean, path: string): Round {
   const rawType = stringAttribute(node, 'type', 'standart');
   if (V4_ROUND_TYPES.has(rawType)) {
     // Round.cs:102-107 maps `table`/`themeList`; C03 owns that upgrade.
@@ -369,19 +431,24 @@ function readRound(node: XmlNode, state: ConvertState, upgradeMode: boolean): Ro
     name: stringAttribute(node, 'name'),
     type: rawType,
     info: readInfo(firstChild(node, 'info')),
-    themes: themeNodes.map((theme) => readTheme(theme, state, upgradeMode)),
+    themes: themeNodes.map((theme, index) =>
+      readTheme(theme, state, upgradeMode, `${path}.t${index + 1}`),
+    ),
   };
 }
 
 function readRounds(node: XmlNode, state: ConvertState, upgradeMode: boolean): Round[] {
   const rounds: Round[] = [];
+  const push = (round: XmlNode): void => {
+    rounds.push(readRound(round, state, upgradeMode, `r${rounds.length + 1}`));
+  };
   for (const child of elementChildren(node)) {
     if (child.name === 'rounds') {
-      rounds.push(
-        ...childElements(child, 'round').map((round) => readRound(round, state, upgradeMode)),
-      );
+      for (const round of childElements(child, 'round')) {
+        push(round);
+      }
     } else if (child.name === 'round') {
-      rounds.push(readRound(child, state, upgradeMode));
+      push(child);
     }
   }
   return rounds;
@@ -409,7 +476,7 @@ export function readPackageTree(
   if (rawVersion !== undefined) {
     const version = rawVersion.trim() === '' ? Number.NaN : Number(rawVersion);
     if (!Number.isFinite(version)) {
-      warn(state, `${root.path}/@version`, 'a number', rawVersion);
+      warn(state, '', '@version', 'a number', rawVersion);
     } else if (version > 5) {
       throw xmlError('siq.unsupportedVersion', `Package version ${rawVersion} is not supported`);
     } else {
@@ -421,7 +488,9 @@ export function readPackageTree(
   const global = readGlobal(globalNode, state);
   const externalAuthors = extras.authorsXml === undefined ? [] : readAuthorsFile(extras.authorsXml);
   const externalSources =
-    extras.sourcesXml === undefined ? [] : readSourcesFile(extras.sourcesXml, state);
+    extras.sourcesXml === undefined
+      ? []
+      : readSourcesFile(extras.sourcesXml, state, global.sources.length);
 
   const pkg: Package = {
     id: newId(),
@@ -432,7 +501,7 @@ export function readPackageTree(
     date: stringAttribute(root, 'date'),
     publisher: stringAttribute(root, 'publisher'),
     contactUri: stringAttribute(root, 'contactUri'),
-    difficulty: intAttribute(root, 'difficulty', 5, state),
+    difficulty: intAttribute(root, 'difficulty', 5, state, '', ''),
     logo: stringAttribute(root, 'logo'),
     language: stringAttribute(root, 'language'),
     tags: readTags(root),

@@ -53,6 +53,21 @@ function declaredEncoding(bytes: Uint8Array): string | undefined {
 }
 
 /**
+ * True for a file that holds no XML document: zero bytes, a UTF-8 BOM, or only
+ * ASCII whitespace. Such `Texts/*.xml` files are treated as absent by C02.
+ */
+export function isBlankXmlBytes(bytes: Uint8Array): boolean {
+  const start = startsWith(bytes, UTF8_BOM) ? UTF8_BOM.length : 0;
+  for (let index = start; index < bytes.length; index += 1) {
+    const byte = bytes[index] ?? 0;
+    if (byte !== 0x09 && byte !== 0x0a && byte !== 0x0d && byte !== 0x20) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Decode XML bytes honouring the BOM and the declaration encoding
  * (docs/tickets/C02.md). UTF-8 uses the dependency-free decoder from
  * `container/utf8.ts`; other labels go through `TextDecoder` when available.

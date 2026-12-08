@@ -42,7 +42,11 @@ export type SiqReadErrorCode =
   | 'siq.limitEntries'
   | 'siq.limitRatio'
   | 'siq.crcMismatch'
-  | 'siq.corrupt';
+  | 'siq.corrupt'
+  | 'siq.dtdForbidden'
+  | 'siq.badEncoding'
+  | 'siq.unsupportedVersion'
+  | 'siq.v4NotImplemented';
 
 export interface RawPackage {
   /** Uncompressed content.xml bytes verbatim (BOM is preserved). */

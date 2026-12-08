@@ -1,10 +1,6 @@
-import { SiqReadError, type SiqReadErrorCode } from '../container/index.js';
+import { SiqReadError } from '../container/index.js';
 
-/**
- * Error codes raised by the XML reader. `SiqReadErrorCode` in `container/` is
- * owned by the container tickets; this ticket adds its codes through a cast
- * instead of editing that file (C02 scope).
- */
+/** XML reader error codes (added to the shared union in `container/types.ts`). */
 export type SiqXmlErrorCode =
   | 'siq.dtdForbidden'
   | 'siq.badEncoding'
@@ -13,5 +9,5 @@ export type SiqXmlErrorCode =
   | 'siq.corrupt';
 
 export function xmlError(code: SiqXmlErrorCode, message: string): SiqReadError {
-  return new SiqReadError(code as SiqReadErrorCode, message);
+  return new SiqReadError(code, message);
 }
