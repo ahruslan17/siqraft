@@ -6,6 +6,8 @@ export {
   type ChangedEvent,
   type DocHandle,
   type DocumentErrorCode,
+  type HistoryMeta,
+  type HistoryResult,
   type OpenResult,
   type RecoverableDocument,
   type RecoverResult,

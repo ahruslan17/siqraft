@@ -53,6 +53,16 @@ export interface SaveResult {
   readonly issues: Issue[];
 }
 
+export interface HistoryMeta {
+  author?: Author;
+}
+
+export interface HistoryResult {
+  readonly seq: number;
+  readonly changed: OpResult['changed'];
+  readonly author: Author;
+}
+
 export interface OpenResult {
   readonly handle: DocHandle;
   readonly warnings: Issue[];
@@ -108,6 +118,17 @@ interface RecoveryOperation {
   readonly author: Author;
   readonly group: string;
 }
+
+type RecoveryActionType = 'undo' | 'redo' | 'revertGroup';
+
+interface RecoveryAction {
+  readonly seq: number;
+  readonly action: RecoveryActionType;
+  readonly groupId?: string;
+  readonly author: Author;
+}
+
+type RecoveryEntry = RecoveryOperation | RecoveryAction;
 
 interface DocState extends DocHandle {
   readonly name: string;
@@ -184,17 +205,12 @@ export class DocumentService {
       const entries = state.doc.entries();
       const entry = entries[entries.length - 1];
       if (entry !== undefined) {
-        state.recoveryLines.push(
-          JSON.stringify(
-            {
-              seq: entry.seq,
-              call: entry.call,
-              author: entry.author,
-              group: entry.group,
-            } satisfies RecoveryOperation,
-            recoveryReplacer,
-          ),
-        );
+        this.appendRecovery(state, {
+          seq: entry.seq,
+          call: entry.call,
+          author: entry.author,
+          group: entry.group,
+        } satisfies RecoveryOperation);
       }
       state.dirty = true;
       await this.writeRecovery(state);
@@ -204,6 +220,87 @@ export class DocumentService {
         changed: result.changed,
         author: meta.author,
       });
+      return result;
+    });
+  }
+
+  undo(docId: string, meta: HistoryMeta = {}): Promise<HistoryResult | undefined> {
+    const state = this.requireDocument(docId);
+    return this.enqueue(state, async () => {
+      const entries = state.doc.undo();
+      if (entries === undefined) {
+        return undefined;
+      }
+
+      const author = meta.author ?? 'user';
+      state.dirty = true;
+      this.appendRecovery(state, {
+        seq: state.doc.seq,
+        action: 'undo',
+        author,
+      } satisfies RecoveryAction);
+      await this.writeRecovery(state);
+
+      const result: HistoryResult = {
+        seq: state.doc.seq,
+        changed: entries.flatMap((entry) => entry.changed),
+        author,
+      };
+      this.emitChanged({ docId: state.id, ...result });
+      return result;
+    });
+  }
+
+  redo(docId: string, meta: HistoryMeta = {}): Promise<HistoryResult | undefined> {
+    const state = this.requireDocument(docId);
+    return this.enqueue(state, async () => {
+      const author = meta.author ?? 'user';
+      const entries = state.doc.redo({ author });
+      if (entries === undefined) {
+        return undefined;
+      }
+
+      state.dirty = true;
+      this.appendRecovery(state, {
+        seq: state.doc.seq,
+        action: 'redo',
+        author,
+      } satisfies RecoveryAction);
+      await this.writeRecovery(state);
+
+      const result: HistoryResult = {
+        seq: state.doc.seq,
+        changed: entries.flatMap((entry) => entry.changed),
+        author,
+      };
+      this.emitChanged({ docId: state.id, ...result });
+      return result;
+    });
+  }
+
+  revertGroup(docId: string, groupId: string, meta: HistoryMeta = {}): Promise<HistoryResult> {
+    const state = this.requireDocument(docId);
+    return this.enqueue(state, async () => {
+      const before = state.doc.entries().length;
+      const author = meta.author ?? 'user';
+      state.doc.revertGroup(groupId, { author });
+
+      const added = state.doc.entries().slice(before);
+      state.dirty = true;
+      this.appendRecovery(state, {
+        seq: state.doc.seq,
+        action: 'revertGroup',
+        groupId,
+        author,
+      } satisfies RecoveryAction);
+      await this.writeRecovery(state);
+
+      const result: HistoryResult = {
+        seq: state.doc.seq,
+        changed: added.flatMap((entry) => entry.changed),
+        author,
+      };
+      this.emitChanged({ docId: state.id, ...result });
       return result;
     });
   }
@@ -387,11 +484,31 @@ export class DocumentService {
     const newId = createContinuingIdGenerator(pkg);
     const doc = new Doc(pkg, coreRegistry, { newId });
     for (const line of parsed.operationLines) {
-      const operation = parseRecoveryOperation(line);
-      doc.apply(operation.call, {
-        author: operation.author,
-        group: operation.group,
-      });
+      const entry = parseRecoveryEntry(line);
+      if ('action' in entry) {
+        switch (entry.action) {
+          case 'undo':
+            doc.undo();
+            break;
+          case 'redo':
+            doc.redo({ author: entry.author });
+            break;
+          case 'revertGroup':
+            if (entry.groupId === undefined) {
+              throw new DocumentError(
+                'recovery.invalid',
+                'revertGroup recovery entry has no group id',
+              );
+            }
+            doc.revertGroup(entry.groupId, { author: entry.author });
+            break;
+        }
+      } else {
+        doc.apply(entry.call, {
+          author: entry.author,
+          group: entry.group,
+        });
+      }
     }
 
     const state = this.createState({
@@ -496,6 +613,10 @@ export class DocumentService {
   private async writeInitialRecovery(state: DocState): Promise<void> {
     state.recoveryLines = [];
     await this.writeRecovery(state);
+  }
+
+  private appendRecovery(state: DocState, entry: RecoveryEntry): void {
+    state.recoveryLines.push(JSON.stringify(entry, recoveryReplacer));
   }
 
   private async writeRecovery(state: DocState): Promise<void> {
@@ -626,7 +747,7 @@ function parseRecovery(text: Uint8Array): ParsedRecovery {
       continue;
     }
     try {
-      parseRecoveryOperation(line);
+      parseRecoveryEntry(line);
       operationLines.push(line);
     } catch (error) {
       // A crash may leave the last line incomplete; earlier lines are intact.
@@ -664,24 +785,49 @@ function parseHeader(line: string): RecoveryHeader {
   return { path, hash, name, source };
 }
 
-function parseRecoveryOperation(line: string): RecoveryOperation {
+function parseRecoveryEntry(line: string): RecoveryEntry {
   const raw: unknown = JSON.parse(line, recoveryReviver);
   if (typeof raw !== 'object' || raw === null) {
-    throw new DocumentError('recovery.invalid', 'Recovery operation is not an object');
+    throw new DocumentError('recovery.invalid', 'Recovery entry is not an object');
   }
 
   const record = raw as Record<string, unknown>;
-  if (
-    typeof record.seq !== 'number' ||
-    typeof record.group !== 'string' ||
-    typeof record.author !== 'string' ||
-    typeof record.call !== 'object' ||
-    record.call === null
-  ) {
+  if (typeof record.seq !== 'number' || typeof record.author !== 'string') {
+    throw new DocumentError('recovery.invalid', 'Recovery entry is malformed');
+  }
+
+  if (typeof record.action === 'string') {
+    if (record.action !== 'undo' && record.action !== 'redo' && record.action !== 'revertGroup') {
+      throw new DocumentError('recovery.invalid', 'Unknown recovery action');
+    }
+    if (record.action === 'revertGroup' && typeof record.groupId !== 'string') {
+      throw new DocumentError('recovery.invalid', 'revertGroup recovery entry has no group id');
+    }
+
+    return record.action === 'revertGroup'
+      ? {
+          seq: record.seq,
+          action: 'revertGroup',
+          groupId: record.groupId as string,
+          author: record.author as Author,
+        }
+      : {
+          seq: record.seq,
+          action: record.action,
+          author: record.author as Author,
+        };
+  }
+
+  if (typeof record.group !== 'string' || typeof record.call !== 'object' || record.call === null) {
     throw new DocumentError('recovery.invalid', 'Recovery operation is malformed');
   }
 
-  return raw as unknown as RecoveryOperation;
+  return {
+    seq: record.seq,
+    call: record.call as OpCall,
+    author: record.author as Author,
+    group: record.group,
+  };
 }
 
 /**

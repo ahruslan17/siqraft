@@ -221,6 +221,59 @@ describe('DocumentService', () => {
     expect(recoverable[0]?.ops).toBe(20);
   });
 
+  it('undoes and redoes through the service and emits changed events', async () => {
+    const fs = new MemoryFs();
+    const service = new DocumentService({ fs, dataDir: '/data', codec: createJsonCodec() });
+    const handle = service.newDoc('History');
+    const changed: ChangedEvent[] = [];
+    service.on('changed', (event) => changed.push(event));
+
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R2' } }, { author: 'user' });
+
+    const undone = await service.undo(handle.id, { author: 'cli' });
+    expect(undone?.seq).toBe(3);
+    expect(handle.doc.pkg.rounds.map((round) => round.name)).toEqual(['R1']);
+    expect(changed[changed.length - 1]).toMatchObject({
+      docId: handle.id,
+      seq: 3,
+      author: 'cli',
+    });
+
+    const redone = await service.redo(handle.id, { author: 'agent:test' });
+    expect(redone?.seq).toBe(4);
+    expect(handle.doc.pkg.rounds.map((round) => round.name)).toEqual(['R1', 'R2']);
+    expect(changed[changed.length - 1]).toMatchObject({
+      docId: handle.id,
+      seq: 4,
+      author: 'agent:test',
+    });
+    expect(handle.dirty).toBe(true);
+  });
+
+  it('reverts an earlier journal group through the service', async () => {
+    const fs = new MemoryFs();
+    const service = new DocumentService({ fs, dataDir: '/data', codec: createJsonCodec() });
+    const handle = service.newDoc('Revert');
+
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'R1' } },
+      { author: 'user', group: 'turn-1' },
+    );
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'R2' } },
+      { author: 'user', group: 'turn-2' },
+    );
+
+    const reverted = await service.revertGroup(handle.id, 'turn-1', { author: 'cli' });
+    expect(handle.doc.pkg.rounds.map((round) => round.name)).toEqual(['R2']);
+    expect(reverted.author).toBe('cli');
+    expect(reverted.changed.length).toBeGreaterThan(0);
+    expect(handle.dirty).toBe(true);
+  });
+
   it.each(['writeFile', 'fsync', 'rename'] as const)(
     'keeps the old file and removes the temp file when %s fails',
     async (failingOperation) => {
@@ -346,6 +399,42 @@ describe('DocumentService', () => {
     expect(recovered.replayed).toBe(5);
     expect(recovered.handle.doc.pkg).toEqual(before);
     expect(recovered.handle.dirty).toBe(true);
+  });
+
+  it('replays apply, undo, redo and revertGroup recovery entries', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({ fs, dataDir: '/data', codec });
+    const { handle } = await service.open('/doc.siq');
+
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'R1' } },
+      { author: 'user', group: 'g1' },
+    );
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'R2' } },
+      { author: 'user', group: 'g2' },
+    );
+    await service.undo(handle.id, { author: 'user' });
+    await service.redo(handle.id, { author: 'cli' });
+    await service.revertGroup(handle.id, 'g1', { author: 'user' });
+
+    const before = handle.doc.pkg;
+    expect(before.rounds.map((round) => round.name)).toEqual(['R2']);
+
+    const journal = new TextDecoder().decode(await fs.readFile(recoveryFile(fs, handle.id)));
+    expect(journal).toContain('"action":"undo"');
+    expect(journal).toContain('"action":"redo"');
+    expect(journal).toContain('"action":"revertGroup"');
+
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    const recovered = await restarted.recover(handle.id);
+
+    expect(recovered.replayed).toBe(5);
+    expect(recovered.handle.doc.pkg).toEqual(before);
   });
 
   it('deletes the recovery journal after save and after close', async () => {
