@@ -1,4 +1,9 @@
-import { CommandError, FileBackend } from '@siqraft/commands';
+import {
+  CommandError,
+  FileBackend,
+  LiveCommandBackend,
+  type CommandBackend,
+} from '@siqraft/commands';
 import {
   commandRegistry,
   type CommandDefinition,
@@ -37,9 +42,10 @@ function optionsOf(command: Command): GlobalOptionValues {
 }
 
 /** Target selection from the table in docs/cli.md. */
-function openBackend(command: Command): FileBackend {
+async function openBackend(command: Command): Promise<CommandBackend> {
   const options = optionsOf(command);
   const live = process.env['SIQRAFT_LIVE'];
+  const token = process.env['SIQRAFT_TOKEN'];
   const file = options.file ?? process.env['SIQRAFT_FILE'];
 
   if (live !== undefined && live !== '') {
@@ -49,10 +55,13 @@ function openBackend(command: Command): FileBackend {
         see: 'siqraft help',
       });
     }
-    throw new CommandError('command.notImplemented', 'The live backend is not available yet.', {
-      hint: 'Live sessions arrive in K06; pass --file <path> for now.',
-      see: 'siqraft help',
-    });
+    if (token === undefined || token === '') {
+      throw new CommandError('target.token', 'SIQRAFT_LIVE is set but SIQRAFT_TOKEN is missing.', {
+        hint: 'Set SIQRAFT_TOKEN to the token issued by the app for this agent session.',
+        see: 'siqraft help',
+      });
+    }
+    return LiveCommandBackend.open({ endpoint: live, token });
   }
 
   if (file === undefined) {
@@ -73,7 +82,7 @@ async function execute(
   registry: CommandRegistry,
 ): Promise<void> {
   const options = optionsOf(command);
-  const backend = definition.requiresTarget === false ? undefined : openBackend(command);
+  const backend = definition.requiresTarget === false ? undefined : await openBackend(command);
   const result = await registry.run(definition, backend, params);
   if (result.kind === 'text' && result.bytes !== undefined) {
     // Binary results must reach stdout untouched; `formatMutation`/`writeText`

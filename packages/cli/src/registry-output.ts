@@ -3,7 +3,9 @@ import {
   commandCliName,
   type CommandDefinition,
   type CommandResult,
+  type HistoryEntryView,
   type MutationStepReport,
+  type SaveReport,
 } from '@siqraft/commands';
 
 import { CliError } from './errors.js';
@@ -44,9 +46,33 @@ export function formatReadResult(
         lang,
       );
     }
+    case 'history':
+      return formatHistory(data as readonly HistoryEntryView[]);
     default:
       return JSON.stringify(data, null, 2);
   }
+}
+
+function formatHistory(entries: readonly HistoryEntryView[]): string {
+  if (entries.length === 0) {
+    return 'Journal is empty.';
+  }
+  return entries
+    .map((entry) => {
+      const changed =
+        entry.changed.length === 0
+          ? 'nothing'
+          : entry.changed.map((ref) => ref.path || ref.id).join(', ');
+      const label = entry.label === undefined ? '' : ` — ${entry.label}`;
+      return `${String(entry.seq)}  ${entry.author}  ${entry.group}${label}\n   changed: ${changed}`;
+    })
+    .join('\n');
+}
+
+function formatSave(report: SaveReport): string {
+  const first = report.saved ? `Saved: ${report.path}` : `Not saved: ${report.path}`;
+  const errors = report.issues.filter((issue) => issue.severity === 'error').length;
+  return errors === 0 ? first : `${first} (${String(errors)} validation errors)`;
 }
 
 /** Writes the result and returns the INV-C1 exit code. */
@@ -87,6 +113,10 @@ export function outputResult(
       writeText(formatReadResult(definition, result.data, options));
       return 0;
     case 'issues': {
+      if (commandCliName(definition) === 'save') {
+        writeText(formatSave(result.data as SaveReport));
+        return result.issues.some((issue) => issue.severity === 'error') ? 1 : 0;
+      }
       const lang = resolveLang(options.lang);
       writeText(formatIssues(result.issues, lang === 'ru' ? messagesRu : messagesEn, lang));
       return result.issues.some((issue) => issue.severity === 'error') ? 1 : 0;

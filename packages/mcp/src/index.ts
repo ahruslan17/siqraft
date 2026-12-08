@@ -24,11 +24,28 @@ export {
   isBridgeMethod,
   parseBridgeRequest,
   parseBridgeResponse,
+  type BridgeApplyReport,
+  type BridgeConfirm,
+  type BridgeConfirmRequest,
   type BridgeErrorBody,
+  type BridgeHistoryChange,
+  type BridgeHistoryEntry,
+  type BridgeHistoryOptions,
+  type BridgeIssue,
+  type BridgeMediaEntry,
   type BridgeMethod,
   type BridgeRequest,
   type BridgeResponse,
+  type BridgeSaveOptions,
+  type BridgeSaveReport,
+  type BridgeSnapshot,
 } from './live-protocol.js';
+export {
+  requestBridge,
+  unwireOpCalls,
+  wireOpCalls,
+  type BridgeClientOptions,
+} from '@siqraft/commands';
 export {
   MEDIA_ADD_OP,
   opToolDefinition,

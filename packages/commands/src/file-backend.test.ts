@@ -113,6 +113,8 @@ describe('FileBackend', () => {
     expect(() => backend.apply({ op: 'nope', params: {} })).toThrow(
       expect.objectContaining({ code: 'op.unknown' }) as Error,
     );
-    expect(() => backend.history()).toThrow(/history/i);
+    expect(() => backend.history()).toThrow(
+      expect.objectContaining({ code: 'history.fileMode' }) as Error,
+    );
   });
 });

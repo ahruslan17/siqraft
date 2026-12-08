@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -99,7 +99,7 @@ class FakeBridge {
         return { ok: true, result: { kind: 'package', title: 'live' } };
       case 'validate':
         return { ok: true, result: [] };
-      case 'mediaAddFromPath':
+      case 'mediaAdd':
         return {
           ok: true,
           result: {
@@ -108,6 +108,16 @@ class FakeBridge {
             issues: [],
           },
         };
+      case 'snapshot':
+        return { ok: true, result: { package: {}, media: {} } };
+      case 'applyMany':
+      case 'mediaGet':
+      case 'history':
+      case 'undo':
+      case 'redo':
+      case 'revert':
+      case 'save':
+        return { ok: true, result: null };
     }
   }
 }
@@ -200,9 +210,10 @@ describe('MCP live backend', () => {
     });
   });
 
-  it('sends media.add as mediaAddFromPath without reading the file locally', async () => {
+  it('sends media.add as base64 bytes through mediaAdd', async () => {
     const harness = await connect('token');
-    const path = join(harness.directory, 'missing-on-purpose.png');
+    const path = join(harness.directory, 'picture.png');
+    writeFileSync(path, new Uint8Array([137, 80, 78, 71]));
 
     const added = await harness.client.callTool({
       name: 'op_media_add',
@@ -210,8 +221,11 @@ describe('MCP live backend', () => {
     });
     expect(added.isError).toBeUndefined();
     expect(harness.bridge.requests[0]).toMatchObject({
-      method: 'mediaAddFromPath',
-      params: { category: 'Images', name: 'picture.png', path },
+      method: 'mediaAdd',
+      params: { category: 'Images', name: 'picture.png' },
+    });
+    expect(harness.bridge.requests[0]?.params).toMatchObject({
+      bytes: Buffer.from([137, 80, 78, 71]).toString('base64'),
     });
   });
 

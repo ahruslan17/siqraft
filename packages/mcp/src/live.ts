@@ -1,18 +1,18 @@
-import { connect } from 'node:net';
+import { readFileSync } from 'node:fs';
 
 import { OpError } from '@siqraft/core';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-
-import type { ApplyReport, McpBackend, SnapshotInfo } from './backend.js';
-import type { IssueView } from './issues.js';
-import type { QueryCall, OpCall } from '@siqraft/core';
 import {
   BridgeCallError,
-  MAX_BRIDGE_FRAME_BYTES,
-  parseBridgeResponse,
-  encodeBridgeFrame,
-  type BridgeMethod,
-} from './live-protocol.js';
+  requestBridge,
+  type BridgeApplyReport,
+  type BridgeClientOptions,
+  type BridgeIssue,
+} from '@siqraft/commands';
+
+import type { ApplyReport, McpBackend, SnapshotInfo } from './backend.js';
+import { toIssueView, type IssueView } from './issues.js';
+import type { QueryCall, OpCall } from '@siqraft/core';
 import { createMcpServer } from './server.js';
 import { MEDIA_ADD_OP } from './tool-definitions.js';
 
@@ -23,82 +23,30 @@ export interface LiveBackendOptions {
   readonly token: string;
 }
 
-const BRIDGE_REQUEST_TIMEOUT_MS = 30_000;
-
-function requestBridge(
-  options: LiveBackendOptions,
-  method: BridgeMethod,
-  params: unknown,
-): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const socket = connect(options.endpoint);
-    let buffer = '';
-    let settled = false;
-
-    const finish = (error: Error | undefined, value?: unknown): void => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      socket.destroy();
-      if (error === undefined) {
-        resolve(value);
-      } else {
-        reject(error);
-      }
-    };
-
-    socket.setTimeout(BRIDGE_REQUEST_TIMEOUT_MS);
-    socket.on('timeout', () => {
-      finish(new Error(`Bridge request timed out: ${options.endpoint}`));
-    });
-    socket.on('error', (error) => {
-      finish(error);
-    });
-    socket.on('close', () => {
-      finish(new Error(`Bridge closed before replying: ${options.endpoint}`));
-    });
-    socket.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString('utf8');
-      if (Buffer.byteLength(buffer, 'utf8') > MAX_BRIDGE_FRAME_BYTES) {
-        finish(new Error('Bridge response is too large'));
-        return;
-      }
-
-      const newline = buffer.indexOf('\n');
-      if (newline < 0) {
-        return;
-      }
-
-      const line = buffer.slice(0, newline);
-      buffer = buffer.slice(newline + 1);
-      try {
-        const response = parseBridgeResponse(line);
-        if (response.ok) {
-          finish(undefined, response.result);
-        } else {
-          finish(new BridgeCallError(response.error));
-        }
-      } catch (error) {
-        finish(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
-
-    socket.on('connect', () => {
-      try {
-        socket.write(encodeBridgeFrame({ token: options.token, method, params }));
-      } catch (error) {
-        finish(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
-  });
+function issueViews(issues: readonly BridgeIssue[]): IssueView[] {
+  return issues.map((issue) =>
+    toIssueView({
+      code: issue.code,
+      severity: issue.severity,
+      path: issue.path,
+      params: issue.params,
+    }),
+  );
 }
 
-/** `media.add` carries a path on the wire; the bridge reads bytes from the session folder. */
-function mediaPathParams(params: unknown): {
+function reportOf(report: BridgeApplyReport): ApplyReport {
+  return {
+    changed: [...report.changed],
+    ...(report.created === undefined ? {} : { created: report.created }),
+    issues: issueViews(report.issues),
+  };
+}
+
+/** `media.add` carries byte data on the wire (hole 12); the client reads the path. */
+function mediaAddParams(params: unknown): {
   readonly category: string;
   readonly name: string;
-  readonly path: string;
+  readonly bytes: string;
 } {
   if (typeof params !== 'object' || params === null) {
     throw new OpError('request.invalidParams', `${MEDIA_ADD_OP} requires parameters`);
@@ -107,10 +55,6 @@ function mediaPathParams(params: unknown): {
   const record = params as Record<string, unknown>;
   const category = record['category'];
   const name = record['name'];
-  const path = record['path'];
-  if (typeof path !== 'string' || path === '') {
-    throw new OpError(`${MEDIA_ADD_OP}.path`, `${MEDIA_ADD_OP} requires a non-empty \`path\``);
-  }
   if (typeof category !== 'string' || typeof name !== 'string') {
     throw new OpError(
       'request.invalidParams',
@@ -118,41 +62,48 @@ function mediaPathParams(params: unknown): {
     );
   }
 
-  return { category, name, path };
+  const direct = record['data'];
+  let bytes: Uint8Array;
+  if (direct instanceof Uint8Array) {
+    bytes = direct;
+  } else {
+    const path = record['path'];
+    if (typeof path !== 'string' || path === '') {
+      throw new OpError(`${MEDIA_ADD_OP}.path`, `${MEDIA_ADD_OP} requires a non-empty \`path\``);
+    }
+    bytes = readFileSync(path);
+  }
+
+  return { category, name, bytes: Buffer.from(bytes).toString('base64') };
 }
 
 /**
  * MCP backend that forwards every call to the running server over its local
- * bridge. It owns no document and writes no file, so `save` is absent (INV-A6).
+ * bridge. It owns no document; `save` exists only behind the user’s
+ * confirmation dialog (INV-A6).
  */
 export class LiveBackend implements McpBackend {
-  private readonly options: LiveBackendOptions;
+  private readonly options: BridgeClientOptions;
 
   constructor(options: LiveBackendOptions) {
     this.options = options;
   }
 
   async apply(call: OpCall): Promise<ApplyReport> {
-    if (call.op === MEDIA_ADD_OP) {
-      const result = await requestBridge(
-        this.options,
-        'mediaAddFromPath',
-        mediaPathParams(call.params),
-      );
-      return result as ApplyReport;
-    }
-
-    const result = await requestBridge(this.options, 'apply', call);
-    return result as ApplyReport;
+    const report =
+      call.op === MEDIA_ADD_OP
+        ? await this.call<BridgeApplyReport>('mediaAdd', mediaAddParams(call.params))
+        : await this.call<BridgeApplyReport>('apply', call);
+    return reportOf(report);
   }
 
   async query(call: QueryCall): Promise<unknown> {
-    return requestBridge(this.options, 'query', call);
+    return this.call('query', call);
   }
 
   async validate(): Promise<IssueView[]> {
-    const result = await requestBridge(this.options, 'validate', {});
-    return result as IssueView[];
+    const issues = await this.call<BridgeIssue[]>('validate', {});
+    return issueViews(issues);
   }
 
   /**
@@ -161,6 +112,17 @@ export class LiveBackend implements McpBackend {
    */
   snapshotInfo(): SnapshotInfo {
     return { path: 'live', name: 'live package', seq: 0, savedSeq: 0, dirty: false };
+  }
+
+  private async call<T>(method: Parameters<typeof requestBridge>[1], params: unknown): Promise<T> {
+    try {
+      return (await requestBridge(this.options, method, params)) as T;
+    } catch (error) {
+      if (error instanceof BridgeCallError) {
+        throw new OpError(error.code, error.message, error.path);
+      }
+      throw error;
+    }
   }
 }
 

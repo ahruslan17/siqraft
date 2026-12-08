@@ -9,6 +9,7 @@ import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk';
 import type { NodeRef, TreeNode } from '@siqraft/core';
 import type { EventParams } from '@siqraft/protocol';
+import type { BridgeConfirmRequest } from '@siqraft/mcp';
 import spawn from 'cross-spawn';
 
 import { AgentError } from './errors.js';
@@ -41,6 +42,10 @@ export interface AgentManagerBridge {
   revokeSession(sessionId: string): void;
   beginTurn(sessionId: string, group: string, label?: string): void;
   endTurn(sessionId: string): void;
+  /** Registers the save confirmation dialog the bridge calls (INV-A6, K06). */
+  setConfirm?(
+    handler: (sessionId: string, request: BridgeConfirmRequest) => Promise<boolean>,
+  ): void;
 }
 
 export type SpawnAgent = (
@@ -361,6 +366,7 @@ export class AgentManager {
     this.events = options.events;
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
     this.spawn = options.spawn ?? spawn;
+    this.bridge.setConfirm?.((sessionId, request) => this.confirmSave(sessionId, request));
   }
 
   /** Sessions that are still registered, including ones whose process exited. */
@@ -641,6 +647,53 @@ export class AgentManager {
   async close(): Promise<void> {
     const ids = [...this.sessions.keys()];
     await Promise.all(ids.map((sessionId) => this.stop(sessionId)));
+  }
+
+  /**
+   * Turns the bridge `save` callback into the same permission dialog the UI
+   * already answers (`agent.permission`); no answer is a refusal (INV-A6).
+   */
+  private confirmSave(sessionId: string, request: BridgeConfirmRequest): Promise<boolean> {
+    const session = this.sessions.get(sessionId);
+    if (session === undefined || session.status !== 'running') {
+      return Promise.resolve(false);
+    }
+
+    const requestId = `perm-${(session.permissionSeq += 1)}`;
+    const allowId = 'save-allow';
+    const denyId = 'save-deny';
+    return new Promise((resolve) => {
+      const settle = (response: acp.RequestPermissionResponse): void => {
+        if (!session.permissions.has(requestId)) {
+          return;
+        }
+        session.permissions.delete(requestId);
+        clearTimeout(timer);
+        resolve(response.outcome.outcome === 'selected' && response.outcome.optionId === allowId);
+      };
+      session.permissions.set(requestId, {
+        optionIds: new Set([allowId, denyId]),
+        settle,
+      });
+      const timer = setTimeout(() => {
+        settle({ outcome: { outcome: 'selected', optionId: denyId } });
+      }, this.permissionTimeoutMs);
+
+      this.emit('agent.permission', {
+        sessionId,
+        requestId,
+        toolCall: {
+          toolCallId: requestId,
+          title: `Save ${request.path ?? 'the document'}?`,
+          kind: 'edit',
+          content: request.issues,
+        },
+        options: [
+          { optionId: allowId, name: 'Save', kind: 'allow_once' },
+          { optionId: denyId, name: 'Do not save', kind: 'reject_once' },
+        ],
+      });
+    });
   }
 
   private askPermission(

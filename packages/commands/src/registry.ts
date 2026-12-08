@@ -3,6 +3,7 @@ import { commandCliName } from './command.js';
 import type { CommandBackend } from './backend.js';
 import { applyCommand } from './apply.js';
 import { CommandError } from './errors.js';
+import { historyCommandDefinitions } from './history.js';
 import { mediaCommandDefinitions } from './media.js';
 import { packageCommandDefinitions } from './package.js';
 import { questionCommandDefinitions } from './question.js';
@@ -118,6 +119,7 @@ export const commandRegistry: CommandRegistry = createCommandRegistry(
     ...questionCommandDefinitions,
     ...packageCommandDefinitions,
     ...mediaCommandDefinitions,
+    ...historyCommandDefinitions,
     applyCommand,
   ].map((definition) => toAnyCommand(definition as unknown as CommandDefinition<unknown>)),
 );
