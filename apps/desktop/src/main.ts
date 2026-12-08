@@ -1,16 +1,22 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
 import { writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createServer, type RunningServer } from '@siqraft/server';
+import {
+  createServer,
+  defaultDataDir,
+  type RunningServer,
+  type SecretStore,
+} from '@siqraft/server';
 
 import { aboutInfo, openDataDir } from './about.js';
 import { isSmokeRun, openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
 import { packagedCli } from './packaging.js';
+import { createSafeStorageSecretStore } from './secret-store.js';
 
 /** `apps/web/dist` relative to the compiled `apps/desktop/dist/main.js`. */
 const WEB_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -101,18 +107,29 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(buildMenuTemplate(app.getLocale(), sendMenuCommand)),
   );
-  server = await startServer(initialOpenPath);
+  const dataDir = defaultDataDir();
+  const secrets = createSafeStorageSecretStore({
+    dir: join(dataDir, 'secrets'),
+    safeStorage,
+  });
+  server = await startServer(initialOpenPath, dataDir, secrets);
   window = await createWindow(server.url);
   if (smokeRun) {
     await finishSmoke(server.url);
   }
 }
 
-async function startServer(openPath: string | undefined): Promise<RunningServer> {
+async function startServer(
+  openPath: string | undefined,
+  dataDir: string,
+  secrets: SecretStore,
+): Promise<RunningServer> {
   // In a package the CLI lives in `resources/bin/siqraft` and runs Electron as
   // Node; in a checkout `createServer` uses `packages/cli/dist/main.js`.
   const cli = app.isPackaged ? packagedCli(process.resourcesPath, process.platform) : undefined;
   const options = {
+    dataDir,
+    secrets,
     port: 0,
     webDir: WEB_DIR,
     ...(cli === undefined ? {} : cli),
@@ -125,7 +142,13 @@ async function startServer(openPath: string | undefined): Promise<RunningServer>
       throw error;
     }
     dialog.showErrorBox('Siqraft', `Could not open ${openPath}\n\n${messageOf(error)}`);
-    return createServer({ port: 0, webDir: WEB_DIR, ...(cli === undefined ? {} : cli) });
+    return createServer({
+      dataDir,
+      secrets,
+      port: 0,
+      webDir: WEB_DIR,
+      ...(cli === undefined ? {} : cli),
+    });
   }
 }
 

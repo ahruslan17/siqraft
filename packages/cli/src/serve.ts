@@ -24,10 +24,21 @@ export function createServeCommand(): Command {
       const port = parsePort(options.port);
       // Loaded on demand: @siqraft/server pulls in ws and the ACP SDK, which
       // would otherwise slow down every other CLI invocation.
-      const { createServer, defaultDataDir } = await import('@siqraft/server');
+      const { createServer, defaultDataDir, MemorySecretStore } = await import('@siqraft/server');
+      // `serve` has no OS keyring: keys live only in this process. The
+      // environment seeds the store for headless runs.
+      const secrets = new MemorySecretStore({
+        ...(process.env['SIQRAFT_OPENCODE_API_KEY'] === undefined
+          ? {}
+          : { opencodeApiKey: process.env['SIQRAFT_OPENCODE_API_KEY'] }),
+        ...(process.env['SIQRAFT_PROVIDER_KEY'] === undefined
+          ? {}
+          : { providerApiKey: process.env['SIQRAFT_PROVIDER_KEY'] }),
+      });
       const running = await createServer({
         dataDir: defaultDataDir(),
         port,
+        secrets,
         ...(file === undefined ? {} : { openPath: resolve(file) }),
       });
 

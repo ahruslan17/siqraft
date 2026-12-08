@@ -17,6 +17,12 @@ import {
 } from '../documents/index.js';
 import { AgentBridge } from '../agent-bridge/index.js';
 import { AgentManager, AgentProfiles, agentMethods, agentProfileMethods } from '../agents/index.js';
+import {
+  MemorySecretStore,
+  SettingsService,
+  settingsMethods,
+  type SecretStore,
+} from '../settings/index.js';
 import { RPC_ERROR_CODES, createHandlers, dispatch, toRpcError } from './backend.js';
 import { serveStatic } from './static.js';
 
@@ -54,6 +60,14 @@ export interface ServerOptions {
   readonly nodeCommand?: string;
   /** Arguments before `cliMain`, e.g. `['/c']` for the Windows `.cmd` shim. */
   readonly cliArgs?: readonly string[];
+  /**
+   * Secret storage. Desktop injects an Electron `safeStorage` implementation;
+   * `siqraft serve` passes an in-memory store seeded from the environment.
+   * Without it the server keeps keys in memory for the process lifetime.
+   */
+  readonly secrets?: SecretStore;
+  /** Test seam: a prebuilt settings service over the same data directory. */
+  readonly settings?: SettingsService;
   /** Test seams. */
   readonly fs?: FsAdapter;
   readonly codec?: PackageCodec;
@@ -103,6 +117,12 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     dataDir,
     codec,
   });
+  const settings =
+    opts.settings ??
+    new SettingsService({
+      dataDir,
+      secrets: opts.secrets ?? new MemorySecretStore(),
+    });
 
   const profiles = new AgentProfiles({ dataDir });
   const bridge = new AgentBridge({ dataDir, documents: service });
@@ -129,6 +149,7 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     ...createHandlers({ service }),
     ...agentMethods(manager),
     ...agentProfileMethods(profiles, manager),
+    ...settingsMethods(settings),
   };
   const webDir = resolve(opts.webDir ?? DEFAULT_STATIC_DIR);
 
