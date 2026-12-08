@@ -5,6 +5,7 @@ import {
   type CommandBackend,
 } from '@siqraft/commands';
 import {
+  commandCliName,
   commandRegistry,
   type CommandDefinition,
   type CommandPositional,
@@ -14,7 +15,9 @@ import {
 import { Command } from 'commander';
 import { z } from 'zod';
 
-import { writeJson, writeText, type GlobalOptions } from './output.js';
+import { messages } from '@siqraft/commands';
+
+import { resolveLang, writeJson, writeText, type GlobalOptions } from './output.js';
 import { missingArgument, outputResult } from './registry-output.js';
 
 interface GlobalOptionValues {
@@ -24,14 +27,18 @@ interface GlobalOptionValues {
   readonly lang?: string;
   readonly dryRun?: boolean;
   readonly strict?: boolean;
+  readonly quiet?: boolean;
+  readonly compact?: boolean;
 }
 
 /** Global flags from docs/cli.md, available on the program and every command. */
 export function addGlobalOptions(command: Command): Command {
   return command
     .option('--file <path>', 'package .siq file')
-    .option('--json', 'print the raw result as JSON')
-    .option('--lang <lang>', 'message language: ru or en')
+    .option('--json', 'machine-readable output (stable schema)')
+    .option('--lang <lang>', 'output language: ru or en')
+    .option('--compact', 'one-line JSON output')
+    .option('--quiet', 'print only the exit code and errors')
     .option('--dry-run', 'apply in memory and do not write the file')
     .option('--strict', 'do not write when validation finds errors')
     .option('--debug', 'print a stack trace on failure');
@@ -87,8 +94,13 @@ async function execute(
   registry: CommandRegistry,
 ): Promise<void> {
   const options = optionsOf(command);
+  const lang = resolveLang(options.lang);
   const backend = definition.requiresTarget === false ? undefined : await openBackend(command);
-  const result = await registry.run(definition, backend, params);
+  const withLang =
+    commandCliName(definition) === 'help' && typeof params === 'object' && params !== null
+      ? { ...params, lang }
+      : params;
+  const result = await registry.run(definition, backend, withLang, { lang });
   if (result.kind === 'text' && result.bytes !== undefined) {
     // Binary results must reach stdout untouched; `formatMutation`/`writeText`
     // would append a newline and corrupt the file.
@@ -103,14 +115,21 @@ async function execute(
   const outputOptions: GlobalOptions = {
     json: options.json === true,
     debug: options.debug === true,
+    ...(options.compact === true ? { compact: true } : {}),
+    ...(options.quiet === true ? { quiet: true } : {}),
     ...(options.lang === undefined ? {} : { lang: options.lang }),
     ...(options.file === undefined ? {} : { file: options.file }),
     ...(options.dryRun === true ? { dryRun: true } : {}),
     ...(options.strict === true ? { strict: true } : {}),
   };
   process.exitCode = outputResult(definition, result, outputOptions);
-  if (options.json !== true && result.kind === 'mutation' && result.hint !== undefined) {
-    writeText(`Hint: ${result.hint}`);
+  if (
+    options.json !== true &&
+    options.quiet !== true &&
+    result.kind === 'mutation' &&
+    result.hint !== undefined
+  ) {
+    writeText(messages(lang).mutation.hint(result.hint));
   }
 }
 

@@ -70,6 +70,24 @@ export {
 } from './errors.js';
 export { GUIDE_TEXT } from './guide.js';
 export {
+  commandGroup,
+  commandHelpText,
+  commandSchema,
+  helpJson,
+  topLevelHelpText,
+} from './help.js';
+export {
+  DEFAULT_LANGUAGE,
+  GROUP_IDS,
+  LANGUAGES,
+  isLanguage,
+  languageOf,
+  messages,
+  type GroupId,
+  type Lang,
+  type Messages,
+} from './messages.js';
+export {
   historyCommand,
   historyCommandDefinitions,
   redoCommand,
@@ -117,6 +135,7 @@ export {
   createCommandRegistry,
   toAnyCommand,
   type CommandRegistry,
+  type CommandRunOptions,
 } from './registry.js';
 export { packageCommandDefinitions, packageSetCommand, packageSetInfoCommand } from './package.js';
 export {

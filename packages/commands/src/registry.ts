@@ -1,8 +1,11 @@
+import { z } from 'zod';
+
 import type { CommandResult, CommandRunContext, CommandDefinition } from './command.js';
 import { commandCliName } from './command.js';
 import type { CommandBackend } from './backend.js';
 import { applyCommand } from './apply.js';
 import { CommandError } from './errors.js';
+import { messages, type Lang } from './messages.js';
 import { historyCommandDefinitions } from './history.js';
 import { mediaCommandDefinitions } from './media.js';
 import { packageCommandDefinitions } from './package.js';
@@ -43,7 +46,208 @@ export interface CommandRegistry {
     definition: CommandDefinition<unknown>,
     backend: CommandBackend | undefined,
     params: unknown,
+    options?: CommandRunOptions,
   ): Promise<CommandResult>;
+}
+
+export interface CommandRunOptions {
+  /** Language of human error text; defaults to English. */
+  readonly lang?: Lang | undefined;
+}
+
+interface ParamIssue {
+  readonly code: string;
+  readonly path: readonly (string | number)[];
+  readonly message?: string;
+  readonly keys?: readonly string[];
+  readonly minimum?: number | bigint;
+  readonly maximum?: number | bigint;
+  readonly values?: readonly unknown[];
+  readonly expected?: string;
+}
+
+function longFlag(flags: string): string {
+  const long = flags
+    .split(',')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('--'));
+  const token = long ?? flags.trim();
+  return token.split(/[\s<[]/u)[0] ?? token;
+}
+
+/** Human label of a schema field: the flag as typed, or a positional name. */
+function paramLabel(definition: CommandDefinition<unknown>, key: string): string {
+  const option = definition.cli?.options?.find((candidate) => candidate.key === key);
+  if (option !== undefined) {
+    return longFlag(option.flags);
+  }
+  const positional = definition.cli?.positionals?.find((candidate) => candidate.key === key);
+  return positional === undefined ? key : positional.key;
+}
+
+function unwrap(schema: z.ZodTypeAny): z.ZodTypeAny {
+  if (
+    schema instanceof z.ZodOptional ||
+    schema instanceof z.ZodNullable ||
+    schema instanceof z.ZodDefault
+  ) {
+    return unwrap(schema.unwrap() as z.ZodTypeAny);
+  }
+  return schema;
+}
+
+function fieldSchema(
+  definition: CommandDefinition<unknown>,
+  key: string,
+): z.ZodTypeAny | undefined {
+  if (!(definition.params instanceof z.ZodObject)) {
+    return undefined;
+  }
+  return (definition.params.shape as Record<string, z.ZodTypeAny>)[key];
+}
+
+function schemaValues(schema: z.ZodTypeAny): string[] | undefined {
+  const inner = unwrap(schema);
+  if (inner instanceof z.ZodEnum) {
+    return inner.options.map(String);
+  }
+  if (inner instanceof z.ZodLiteral) {
+    return [String(inner.value)];
+  }
+  if (inner instanceof z.ZodUnion) {
+    const values = inner.options.flatMap((option) => schemaValues(option as z.ZodTypeAny) ?? []);
+    return values.length === 0 ? undefined : values;
+  }
+  return undefined;
+}
+
+function schemaKind(schema: z.ZodTypeAny): 'number' | 'text' | 'boolean' | 'list' | 'value' {
+  const inner = unwrap(schema);
+  if (inner instanceof z.ZodNumber) {
+    return 'number';
+  }
+  if (inner instanceof z.ZodString) {
+    return 'text';
+  }
+  if (inner instanceof z.ZodBoolean) {
+    return 'boolean';
+  }
+  if (inner instanceof z.ZodArray) {
+    return 'list';
+  }
+  return 'value';
+}
+
+interface NumberCheck {
+  readonly _zod?: {
+    readonly def?: {
+      readonly check?: string;
+      readonly value?: number;
+    };
+  };
+}
+
+interface NumberChecks {
+  readonly _zod?: {
+    readonly def?: {
+      readonly checks?: readonly NumberCheck[];
+    };
+  };
+}
+
+function numberBounds(schema: z.ZodTypeAny): { min?: number; max?: number } {
+  const inner = unwrap(schema);
+  if (!(inner instanceof z.ZodNumber)) {
+    return {};
+  }
+  // Unconstrained Zod numbers report safe-int limits; only explicit checks count.
+  const checks = (inner as unknown as NumberChecks)._zod?.def?.checks ?? [];
+  let min: number | undefined;
+  let max: number | undefined;
+  for (const check of checks) {
+    const def = check._zod?.def;
+    if (def?.check === 'greater_than' || def?.check === 'min_number') {
+      min = def.value;
+    }
+    if (def?.check === 'less_than' || def?.check === 'max_number') {
+      max = def.value;
+    }
+  }
+  return {
+    ...(min === undefined ? {} : { min }),
+    ...(max === undefined ? {} : { max }),
+  };
+}
+
+/**
+ * Turns the first schema failure into one sentence a person can act on:
+ * ``--depth` must be a number between 1 and 3`` instead of a raw Zod message.
+ */
+function humanParamError(
+  definition: CommandDefinition<unknown>,
+  rawIssue: unknown,
+  lang: Lang,
+): string {
+  const m = messages(lang);
+  const issue = rawIssue as ParamIssue;
+
+  if (issue.code === 'unrecognized_keys') {
+    return m.args.extra((issue.keys ?? []).join(', '));
+  }
+
+  const key = issue.path.map(String).join('.');
+  const label = key === '' ? commandCliName(definition) : paramLabel(definition, key);
+  const schema = key === '' ? undefined : fieldSchema(definition, key);
+
+  if (issue.code === 'too_small' || issue.code === 'too_big') {
+    if (schema !== undefined && schemaKind(schema) === 'number') {
+      const bounds = numberBounds(schema);
+      if (bounds.min !== undefined && bounds.max !== undefined) {
+        return m.args.range(label, bounds.min, bounds.max);
+      }
+      if (issue.code === 'too_small' && issue.minimum !== undefined) {
+        return m.args.atLeast(label, Number(issue.minimum));
+      }
+      if (issue.code === 'too_big' && issue.maximum !== undefined) {
+        return m.args.atMost(label, Number(issue.maximum));
+      }
+    }
+    if (issue.code === 'too_small' || issue.code === 'too_big') {
+      const values = issue.minimum ?? issue.maximum;
+      return values === undefined
+        ? m.args.invalid(label)
+        : issue.code === 'too_small'
+          ? m.args.atLeast(label, Number(values))
+          : m.args.atMost(label, Number(values));
+    }
+  }
+
+  if (issue.code === 'invalid_value') {
+    const values = (issue.values ?? []).map(String);
+    if (values.length > 0) {
+      return m.args.oneOf(label, values.join(', '));
+    }
+  }
+
+  if (schema !== undefined) {
+    const values = schemaValues(schema);
+    if (values !== undefined) {
+      return m.args.oneOf(label, values.join(', '));
+    }
+    switch (schemaKind(schema)) {
+      case 'number':
+        return m.args.number(label);
+      case 'boolean':
+        return m.args.boolean(label);
+      case 'text':
+      case 'list':
+        return m.args.text(label);
+      case 'value':
+        break;
+    }
+  }
+
+  return m.args.invalid(label);
 }
 
 function normalizeName(value: string): string {
@@ -89,14 +293,13 @@ export function createCommandRegistry(
       );
     },
 
-    async run(definition, backend, rawParams) {
+    async run(definition, backend, rawParams, options = {}) {
       const parsed = definition.params.safeParse(rawParams);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         const path = issue === undefined ? '' : issue.path.map(String).join('.');
         const code = path === '' ? 'args.invalid' : `args.${path}`;
-        const target = path === '' ? 'parameters' : `\`${path}\``;
-        throw new CommandError(code, `Invalid ${target}: ${issue?.message ?? 'invalid value'}`, {
+        throw new CommandError(code, humanParamError(definition, issue, options.lang ?? 'en'), {
           hint: `Run \`siqraft help ${commandCliName(definition)}\` to see the parameters.`,
           see: `siqraft help ${commandCliName(definition)}`,
         });

@@ -125,11 +125,11 @@ export const questionSetPriceCommand = defineCommand({
   }),
   examples: [
     {
-      cli: 'siqraft question set-price r1.t1.q1 300 --file pack.siq',
+      cli: 'siqraft question set-price r1.t1.q1 300 --file fixtures/examples/example.siq',
       description: 'Price the first question at 300.',
     },
     {
-      cli: 'siqraft question set-price r1.t1.q1 empty --file pack.siq',
+      cli: 'siqraft question set-price r1.t1.q1 empty --file fixtures/examples/example.siq',
       description: 'Mark the cell as empty.',
     },
   ],
@@ -175,11 +175,11 @@ export const questionSetTypeCommand = defineCommand({
   }),
   examples: [
     {
-      cli: 'siqraft question set-type r1.t1.q1 stake --stake-visibility visible --file pack.siq',
+      cli: 'siqraft question set-type r1.t1.q1 stake --stake-visibility visible --file fixtures/examples/example.siq',
       description: 'Turn the first question into a stake question.',
     },
     {
-      cli: 'siqraft question set-type r1.t1.q2 secret --theme-name "Новая тема" --min 100 --max 500 --step 100 --selection-mode any --file pack.siq',
+      cli: 'siqraft question set-type r1.t1.q2 secret --theme-name "Новая тема" --min 100 --max 500 --step 100 --selection-mode any --file fixtures/examples/example.siq',
       description: 'Turn the second question into a secret question with a price range.',
     },
   ],
@@ -294,11 +294,11 @@ export const questionSetTextCommand = defineCommand({
   }),
   examples: [
     {
-      cli: 'siqraft question set-text r1.t1.q1 "Столица Франции?" --file pack.siq',
+      cli: 'siqraft question set-text r1.t1.q1 "Столица Франции?" --file fixtures/examples/example.siq',
       description: 'Set the question text.',
     },
     {
-      cli: 'siqraft question set-text r1.t1.q1 "Париж" --answer-part --file pack.siq',
+      cli: 'siqraft question set-text r1.t1.q1 "Париж" --answer-part --file fixtures/examples/example.siq',
       description: 'Set the text shown after the answer.',
     },
   ],
@@ -483,7 +483,7 @@ function contentCommand(name: CommandName, answerPart: boolean) {
     params: contentParams,
     examples: [
       {
-        cli: `siqraft ${command} r1.t1.q1 --text "Текст" --image "https://example.com/pic.png" --file pack.siq`,
+        cli: `siqraft ${command} r1.t1.q1 --text "Текст" --image flag.png --file fixtures/examples/example.siq`,
         description: `Replace the ${body} with a text and an external image.`,
       },
     ],
@@ -531,7 +531,7 @@ export const questionSetAnswersCommand = defineCommand({
   }),
   examples: [
     {
-      cli: 'siqraft question set-answers r1.t1.q1 --right "Париж" --wrong "Лондон" --file pack.siq',
+      cli: 'siqraft question set-answers r1.t1.q1 --right "Париж" --wrong "Лондон" --file fixtures/examples/example.siq',
       description: 'Set one right and one wrong answer.',
     },
   ],
@@ -597,11 +597,11 @@ export const questionSetAnswerTypeCommand = defineCommand({
   params: answerTypeParams,
   examples: [
     {
-      cli: 'siqraft question set-answer-type r1.t1.q1 select --option "A" --option "B" --file pack.siq',
+      cli: 'siqraft question set-answer-type r1.t1.q1 select --option "A" --option "B" --file fixtures/examples/example.siq',
       description: 'Make the answer a choice between two options.',
     },
     {
-      cli: 'siqraft question set-answer-type r1.t1.q1 number --deviation 1 --file pack.siq',
+      cli: 'siqraft question set-answer-type r1.t1.q1 number --deviation 1 --file fixtures/examples/example.siq',
       description: 'Accept a numeric answer within a tolerance of 1.',
     },
   ],
@@ -777,7 +777,7 @@ function infoCommand(name: CommandName, kind: 'question' | 'theme' | 'round', op
     params: infoParams,
     examples: [
       {
-        cli: `siqraft ${command} ${exampleRef} --author "Автор" --comment "Комментарий" --file pack.siq`,
+        cli: `siqraft ${command} ${exampleRef} --author "Автор" --comment "Комментарий" --file fixtures/examples/example.siq`,
         description: `Set the ${kind} authors and comment.`,
       },
     ],

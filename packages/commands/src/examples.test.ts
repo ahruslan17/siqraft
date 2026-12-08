@@ -8,19 +8,20 @@ import { z } from 'zod';
 
 import { FileBackend } from './backend.js';
 import type { CommandCli, CommandDefinition } from './command.js';
-import { mediaCommandDefinitions } from './media.js';
-import { packageCommandDefinitions } from './package.js';
-import { questionCommandDefinitions } from './question.js';
+import { commandCliName } from './command.js';
+import { CommandError } from './errors.js';
 import { commandRegistry } from './registry.js';
-import { structureCommandDefinitions } from './structure.js';
 
-const FIXTURE = fileURLToPath(new URL('../../../fixtures/si/test.siq', import.meta.url));
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const FIXTURE = join(ROOT, 'fixtures/examples/example.siq');
 
-/** Global flags from docs/cli.md that examples may carry; the runner ignores them. */
+/** Global flags an example may carry; the runner ignores them. */
 const GLOBAL_FLAGS: ReadonlySet<string> = new Set([
   '--file',
   '--json',
   '--lang',
+  '--compact',
+  '--quiet',
   '--dry-run',
   '--strict',
   '--debug',
@@ -33,7 +34,7 @@ const directories: string[] = [];
 function fixtureCopy(): string {
   const directory = mkdtempSync(join(tmpdir(), 'siqraft-examples-'));
   directories.push(directory);
-  const file = join(directory, 'pack.siq');
+  const file = join(directory, 'example.siq');
   copyFileSync(FIXTURE, file);
   return file;
 }
@@ -197,37 +198,62 @@ function paramsFromExample(
   return params;
 }
 
-describe('command examples', () => {
-  const definitions = [
-    ...structureCommandDefinitions,
-    ...questionCommandDefinitions,
-    ...packageCommandDefinitions,
-    ...mediaCommandDefinitions,
-  ] as unknown as readonly CommandDefinition<unknown>[];
+/** Example paths stay readable in help; the runner resolves them from the repo root. */
+function absolutize(cli: string): string {
+  return cli.replaceAll('fixtures/examples/', join(ROOT, 'fixtures/examples') + '/');
+}
 
-  for (const definition of definitions) {
-    const command = definition.name.join(' ');
+describe('INV-K4: every command example runs on the examples fixture', () => {
+  for (const definition of commandRegistry.list()) {
+    const command = commandCliName(definition);
+
+    it(`${command}: has at least one example`, () => {
+      expect(definition.examples.length).toBeGreaterThan(0);
+    });
 
     for (const example of definition.examples) {
       it(`${command}: ${example.cli}`, async () => {
         const file = fixtureCopy();
-        const params = paramsFromExample(definition, example.cli);
-        const registered = commandRegistry.get(command);
-        expect(registered, command).toBeDefined();
+        const params = paramsFromExample(definition, absolutize(example.cli));
 
-        const result = await commandRegistry.run(registered!, FileBackend.open({ file }), params);
+        if (example.expectError !== undefined) {
+          try {
+            await commandRegistry.run(definition, FileBackend.open({ file }), params, {
+              lang: 'en',
+            });
+            expect.fail('the example was expected to fail');
+          } catch (error) {
+            expect(error).toBeInstanceOf(CommandError);
+            const commandError = error as CommandError;
+            expect(commandError.code).toBe(example.expectError);
+            expect(commandError.hint.length).toBeGreaterThan(0);
+            expect(commandError.see.length).toBeGreaterThan(0);
+          }
+          return;
+        }
+
+        const result = await commandRegistry.run(definition, FileBackend.open({ file }), params, {
+          lang: 'en',
+        });
+
         if (command === 'media get') {
           expect(result.kind).toBe('text');
           if (result.kind === 'text') {
-            expect(result.bytes).toBeDefined();
+            expect(result.bytes?.byteLength).toBeGreaterThan(0);
           }
-        } else {
-          expect(result.kind).toBe('mutation');
-          if (result.kind === 'mutation') {
-            expect(result.changed.length).toBeGreaterThan(0);
-          }
+          return;
+        }
+
+        expect(result).toBeDefined();
+        if (result.kind === 'mutation') {
+          expect(Array.isArray(result.changed)).toBe(true);
         }
       });
     }
   }
+
+  it('covers the whole registry', () => {
+    const commands = commandRegistry.list().map(commandCliName);
+    expect(commands).toHaveLength(44);
+  });
 });

@@ -12,15 +12,11 @@ import {
 import { z } from 'zod';
 
 import type { CommandBackend } from './backend.js';
-import {
-  commandCliName,
-  commandMcpName,
-  defineCommand,
-  type CommandDefinition,
-} from './command.js';
+import { defineCommand } from './command.js';
 import { CommandError } from './errors.js';
-import type { CommandRegistry } from './registry.js';
 import { GUIDE_TEXT } from './guide.js';
+import { commandHelpText, commandSchema, helpJson, topLevelHelpText } from './help.js';
+import { messages } from './messages.js';
 import { commandNodeRef } from './target.js';
 
 function requireBackend(backend: CommandBackend | undefined): CommandBackend {
@@ -38,11 +34,11 @@ export const infoCommand = defineCommand({
   params: emptyParams,
   examples: [
     {
-      cli: 'siqraft info --file pack.siq',
+      cli: 'siqraft info --file fixtures/examples/example.siq',
       description: 'Print name, version, counts and media summary.',
     },
     {
-      cli: 'siqraft info --file pack.siq --json',
+      cli: 'siqraft info --file fixtures/examples/example.siq --json',
       description: 'Same data as a JSON object.',
     },
   ],
@@ -64,7 +60,7 @@ export const statsCommand = defineCommand({
   params: emptyParams,
   examples: [
     {
-      cli: 'siqraft stats --file pack.siq',
+      cli: 'siqraft stats --file fixtures/examples/example.siq',
       description: 'Show prices per round, question types and media coverage.',
     },
   ],
@@ -88,11 +84,11 @@ export const treeCommand = defineCommand({
   params: treeParams,
   examples: [
     {
-      cli: 'siqraft tree --file pack.siq',
+      cli: 'siqraft tree --file fixtures/examples/example.siq',
       description: 'Print rounds, themes and questions with paths and prices.',
     },
     {
-      cli: 'siqraft tree --file pack.siq --under r1 --depth 2',
+      cli: 'siqraft tree --file fixtures/examples/example.siq --under r1 --depth 2',
       description: 'Show only the first round and its themes.',
     },
   ],
@@ -125,12 +121,12 @@ export const showCommand = defineCommand({
   params: showParams,
   examples: [
     {
-      cli: 'siqraft show r1.t1.q1 --file pack.siq',
+      cli: 'siqraft show r1.t1.q1 --file fixtures/examples/example.siq',
       description: 'Show the first question of the first theme.',
     },
     {
-      cli: 'siqraft show "#n42" --file pack.siq',
-      description: 'Show a node by its in-memory id.',
+      cli: 'siqraft show final.t1.q1 --file fixtures/examples/example.siq',
+      description: 'Show the question of the final round.',
     },
   ],
   mutates: false,
@@ -157,11 +153,11 @@ export const searchCommand = defineCommand({
   params: searchParams,
   examples: [
     {
-      cli: 'siqraft search "столица" --file pack.siq',
+      cli: 'siqraft search "столица" --file fixtures/examples/example.siq',
       description: 'Find the text in questions, answers, themes and comments.',
     },
     {
-      cli: 'siqraft search answer --in answer --limit 10 --file pack.siq',
+      cli: 'siqraft search answer --in answer --limit 10 --file fixtures/examples/example.siq',
       description: 'Search only answers and stop after ten matches.',
     },
   ],
@@ -202,11 +198,11 @@ export const mediaListCommand = defineCommand({
   params: mediaListParams,
   examples: [
     {
-      cli: 'siqraft media list --file pack.siq',
+      cli: 'siqraft media list --file fixtures/examples/example.siq',
       description: 'List every media file and where it is used.',
     },
     {
-      cli: 'siqraft media list --category Images --file pack.siq',
+      cli: 'siqraft media list --category Images --file fixtures/examples/example.siq',
       description: 'List only images.',
     },
   ],
@@ -242,11 +238,11 @@ export const validateCommand = defineCommand({
   params: validateParams,
   examples: [
     {
-      cli: 'siqraft validate --file pack.siq',
+      cli: 'siqraft validate --file fixtures/examples/example.siq',
       description: 'Print every issue with its code and document path.',
     },
     {
-      cli: 'siqraft validate --level error --file pack.siq',
+      cli: 'siqraft validate --level error --file fixtures/examples/example.siq',
       description: 'Print only errors.',
     },
   ],
@@ -294,15 +290,18 @@ export const guideCommand = defineCommand({
   },
 });
 
-const helpParams = z.strictObject({ command: z.string().optional() });
+const helpParams = z.strictObject({
+  command: z.string().optional(),
+  lang: z.enum(['ru', 'en']).optional(),
+});
 
 export const helpCommand = defineCommand({
   name: ['help'],
-  summary: 'Show command help with examples; `--json` prints every schema.',
+  summary: 'Show grouped command help with examples; `--json` prints every schema.',
   params: helpParams,
   examples: [
-    { cli: 'siqraft help', description: 'List all commands.' },
-    { cli: 'siqraft help tree', description: 'Show the `tree` command with examples.' },
+    { cli: 'siqraft help', description: 'List all commands by group.' },
+    { cli: 'siqraft help tree', description: 'Show the `tree` command with typed parameters.' },
     { cli: 'siqraft help --json', description: 'Print the parameter schema of every command.' },
   ],
   mutates: false,
@@ -319,23 +318,24 @@ export const helpCommand = defineCommand({
     text: string;
     data: unknown;
   } {
+    const lang = params.lang ?? 'en';
     const data = helpJson(context.registry);
     if (params.command !== undefined) {
       const definition = context.registry.find(params.command);
       if (definition === undefined) {
         return {
           kind: 'text',
-          text: `Unknown command: ${params.command}.\n\n${commandListText(context.registry)}`,
+          text: `${messages(lang).help.unknownCommand(params.command)}\n\n${topLevelHelpText(context.registry, lang)}`,
           data,
         };
       }
       return {
         kind: 'text',
-        text: commandHelpText(definition),
+        text: commandHelpText(definition, lang),
         data: commandSchema(definition),
       };
     }
-    return { kind: 'text', text: commandListText(context.registry), data };
+    return { kind: 'text', text: topLevelHelpText(context.registry, lang), data };
   },
 });
 
@@ -350,62 +350,3 @@ export const readCommandDefinitions = [
   guideCommand,
   helpCommand,
 ] as const;
-
-function commandListText(registry: CommandRegistry): string {
-  const lines = registry
-    .list()
-    .map((definition) => `  ${commandCliName(definition).padEnd(14)} ${definition.summary}`);
-  return [
-    'siqraft — command list',
-    '',
-    ...lines,
-    '',
-    'Run `siqraft help <command>` for details.',
-  ].join('\n');
-}
-
-function commandHelpText(definition: CommandDefinition<unknown>): string {
-  const lines = [
-    `${commandCliName(definition)} — ${definition.summary}`,
-    '',
-    `Usage: siqraft ${commandCliName(definition)}`,
-    `MCP: ${commandMcpName(definition)}`,
-    `Mutates the package: ${definition.mutates ? 'yes' : 'no'}`,
-  ];
-
-  if (definition.cli?.positionals !== undefined && definition.cli.positionals.length > 0) {
-    lines.push('', 'Arguments:');
-    for (const positional of definition.cli.positionals) {
-      lines.push(`  <${positional.key}>  ${positional.description}`);
-    }
-  }
-  if (definition.cli?.options !== undefined && definition.cli.options.length > 0) {
-    lines.push('', 'Options:');
-    for (const option of definition.cli.options) {
-      lines.push(`  ${option.flags.padEnd(22)} ${option.description}`);
-    }
-  }
-
-  lines.push('', 'Examples:');
-  for (const example of definition.examples) {
-    lines.push(`  ${example.cli}`, `    ${example.description}`);
-  }
-  return lines.join('\n');
-}
-
-function commandSchema(definition: CommandDefinition<unknown>): unknown {
-  return {
-    name: commandCliName(definition),
-    mcp: commandMcpName(definition),
-    summary: definition.summary,
-    mutates: definition.mutates,
-    liveOnly: definition.liveOnly === true,
-    fileOnly: definition.fileOnly === true,
-    params: z.toJSONSchema(definition.params, { unrepresentable: 'any' }),
-    examples: definition.examples,
-  };
-}
-
-function helpJson(registry: CommandRegistry): unknown {
-  return { commands: registry.list().map(commandSchema) };
-}

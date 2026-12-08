@@ -310,7 +310,7 @@ function aggregateChanged(
 }
 
 /** Media file already present in `fixtures/si/test.siq`; the help example uses it. */
-export const APPLY_EXAMPLE_MEDIA = '[alliance]  King of Baking Kim Tak Goo E17-0-47-21-574.jpg';
+export const APPLY_EXAMPLE_MEDIA = 'flag.png';
 
 /**
  * The runnable help example: one theme, five questions of different types, an
@@ -397,7 +397,7 @@ export const applyCommand = defineCommand({
   params: z.strictObject({ script: z.string().min(1) }),
   examples: [
     {
-      cli: 'siqraft apply presidents.json --file pack.siq',
+      cli: 'siqraft apply fixtures/examples/presidents.json --file fixtures/examples/example.siq',
       description:
         'Add the theme «Президенты мира» with five questions of different types and an ' +
         'image by media name in one atomic script.',

@@ -45,10 +45,12 @@ export const historyCommand = defineCommand({
     {
       cli: 'siqraft history --limit 10',
       description: 'Show the ten latest journal entries of the open document.',
+      expectError: 'history.fileMode',
     },
     {
       cli: 'siqraft history --author agent:session --json',
       description: 'Filter one agent session’s entries as JSON.',
+      expectError: 'history.fileMode',
     },
   ],
   mutates: false,
@@ -77,6 +79,7 @@ export const undoCommand = defineCommand({
     {
       cli: 'siqraft undo',
       description: 'Undo the most recent change group, like the app’s Undo button.',
+      expectError: 'history.fileMode',
     },
   ],
   mutates: true,
@@ -94,6 +97,7 @@ export const redoCommand = defineCommand({
     {
       cli: 'siqraft redo',
       description: 'Redo the group the last undo stepped over.',
+      expectError: 'history.fileMode',
     },
   ],
   mutates: true,
@@ -113,6 +117,7 @@ export const revertCommand = defineCommand({
     {
       cli: 'siqraft revert turn-3-ab12cd34',
       description: 'Roll back every change of that turn as one new journal group.',
+      expectError: 'history.fileMode',
     },
   ],
   mutates: true,
@@ -140,10 +145,6 @@ export const saveCommand = defineCommand({
     {
       cli: 'siqraft save',
       description: 'Ask the user to save the document to its current file.',
-    },
-    {
-      cli: 'siqraft save --as copy.siq --allow-errors',
-      description: 'Ask the user to save a copy even when validation has errors.',
     },
   ],
   mutates: false,

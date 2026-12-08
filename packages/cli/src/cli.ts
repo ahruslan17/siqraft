@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 import { messagesEn, validate } from '@siqraft/core';
 import { Command, CommanderError } from 'commander';
 
-import { commandRegistry, type CommandRegistry } from '@siqraft/commands';
+import {
+  commandRegistry,
+  messages,
+  topLevelHelpText,
+  type CommandRegistry,
+} from '@siqraft/commands';
 
 import { CliError, errorInfo, type ExitCode } from './errors.js';
 import { packPackage, unpackPackage } from './folder.js';
@@ -14,7 +19,7 @@ import { readOpCalls } from './ops-input.js';
 import { formatOps, listOps } from './ops-list.js';
 import { applyOpCalls } from './ops-transport.js';
 import { createPackage, loadPackage, writePackageFile } from './package-file.js';
-import { writeJson, writeText, type OutputOptions } from './output.js';
+import { resolveLang, setJsonCompact, writeJson, writeText, type OutputOptions } from './output.js';
 import { addGlobalOptions, addRegistryCommands, rewriteLegacyArgv } from './registry-commands.js';
 import { createServeCommand } from './serve.js';
 
@@ -107,11 +112,12 @@ function cmdNew(file: string, options: NewOptions): ExitCode {
   const defaultName = basename(file).replace(/\.siq$/iu, '') || 'package';
   const name = options.name ?? defaultName;
   createPackage(file, name, { force: options.force === true || options.overwrite === true });
+  const absolute = resolve(file);
 
   if (options.json === true) {
-    writeJson({ ok: true, path: file, name });
-  } else {
-    writeText(`Создан пакет ${file}`);
+    writeJson({ ok: true, path: absolute, name });
+  } else if (options.quiet !== true) {
+    writeText(messages(resolveLang(options.lang)).cli.created(absolute));
   }
   return 0;
 }
@@ -130,13 +136,17 @@ function cmdOp(file: string, options: OpOptions): ExitCode {
     writePackageFile(output, applied.pkg);
   }
 
+  const lang = resolveLang(options.lang);
   if (options.json === true) {
     writeJson({ ok: !blocked, results: applied.results, issues });
+  } else if (options.quiet === true) {
+    // Quiet mutations: exit code only; errors still reach stderr.
   } else {
     if (issues.length > 0) {
-      writeText(formatIssues(issues, messagesEn, 'en'));
+      writeText(formatIssues(issues, messagesEn, lang));
     }
-    writeText(blocked || dryRun ? `Файл не изменён: ${output}` : `Сохранено: ${output}`);
+    const m = messages(lang);
+    writeText(blocked || dryRun ? m.cli.notWritten(output) : m.cli.saved(output));
   }
 
   return blocked ? 1 : 0;
@@ -157,7 +167,7 @@ function cmdPack(directory: string, file: string, options: OutputOptions): ExitC
   if (options.json === true) {
     writeJson({ ok: true, path: file, entries: result.entries });
   } else {
-    writeText(`Собран пакет ${file}`);
+    writeText(messages(resolveLang(options.lang)).cli.packed(file));
   }
   return 0;
 }
@@ -167,7 +177,7 @@ function cmdUnpack(file: string, directory: string, options: OutputOptions): Exi
   if (options.json === true) {
     writeJson({ ok: true, path: directory, entries: result.entries });
   } else {
-    writeText(`Распакован ${file} в ${directory}`);
+    writeText(messages(resolveLang(options.lang)).cli.unpacked(file, directory));
   }
   return 0;
 }
@@ -182,7 +192,7 @@ function cmdExport(file: string, options: ExportOptions): ExitCode {
   if (options.json === true) {
     writeJson({ ok: true, path: jsonFile, media: result.media });
   } else {
-    writeText(`Экспортирован ${file} в ${jsonFile}`);
+    writeText(messages(resolveLang(options.lang)).cli.exported(file, jsonFile));
   }
   return 0;
 }
@@ -192,7 +202,7 @@ function cmdImport(jsonFile: string, file: string, options: OutputOptions): Exit
   if (options.json === true) {
     writeJson({ ok: true, path: file, name: result.name, media: result.media });
   } else {
-    writeText(`Импортирован ${jsonFile} в ${file}`);
+    writeText(messages(resolveLang(options.lang)).cli.imported(jsonFile, file));
   }
   return 0;
 }
@@ -202,7 +212,9 @@ export function createProgram(registry: CommandRegistry = commandRegistry): Comm
 
   program
     .name('siqraft')
-    .description('Read, validate and edit SIGame .siq packages')
+    .description(
+      'Edit, validate and read SIGame .siq packages: rounds, themes, questions, media and metadata.',
+    )
     .version(packageVersion(), '-V, --version', 'print the version')
     .showHelpAfterError(false)
     .addHelpCommand(false);
@@ -335,11 +347,56 @@ function configureExit(command: Command): void {
   }
 }
 
+const GLOBAL_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  '--file',
+  '--lang',
+  '--ops',
+  '--out',
+  '--name',
+  '--token',
+  '--live',
+  '--as',
+]);
+
+function optionValue(argv: readonly string[], flag: string): string | undefined {
+  const index = argv.indexOf(flag);
+  return index === -1 ? undefined : argv[index + 1];
+}
+
+/** True when `--help` appears without any command token before it. */
+function isTopLevelHelp(args: readonly string[]): boolean {
+  if (!args.includes('--help') && !args.includes('-h')) {
+    return false;
+  }
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index] ?? '';
+    if (token === '--help' || token === '-h') {
+      return true;
+    }
+    if (token.startsWith('-')) {
+      if (GLOBAL_VALUE_FLAGS.has(token)) {
+        index += 1;
+      }
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 /** Runs the CLI and returns the INV-C1 exit code. */
 export async function runCli(
   argv: readonly string[],
   registry: CommandRegistry = commandRegistry,
 ): Promise<ExitCode> {
+  setJsonCompact(argv.includes('--compact'));
+
+  if (isTopLevelHelp(argv.slice(2))) {
+    const lang = resolveLang(optionValue(argv, '--lang'));
+    writeText(topLevelHelpText(registry, lang));
+    return 0;
+  }
+
   const program = createProgram(registry);
   const normalized = rewriteLegacyArgv(argv, registry);
   const wantsJson = argv.includes('--json');

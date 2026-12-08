@@ -12,6 +12,7 @@ import { CommandError } from './errors.js';
 import { commandRegistry } from './registry.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/si/test.siq', import.meta.url));
+const FLAG = fileURLToPath(new URL('../../../fixtures/examples/media/flag.png', import.meta.url));
 const APPLY = commandRegistry.get('apply');
 
 type Mutation = Extract<CommandResult, { kind: 'mutation' }>;
@@ -32,6 +33,11 @@ function workspace(): { readonly file: string; readonly directory: string } {
   directories.push(directory);
   const file = join(directory, 'pack.siq');
   copyFileSync(FIXTURE, file);
+  FileBackend.open({ file }).mediaAdd({
+    category: 'Images',
+    name: 'flag.png',
+    bytes: readFileSync(FLAG),
+  });
   return { file, directory };
 }
 
@@ -65,7 +71,9 @@ describe('apply', () => {
     // The help example names this file; writing it is what makes the example runnable.
     const script = writeScript(directory, APPLY_EXAMPLE_SCRIPT, 'presidents.json');
 
-    expect(APPLY?.examples[0]?.cli).toBe('siqraft apply presidents.json --file pack.siq');
+    expect(APPLY?.examples[0]?.cli).toBe(
+      'siqraft apply fixtures/examples/presidents.json --file fixtures/examples/example.siq',
+    );
     const result = await run(file, script);
 
     expect(result.steps).toHaveLength(8);

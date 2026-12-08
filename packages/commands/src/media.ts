@@ -442,7 +442,7 @@ export const mediaAddCommand = defineCommand({
   params: mediaAddParams,
   examples: [
     {
-      cli: 'siqraft media add README.md --category Html --name readme.html --file pack.siq',
+      cli: 'siqraft media add fixtures/examples/media/coat-of-arms.png --file fixtures/examples/example.siq',
       description: 'Add a local file as an Html media file with an explicit name.',
     },
   ],
@@ -491,7 +491,7 @@ export const mediaRenameCommand = defineCommand({
   params: mediaRenameParams,
   examples: [
     {
-      cli: 'siqraft media rename "videoplayback (8)_2 (1).mp4" "clip.mp4" --file pack.siq',
+      cli: 'siqraft media rename flag.png banner.png --file fixtures/examples/example.siq',
       description: 'Rename a video file; its references are updated too.',
     },
   ],
@@ -540,7 +540,7 @@ export const mediaRemoveCommand = defineCommand({
   params: mediaRemoveParams,
   examples: [
     {
-      cli: 'siqraft media remove "videoplayback (8)_2 (1).mp4" --force --file pack.siq',
+      cli: 'siqraft media remove anthem.mp3 --force --file fixtures/examples/example.siq',
       description: 'Remove a video file even though questions reference it.',
     },
   ],
@@ -591,7 +591,7 @@ export const mediaGetCommand = defineCommand({
   params: mediaGetParams,
   examples: [
     {
-      cli: 'siqraft media get "videoplayback (8)_2 (1).mp4" --out - --file pack.siq',
+      cli: 'siqraft media get flag.png --out - --file fixtures/examples/example.siq',
       description: 'Stream a media file to stdout.',
     },
   ],
