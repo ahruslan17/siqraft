@@ -1,0 +1,125 @@
+name: Release
+
+# INV-R1: release artifacts are built by CI from a `vX.Y.Z` tag; the app version
+# equals the tag. INV-R2: the draft release is not published until `make check`,
+# the oracle suite and the packaged-desktop e2e pass for this platform.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (vX.Y.Z); defaults to the ref this workflow runs on'
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Resolved once and used by the version check, the release and butler steps.
+  # `github.event.inputs` is empty for tag pushes, so this works for both triggers.
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  linux:
+    name: linux
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      # `secrets` cannot be used in `if:` directly, so a dedicated step decides
+      # whether the butler publish runs and warns when it is skipped.
+      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+      # Pinned butler build from the official channel host (broth.itch.zone).
+      BUTLER_VERSION: '15.32.0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check itch credentials
+        id: itch
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BUTLER_API_KEY:-}" || -z "${ITCH_TARGET:-}" ]]; then
+            echo "::warning::BUTLER_API_KEY secret or ITCH_TARGET repository variable is not set; skipping itch publish"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Verify tag matches package.json
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release ref '$TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+          if [[ "${TAG#v}" != "$version" ]]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Releasing $TAG (package.json version $version)"
+
+      - run: npm ci
+
+      - name: Read pinned SI SHA from Makefile
+        id: si
+        run: echo "sha=$(sed -n 's/^SI_SHA ?= //p' Makefile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft
+          key: siqraft-si-${{ steps.si.outputs.sha }}
+
+      - name: Check
+        run: make check
+      - name: Oracle tests
+        run: make oracle-test
+      - name: Build Linux packages
+        run: npm run dist:linux
+      - name: Packaged desktop e2e
+        run: make e2e-desktop
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum siqraft_*_amd64.deb Siqraft-*.AppImage > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Siqraft ${{ env.TAG }}
+          draft: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/siqraft_*_amd64.deb
+            dist/Siqraft-*.AppImage
+            dist/SHA256SUMS
+
+      - name: Publish to itch (linux)
+        if: steps.itch.outputs.publish == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/butler.zip" \
+            "https://broth.itch.zone/butler/linux-amd64/${BUTLER_VERSION}/butler-${BUTLER_VERSION}-linux-amd64.zip"
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          "$RUNNER_TEMP/butler/butler" version
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*.AppImage \
+            "${ITCH_TARGET}:linux" --userversion "$VERSION"
