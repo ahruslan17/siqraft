@@ -12,12 +12,37 @@ export interface SafeStorageApi {
   isEncryptionAvailable(): boolean;
   encryptString(plainText: string): Buffer;
   decryptString(encrypted: Buffer): string;
+  /**
+   * Linux only: the selected keyring backend (`gnome_libsecret`, `kwallet`, …),
+   * or `basic_text`/`unknown`. Optional so tests and older mocks stay simple.
+   */
+  getSelectedStorageBackend?(): string;
 }
 
 export interface SafeStorageSecretStoreOptions {
   /** `<appData>/secrets` in production. */
   readonly dir: string;
   readonly safeStorage: SafeStorageApi;
+  /** Test seam; defaults to the running platform. */
+  readonly platform?: NodeJS.Platform;
+}
+
+/**
+ * On Linux Electron reports `isEncryptionAvailable() === true` even when no
+ * keyring is present; it then uses the fixed `basic_text` key, which is
+ * effectively plain text. Only a real keyring backend counts as persisted.
+ */
+const LINUX_PLAINTEXT_BACKENDS = new Set(['basic_text', 'unknown']);
+
+function isPersistedStore(safeStorage: SafeStorageApi, platform: NodeJS.Platform): boolean {
+  if (!safeStorage.isEncryptionAvailable()) {
+    return false;
+  }
+  if (platform !== 'linux') {
+    return true;
+  }
+  const backend = safeStorage.getSelectedStorageBackend?.();
+  return backend !== undefined && !LINUX_PLAINTEXT_BACKENDS.has(backend);
 }
 
 const FILE_NAMES: Record<SecretName, string> = {
@@ -35,9 +60,13 @@ function errorCode(error: unknown): string | undefined {
 
 /**
  * Desktop secret storage. Ciphertext goes to `<dir>/<name>.bin` through
- * `safeStorage` (Linux keyring / Windows DPAPI). When the platform has no
- * keyring, keys stay in memory until exit and `isPersisted()` stays false so
- * the UI can explain that the key must be re-entered next time.
+ * `safeStorage` (Linux keyring / Windows DPAPI). When the platform has no real
+ * keyring (including Linux `basic_text`), keys stay in memory until exit and
+ * `isPersisted()` stays false so the UI can explain that the key must be
+ * re-entered next time.
+ *
+ * Electron's `safeStorage` reports availability only after the app is ready;
+ * `main.ts` constructs this store inside `app.whenReady()`.
  */
 class SafeStorageSecretStore implements SecretStore {
   private readonly dir: string;
@@ -48,7 +77,7 @@ class SafeStorageSecretStore implements SecretStore {
   constructor(options: SafeStorageSecretStoreOptions) {
     this.dir = options.dir;
     this.safeStorage = options.safeStorage;
-    this.persisted = options.safeStorage.isEncryptionAvailable();
+    this.persisted = isPersistedStore(options.safeStorage, options.platform ?? process.platform);
   }
 
   async get(name: SecretName): Promise<string | undefined> {

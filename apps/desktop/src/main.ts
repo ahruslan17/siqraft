@@ -108,6 +108,8 @@ async function start(): Promise<void> {
     Menu.buildFromTemplate(buildMenuTemplate(app.getLocale(), sendMenuCommand)),
   );
   const dataDir = defaultDataDir();
+  // `start()` runs from `app.whenReady()`: `safeStorage` reports its Linux
+  // backend (`basic_text`, keyring, …) only after the app is ready.
   const secrets = createSafeStorageSecretStore({
     dir: join(dataDir, 'secrets'),
     safeStorage,

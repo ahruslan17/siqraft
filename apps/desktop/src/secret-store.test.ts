@@ -20,8 +20,14 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-/** Fake encryption: reversible and the ciphertext never contains the plain text. */
-function fakeSafeStorage(available: boolean): SafeStorageApi {
+/**
+ * Fake encryption: reversible and the ciphertext never contains the plain text.
+ * `backend: null` mimics a `safeStorage` without the Linux helper.
+ */
+function fakeSafeStorage(
+  available: boolean,
+  backend: string | null = 'gnome_libsecret',
+): SafeStorageApi {
   return {
     isEncryptionAvailable: () => available,
     encryptString: (plain) => Buffer.from(`enc:${Buffer.from(plain).toString('base64')}`),
@@ -32,13 +38,18 @@ function fakeSafeStorage(available: boolean): SafeStorageApi {
       }
       return Buffer.from(text.slice(4), 'base64').toString('utf8');
     },
+    ...(backend === null ? {} : { getSelectedStorageBackend: () => backend }),
   };
 }
 
 describe('createSafeStorageSecretStore', () => {
   it('stores ciphertext on disk and never the plain key', async () => {
     const dir = await tempDir();
-    const store = createSafeStorageSecretStore({ dir, safeStorage: fakeSafeStorage(true) });
+    const store = createSafeStorageSecretStore({
+      dir,
+      platform: 'linux',
+      safeStorage: fakeSafeStorage(true),
+    });
 
     await store.set('opencodeApiKey', 'oc_sk_plain_secret');
     expect(await store.get('opencodeApiKey')).toBe('oc_sk_plain_secret');
@@ -52,7 +63,11 @@ describe('createSafeStorageSecretStore', () => {
 
   it('keeps the two secret names in separate files', async () => {
     const dir = await tempDir();
-    const store = createSafeStorageSecretStore({ dir, safeStorage: fakeSafeStorage(true) });
+    const store = createSafeStorageSecretStore({
+      dir,
+      platform: 'linux',
+      safeStorage: fakeSafeStorage(true),
+    });
 
     await store.set('opencodeApiKey', 'a');
     await store.set('providerApiKey', 'b');
@@ -77,9 +92,42 @@ describe('createSafeStorageSecretStore', () => {
     expect(await store.get('providerApiKey')).toBeUndefined();
   });
 
+  it('does not persist on Linux basic_text or unknown backends', async () => {
+    for (const backend of ['basic_text', 'unknown']) {
+      const dir = await tempDir();
+      const store = createSafeStorageSecretStore({
+        dir,
+        platform: 'linux',
+        safeStorage: fakeSafeStorage(true, backend),
+      });
+
+      expect(store.isPersisted(), backend).toBe(false);
+      await store.set('opencodeApiKey', 'plain-text-only');
+      expect(await store.get('opencodeApiKey')).toBe('plain-text-only');
+      expect(await readdir(dir), backend).toEqual([]);
+    }
+  });
+
+  it('does not persist on Linux when the backend is not reported', async () => {
+    const dir = await tempDir();
+    const store = createSafeStorageSecretStore({
+      dir,
+      platform: 'linux',
+      safeStorage: fakeSafeStorage(true, null),
+    });
+
+    await store.set('providerApiKey', 'memory-only');
+    expect(store.isPersisted()).toBe(false);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
   it('treats missing and corrupt ciphertext as a missing key', async () => {
     const dir = await tempDir();
-    const store = createSafeStorageSecretStore({ dir, safeStorage: fakeSafeStorage(true) });
+    const store = createSafeStorageSecretStore({
+      dir,
+      platform: 'linux',
+      safeStorage: fakeSafeStorage(true),
+    });
     expect(await store.get('opencodeApiKey')).toBeUndefined();
 
     await writeFile(join(dir, 'opencode-api-key.bin'), 'garbage', 'utf8');
