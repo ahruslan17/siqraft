@@ -1,16 +1,5 @@
 import type { EventParams } from '@siqraft/protocol';
 
-/**
- * Launch data for the single built-in agent. The command is the pinned
- * OpenCode binary; there is no profile registry and no custom agents (H03).
- */
-export interface AgentProfile {
-  readonly id: string;
-  readonly title: string;
-  readonly command: string;
-  readonly args?: readonly string[];
-}
-
 /** Custom OpenAI-compatible provider from the settings screen (H02). */
 export interface AgentCustomProvider {
   readonly baseURL: string;
@@ -43,7 +32,6 @@ export type AgentSessionStatus = 'running' | 'exited';
 /** Public snapshot of one agent session; no process handles or tokens. */
 export interface AgentSessionInfo {
   readonly sessionId: string;
-  readonly profileId: string;
   readonly docId: string;
   readonly cwd: string;
   readonly status: AgentSessionStatus;

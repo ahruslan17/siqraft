@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { SettingsView } from '@siqraft/protocol';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BackendError, type UiBackend } from '../backend/types.js';
+import { I18nProvider } from '../i18n/index.js';
+import { SettingsDialog } from './SettingsDialog.js';
+
+const EMPTY: SettingsView = {
+  opencode: { enabled: false, hasKey: false, persisted: true },
+  custom: { models: [], hasKey: false, persisted: true },
+  websearch: { enabled: true },
+};
+
+const CONNECTED: SettingsView = {
+  opencode: { enabled: true, hasKey: true, persisted: false },
+  custom: {
+    baseURL: 'http://127.0.0.1:8080/v1',
+    models: ['qwen-local', 'qwen-big'],
+    selectedModel: 'qwen-local',
+    hasKey: false,
+    persisted: false,
+  },
+  websearch: { enabled: false },
+};
+
+function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
+  return {
+    kind: 'remote',
+    'settings.get': vi.fn(() => Promise.resolve(EMPTY)),
+    'settings.setOpenCode': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
+    'settings.setCustom': vi.fn(() =>
+      Promise.resolve({ settings: CONNECTED, models: ['qwen-local', 'qwen-big'] }),
+    ),
+    'settings.setWebsearch': vi.fn(() => Promise.resolve({ settings: EMPTY })),
+    'settings.setDefaultModel': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
+    'settings.refreshModels': vi.fn(() => Promise.resolve({ custom: [] })),
+    on: vi.fn(() => () => {}),
+    dispose: vi.fn(),
+    ...overrides,
+  } as unknown as UiBackend;
+}
+
+function renderDialog(backend: UiBackend): void {
+  render(
+    <I18nProvider>
+      <SettingsDialog open backend={backend} onClose={() => {}} />
+    </I18nProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('siqraft.lang', 'ru');
+});
+
+describe('SettingsDialog', () => {
+  it('shows both provider cards and the web-search switch', async () => {
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    expect(await screen.findByText('Подписка OpenCode')).toBeTruthy();
+    expect(screen.getByText('Свой API (OpenAI-совместимый)')).toBeTruthy();
+    expect(screen.getByText('Веб-поиск')).toBeTruthy();
+    expect(screen.getByText('Поисковые запросы уходят во внешний сервис (Exa).')).toBeTruthy();
+  });
+
+  it('checks and saves a custom API, then lists its models', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    const url = await screen.findByLabelText('Base URL');
+    await user.type(url, 'http://127.0.0.1:8080/v1');
+    await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
+
+    await waitFor(() => {
+      expect(backend['settings.setCustom']).toHaveBeenCalledWith({
+        baseURL: 'http://127.0.0.1:8080/v1',
+        apiKey: null,
+      });
+    });
+    expect(await screen.findByLabelText('Модель по умолчанию')).toBeTruthy();
+    expect(
+      screen.getByText('Ключ хранится до закрытия приложения: в системе нет хранилища ключей.'),
+    ).toBeTruthy();
+  });
+
+  it('saves the custom default model through settings.setDefaultModel', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    await user.type(await screen.findByLabelText('Base URL'), 'http://127.0.0.1:8080/v1');
+    await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
+    await screen.findByLabelText('Модель по умолчанию');
+    await user.selectOptions(screen.getByLabelText('Модель по умолчанию'), 'qwen-big');
+    await waitFor(() => {
+      expect(backend['settings.setDefaultModel']).toHaveBeenCalledWith({ model: 'qwen-big' });
+    });
+  });
+
+  it('shows the prepared RU text of a failed key check under the field', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend({
+      'settings.setCustom': vi.fn(() =>
+        Promise.reject(
+          new BackendError('settings.keyRejected', 'rejected', {
+            ru: 'Сервис отклонил ключ.',
+            en: 'The service rejected the key.',
+          }),
+        ),
+      ),
+    });
+    renderDialog(backend);
+
+    await user.type(await screen.findByLabelText('Base URL'), 'http://127.0.0.1:1/v1');
+    await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Сервис отклонил ключ.');
+  });
+
+  it('explains that the Web mode has no agent', async () => {
+    const backend = fakeBackend({
+      'settings.get': vi.fn(() =>
+        Promise.reject(
+          new BackendError(
+            'agent.unsupported',
+            'Agent methods require the server; the Web mode runs without an agent.',
+          ),
+        ),
+      ),
+    });
+    renderDialog(backend);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Агент доступен в приложении и в siqraft serve.');
+  });
+});

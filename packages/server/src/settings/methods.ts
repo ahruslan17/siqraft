@@ -14,6 +14,7 @@ export function settingsMethods(service: SettingsService): SettingsMethodHandler
     'settings.get': () => service.get(),
     'settings.setOpenCode': (params) => service.setOpenCode(params.apiKey),
     'settings.setCustom': (params) => service.setCustom(params),
+    'settings.setDefaultModel': (params) => service.setDefaultModel(params),
     'settings.setWebsearch': (params) => service.setWebsearch(params),
     'settings.refreshModels': () => service.refreshModels(),
   };

@@ -13,13 +13,12 @@ import spawn from 'cross-spawn';
 
 import { AgentError } from './errors.js';
 import { resolveOpencodeBinary, type OpencodeBinary } from './binary.js';
-import { SIQRAFT_AGENT_ID, writeOpencodeConfig } from './config.js';
+import { writeOpencodeConfig } from './config.js';
 import { buildAgentEnvironment } from './environment.js';
 import { modelSelection, type ModelSelection } from './models.js';
 import type {
   AgentEventEmitter,
   AgentEventName,
-  AgentProfile,
   AgentSessionInfo,
   AgentSessionStatus,
   AgentSettingsReader,
@@ -107,7 +106,6 @@ interface PendingPermission {
 
 interface RunningSession {
   readonly sessionId: string;
-  readonly profile: AgentProfile;
   readonly docId: string;
   readonly cwd: string;
   readonly child: ChildProcess;
@@ -365,36 +363,14 @@ export class AgentManager {
     this.spawn = options.spawn ?? spawn;
   }
 
-  /** Profiles `agent.start` can resolve by id; H03 has exactly one. */
-  listProfiles(): AgentProfile[] {
-    return [this.profile()];
-  }
-
-  private profile(): AgentProfile {
-    return {
-      id: SIQRAFT_AGENT_ID,
-      title: 'Siqraft',
-      command: this.binary?.path ?? this.binaryPath ?? SIQRAFT_AGENT_ID,
-      args: this.commandArgs,
-    };
-  }
-
   /** Sessions that are still registered, including ones whose process exited. */
   list(): AgentSessionInfo[] {
     return [...this.sessions.values()].map((session) => ({
       sessionId: session.sessionId,
-      profileId: session.profile.id,
       docId: session.docId,
       cwd: session.cwd,
       status: session.status,
     }));
-  }
-
-  async startByProfileId(profileId: string, docId: string): Promise<string> {
-    if (profileId !== SIQRAFT_AGENT_ID) {
-      throw new AgentError('agent.notFound', `Unknown agent profile: ${profileId}`);
-    }
-    return this.start(docId);
   }
 
   /**
@@ -424,7 +400,6 @@ export class AgentManager {
     }
 
     const binary = await this.ensureBinary();
-    const profile = this.profile();
     const settings = await this.settings();
     await writeOpencodeConfig(this.dataDir, settings);
 
@@ -461,7 +436,6 @@ export class AgentManager {
 
     const session: RunningSession = {
       sessionId,
-      profile,
       docId,
       cwd: sessionDir,
       child,

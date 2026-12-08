@@ -4,7 +4,6 @@ import type { EventParams, MethodParams } from '@siqraft/protocol';
 import { BackendError } from '../backend/types.js';
 import { allowOption, denyOption, permissionRequestView } from './permission/permission.js';
 import type {
-  AgentProfileView,
   AgentSessionUpdate,
   ChatBackend,
   ChatError,
@@ -18,9 +17,10 @@ import type {
 } from './types.js';
 
 const INITIAL: ChatState = {
-  profiles: [],
-  profilesLoaded: false,
-  selectedProfileId: null,
+  models: [],
+  selectedModel: null,
+  settingsLoaded: false,
+  hasModel: false,
   sessionId: null,
   status: 'loading',
   error: null,
@@ -106,13 +106,6 @@ function inputSummary(rawInput: unknown, target: ChatNodeRef | null): string | n
   }
 }
 
-function profileById(
-  profiles: readonly AgentProfileView[],
-  id: string | null,
-): AgentProfileView | undefined {
-  return id === null ? undefined : profiles.find((profile) => profile.id === id);
-}
-
 /**
  * Chat state and `agent.*` calls for the A05 panel. The store is deliberately
  * plain: React reads it through `useSyncExternalStore`, tests drive it with a
@@ -123,6 +116,7 @@ export class ChatStore {
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribeUpdate: () => void;
   private readonly unsubscribePermission: () => void;
+  private readonly unsubscribeModels: () => void;
   /** Prompt text that the agent may echo as `user_message_chunk`. */
   private promptEcho: string | null = null;
   /** "Always allow" lasts for the current agent session only. */
@@ -147,6 +141,17 @@ export class ChatStore {
       }
       this.applyPermission(event);
     });
+    this.unsubscribeModels = backend.on('agent.models', (event) => {
+      // The server emits models inside `session/new`, before `agent.start`
+      // resolves and the store knows the session id.
+      if (this.state.sessionId !== null && event.sessionId !== this.state.sessionId) {
+        return;
+      }
+      this.set({
+        models: event.groups,
+        selectedModel: event.selected ?? event.groups[0]?.models[0]?.id ?? null,
+      });
+    });
   }
 
   getState = (): ChatState => this.state;
@@ -161,42 +166,54 @@ export class ChatStore {
   dispose(): void {
     this.unsubscribeUpdate();
     this.unsubscribePermission();
+    this.unsubscribeModels();
     this.listeners.clear();
   }
 
-  async loadProfiles(): Promise<void> {
-    if (this.state.profilesLoaded) {
+  /** Reads the connected providers; the selector shows a default before start. */
+  async loadSettings(force = false): Promise<void> {
+    if (this.state.settingsLoaded && !force) {
       return;
     }
     if (this.state.unavailable) {
-      this.set({ profilesLoaded: true, status: 'idle' });
+      this.set({ settingsLoaded: true, status: 'idle' });
       return;
     }
 
     try {
-      const { profiles } = await this.backend['agent.profiles']({});
-      const selected = profiles.find((profile) => profile.installed) ?? profiles[0];
+      const settings = await this.backend['settings.get']({});
+      const hasModel = settings.opencode.hasKey || settings.custom.hasKey;
       this.set({
-        profiles,
-        profilesLoaded: true,
-        selectedProfileId: selected?.id ?? null,
+        settingsLoaded: true,
+        hasModel,
+        selectedModel:
+          this.state.sessionId === null
+            ? (settings.custom.selectedModel ?? this.state.selectedModel)
+            : this.state.selectedModel,
         status: 'idle',
         error: null,
       });
     } catch (error) {
       this.set({
-        profilesLoaded: true,
+        settingsLoaded: true,
         status: 'idle',
-        error: classify(error, 'chatProfilesError'),
+        error: classify(error, 'chatSettingsError'),
       });
     }
   }
 
-  selectProfile(profileId: string): void {
-    if (profileById(this.state.profiles, profileId) === undefined) {
+  selectModel(model: string): void {
+    if (model === '') {
       return;
     }
-    this.set({ selectedProfileId: profileId, error: null });
+    this.set({ selectedModel: model, error: null });
+    const sessionId = this.state.sessionId;
+    if (sessionId === null) {
+      return;
+    }
+    void this.backend['agent.setModel']({ sessionId, model }).catch((error: unknown) => {
+      this.set({ error: classify(error, 'chatModelError') });
+    });
   }
 
   async newChat(docId: string | null): Promise<void> {
@@ -207,14 +224,8 @@ export class ChatStore {
       this.set({ error: { text: 'chatNoDocument', detail: null } });
       return;
     }
-
-    const profile = profileById(this.state.profiles, this.state.selectedProfileId);
-    if (profile === undefined) {
-      this.set({ error: { text: 'chatNoProfile', detail: null } });
-      return;
-    }
-    if (!profile.installed) {
-      this.set({ error: { text: 'chatProfileNotInstalled', detail: null } });
+    if (!this.state.hasModel) {
+      this.set({ error: { text: 'chatNeedModel', detail: null } });
       return;
     }
 
@@ -232,25 +243,53 @@ export class ChatStore {
     this.set({
       status: 'starting',
       sessionId: null,
+      models: [],
       items: [],
       permissions: [],
       error: null,
     });
     try {
-      const { sessionId } = await this.backend['agent.start']({
-        profileId: profile.id,
-        docId,
-      });
+      const { sessionId } = await this.backend['agent.start']({ docId });
       this.set({ sessionId, status: 'ready' });
     } catch (error) {
       this.set({ status: 'idle', error: classify(error, 'chatStartError') });
     }
   }
 
-  async send(text: string, context?: MethodParams<'agent.prompt'>['context']): Promise<void> {
+  /** Starts a session for the first prompt; `newChat` is the explicit path. */
+  async startIfNeeded(docId: string | null): Promise<boolean> {
+    if (this.state.sessionId !== null) {
+      return true;
+    }
+    if (docId === null || !this.state.hasModel) {
+      return false;
+    }
+    await this.newChat(docId);
+    return this.state.sessionId !== null;
+  }
+
+  async send(
+    text: string,
+    context?: MethodParams<'agent.prompt'>['context'],
+    docId?: string | null,
+  ): Promise<void> {
     const prompt = text.trim();
     if (prompt === '' || this.state.unavailable) {
       return;
+    }
+    if (this.state.sessionId === null) {
+      const started = await this.startIfNeeded(docId ?? null);
+      if (!started) {
+        if (this.state.error === null) {
+          this.set({
+            error: {
+              text: docId === undefined || docId === null ? 'chatNoDocument' : 'chatNeedModel',
+              detail: null,
+            },
+          });
+        }
+        return;
+      }
     }
     const sessionId = this.state.sessionId;
     if (sessionId === null) {
@@ -581,8 +620,11 @@ function classify(error: unknown, fallback: ChatError['text']): ChatError {
     if (error.code === 'rpc.disconnected' || error.code === 'rpc.closed') {
       return { text: 'chatAgentDisconnected', detail: error.message };
     }
-    if (error.code === 'agent.notFound') {
-      return { text: 'chatAgentNotFound', detail: error.message };
+    if (error.code === 'agent.binaryMissing') {
+      return { text: 'chatBinaryMissing', detail: null };
+    }
+    if (error.code === 'agent.binaryTampered') {
+      return { text: 'chatBinaryTampered', detail: null };
     }
     if (error.code === 'agent.exited') {
       return { text: 'chatAgentDisconnected', detail: error.message };
@@ -590,9 +632,21 @@ function classify(error: unknown, fallback: ChatError['text']): ChatError {
     if (error.code === 'agent.unsupported') {
       return { text: 'chatInProcess', detail: null };
     }
+    if (isLimitError(error)) {
+      return { text: 'chatLimitError', detail: null };
+    }
+    if (error.code === 'agent.startFailed' && /provider|model|entitlement/iu.test(error.message)) {
+      return { text: 'chatProviderError', detail: null };
+    }
     return { text: fallback, detail: error.message };
   }
   return { text: fallback, detail: messageOf(error) };
+}
+
+/** Agent limits arrive as provider text; the UI must not show raw JSON. */
+function isLimitError(error: BackendError): boolean {
+  const text = `${error.code} ${error.message}`;
+  return /go-limit|free-limit|Entitlement|entitlement|quota|rate.?limit/iu.test(text);
 }
 
 export function useChatState(store: ChatStore): ChatState {

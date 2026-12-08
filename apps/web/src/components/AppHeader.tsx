@@ -22,6 +22,7 @@ export interface AppHeaderProps {
   readonly mediaActive: boolean;
   readonly onMedia: () => void;
   readonly onAbout: () => void;
+  readonly onSettings: () => void;
 }
 
 function fileTitle(pkg: PackageJson, fallback: string): string {
@@ -62,6 +63,7 @@ export function AppHeader({
   mediaActive,
   onMedia,
   onAbout,
+  onSettings,
 }: AppHeaderProps) {
   const { t, lang, count, issueText, setLang } = useT();
   const pkg = doc?.snapshot ?? null;
@@ -212,6 +214,17 @@ export function AppHeader({
             EN
           </button>
         </div>
+
+        <button
+          type="button"
+          className={ui.iconBtnBordered}
+          onClick={onSettings}
+          title={t('settingsOpen')}
+          aria-label={t('settingsOpen')}
+          data-testid="settings-open"
+        >
+          <Icon name="settings" size={14} />
+        </button>
 
         <button
           type="button"

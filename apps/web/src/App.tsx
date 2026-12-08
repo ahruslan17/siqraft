@@ -22,6 +22,7 @@ import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
 import { MediaPanel } from './media/MediaPanel.js';
 import { SaveDialogs } from './save/SaveDialogs.js';
 import { useSaveFlow } from './save/useSaveFlow.js';
+import { SettingsDialog } from './settings/SettingsDialog.js';
 import { docStore, useDocState } from './store/instance.js';
 import { selectedNode } from './store/store.js';
 import ui from './styles/ui.module.css';
@@ -38,6 +39,7 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [view, setView] = useState<'editor' | 'media'>('editor');
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
@@ -220,6 +222,7 @@ export function App() {
           mediaActive={view === 'media'}
           onMedia={toggleMedia}
           onAbout={() => setAboutOpen(true)}
+          onSettings={() => setSettingsOpen(true)}
         />
 
         {state.error !== null ? (
@@ -303,6 +306,7 @@ export function App() {
               tree={state.tree}
               onSelectNode={(id) => docStore.select(id)}
               onRevertTurn={revertGroup}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           </div>
         )}
@@ -317,6 +321,15 @@ export function App() {
         />
 
         <SaveDialogs flow={saveFlow} />
+        <SettingsDialog
+          open={settingsOpen}
+          backend={backend}
+          onChanged={() => void chatStore.loadSettings(true)}
+          onClose={() => {
+            setSettingsOpen(false);
+            void chatStore.loadSettings(true);
+          }}
+        />
         <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       </div>
     </div>

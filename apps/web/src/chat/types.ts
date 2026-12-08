@@ -3,10 +3,13 @@ import type { EventHandlers, EventParams, MethodParams, MethodResult } from '@si
 import type { BackendKind } from '../backend/types.js';
 import type { MessageKey } from '../i18n/ru.js';
 
-export type AgentProfileView = MethodResult<'agent.profiles'>['profiles'][number];
-
 /** One ACP `session/update` as the server forwards it in `agent.update`. */
 export type AgentSessionUpdate = EventParams<'agent.update'>['update'];
+
+/** Provider groups and selected model, as pushed by `agent.models`. */
+export type AgentModels = EventParams<'agent.models'>;
+
+export type AgentModelGroupView = AgentModels['groups'][number];
 
 export type ChatStatus = 'loading' | 'idle' | 'starting' | 'ready' | 'thinking';
 
@@ -96,9 +99,14 @@ export interface PermissionRequestView {
 }
 
 export interface ChatState {
-  readonly profiles: readonly AgentProfileView[];
-  readonly profilesLoaded: boolean;
-  readonly selectedProfileId: string | null;
+  /** Model groups from `agent.models`; empty until a session starts. */
+  readonly models: readonly AgentModelGroupView[];
+  /** Model id selected in the agent session, or the settings default before it. */
+  readonly selectedModel: string | null;
+  /** Settings have been read; the selector can show the default model. */
+  readonly settingsLoaded: boolean;
+  /** At least one provider (OpenCode or custom API) is connected. */
+  readonly hasModel: boolean;
   readonly sessionId: string | null;
   readonly status: ChatStatus;
   readonly error: ChatError | null;
@@ -115,15 +123,16 @@ export interface ChatState {
  */
 export interface ChatBackend {
   readonly kind: BackendKind;
-  'agent.profiles'(params: MethodParams<'agent.profiles'>): Promise<MethodResult<'agent.profiles'>>;
+  'settings.get'(params: MethodParams<'settings.get'>): Promise<MethodResult<'settings.get'>>;
   'agent.start'(params: MethodParams<'agent.start'>): Promise<MethodResult<'agent.start'>>;
   'agent.prompt'(params: MethodParams<'agent.prompt'>): Promise<MethodResult<'agent.prompt'>>;
   'agent.cancel'(params: MethodParams<'agent.cancel'>): Promise<MethodResult<'agent.cancel'>>;
+  'agent.setModel'(params: MethodParams<'agent.setModel'>): Promise<MethodResult<'agent.setModel'>>;
   'agent.permission.answer'(
     params: MethodParams<'agent.permission.answer'>,
   ): Promise<MethodResult<'agent.permission.answer'>>;
   'agent.stop'(params: MethodParams<'agent.stop'>): Promise<MethodResult<'agent.stop'>>;
-  on<E extends 'agent.update' | 'agent.permission'>(
+  on<E extends 'agent.update' | 'agent.permission' | 'agent.models'>(
     event: E,
     handler: EventHandlers[E],
   ): () => void;

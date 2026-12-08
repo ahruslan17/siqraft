@@ -18,7 +18,10 @@ const WS_PATH = '/ws';
 interface RpcErrorBody {
   readonly code: number;
   readonly message: string;
-  readonly data?: { readonly code?: string };
+  readonly data?: {
+    readonly code?: string;
+    readonly messages?: { readonly ru?: string; readonly en?: string };
+  };
 }
 
 interface RpcResponse {
@@ -168,18 +171,6 @@ export class RemoteBackend implements UiBackend {
     return this.call('media.add', params);
   }
 
-  async 'agent.profiles'(
-    params: MethodParams<'agent.profiles'>,
-  ): Promise<MethodResult<'agent.profiles'>> {
-    return this.call('agent.profiles', params);
-  }
-
-  async 'agent.saveCustom'(
-    params: MethodParams<'agent.saveCustom'>,
-  ): Promise<MethodResult<'agent.saveCustom'>> {
-    return this.call('agent.saveCustom', params);
-  }
-
   async 'agent.list'(params: MethodParams<'agent.list'>): Promise<MethodResult<'agent.list'>> {
     return this.call('agent.list', params);
   }
@@ -200,11 +191,46 @@ export class RemoteBackend implements UiBackend {
     return this.call('agent.cancel', params);
   }
 
-  // TODO(H04): the model selector arrives with the chat header work.
   async 'agent.setModel'(
     params: MethodParams<'agent.setModel'>,
   ): Promise<MethodResult<'agent.setModel'>> {
     return this.call('agent.setModel', params);
+  }
+
+  async 'settings.get'(
+    params: MethodParams<'settings.get'>,
+  ): Promise<MethodResult<'settings.get'>> {
+    return this.call('settings.get', params);
+  }
+
+  async 'settings.setOpenCode'(
+    params: MethodParams<'settings.setOpenCode'>,
+  ): Promise<MethodResult<'settings.setOpenCode'>> {
+    return this.call('settings.setOpenCode', params);
+  }
+
+  async 'settings.setCustom'(
+    params: MethodParams<'settings.setCustom'>,
+  ): Promise<MethodResult<'settings.setCustom'>> {
+    return this.call('settings.setCustom', params);
+  }
+
+  async 'settings.setDefaultModel'(
+    params: MethodParams<'settings.setDefaultModel'>,
+  ): Promise<MethodResult<'settings.setDefaultModel'>> {
+    return this.call('settings.setDefaultModel', params);
+  }
+
+  async 'settings.setWebsearch'(
+    params: MethodParams<'settings.setWebsearch'>,
+  ): Promise<MethodResult<'settings.setWebsearch'>> {
+    return this.call('settings.setWebsearch', params);
+  }
+
+  async 'settings.refreshModels'(
+    params: MethodParams<'settings.refreshModels'>,
+  ): Promise<MethodResult<'settings.refreshModels'>> {
+    return this.call('settings.refreshModels', params);
   }
 
   async 'agent.permission.answer'(
@@ -295,8 +321,15 @@ export class RemoteBackend implements UiBackend {
       }
       this.pending.delete(message.id);
       if (message.error !== undefined) {
+        const messages = message.error.data?.messages;
         pending.reject(
-          new BackendError(message.error.data?.code ?? 'rpc.error', message.error.message),
+          new BackendError(
+            message.error.data?.code ?? 'rpc.error',
+            message.error.message,
+            messages?.ru !== undefined && messages.en !== undefined
+              ? { ru: messages.ru, en: messages.en }
+              : null,
+          ),
         );
         return;
       }

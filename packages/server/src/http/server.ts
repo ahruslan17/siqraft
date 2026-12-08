@@ -165,6 +165,23 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
       dataDir,
       secrets,
       store: settingsStore,
+      // Screenshot and e2e harnesses point the OpenCode catalogues at a local
+      // fake; production leaves both variables unset.
+      ...(process.env['SIQRAFT_OPENCODE_MODELS_URL'] === undefined &&
+      process.env['SIQRAFT_OPENCODE_GO_MODELS_URL'] === undefined
+        ? {}
+        : {
+            http: {
+              opencodeEndpoints: {
+                console:
+                  process.env['SIQRAFT_OPENCODE_MODELS_URL'] ??
+                  'https://opencode.ai/inference/v1/models',
+                go:
+                  process.env['SIQRAFT_OPENCODE_GO_MODELS_URL'] ??
+                  'https://opencode.ai/inference/go/v1/models',
+              },
+            },
+          }),
     });
 
   const bridge = new AgentBridge({ dataDir, documents: service });

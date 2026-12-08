@@ -34,6 +34,7 @@ export type SettingsErrorCode =
   | 'settings.modelsNotFound'
   | 'settings.modelsUnavailable'
   | 'settings.invalidModels'
+  | 'settings.modelNotFound'
   | 'settings.secretStore';
 
 /** Russian and English text the UI shows; the code stays the source of truth. */
@@ -66,6 +67,10 @@ const ERROR_MESSAGES: Record<SettingsErrorCode, SettingsErrorMessages> = {
   'settings.invalidModels': {
     ru: 'Сервер ответил не списком моделей. Укажите OpenAI-совместимый base URL.',
     en: 'The server did not return a model list. Use an OpenAI-compatible base URL.',
+  },
+  'settings.modelNotFound': {
+    ru: 'Такой модели нет в списке своего API. Проверьте список моделей.',
+    en: 'That model is not in your API model list. Check the model list.',
   },
   'settings.secretStore': {
     ru: 'Не удалось сохранить ключ в хранилище секретов.',

@@ -236,14 +236,6 @@ export class InProcessBackend implements UiBackend {
     return { name: created.name };
   }
 
-  async 'agent.profiles'(): Promise<MethodResult<'agent.profiles'>> {
-    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
-  }
-
-  async 'agent.saveCustom'(): Promise<MethodResult<'agent.saveCustom'>> {
-    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
-  }
-
   async 'agent.list'(): Promise<MethodResult<'agent.list'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
@@ -260,7 +252,6 @@ export class InProcessBackend implements UiBackend {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 
-  // TODO(H04): the model selector arrives with the chat header work.
   async 'agent.setModel'(): Promise<MethodResult<'agent.setModel'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
@@ -270,6 +261,30 @@ export class InProcessBackend implements UiBackend {
   }
 
   async 'agent.stop'(): Promise<MethodResult<'agent.stop'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.get'(): Promise<MethodResult<'settings.get'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.setOpenCode'(): Promise<MethodResult<'settings.setOpenCode'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.setCustom'(): Promise<MethodResult<'settings.setCustom'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.setDefaultModel'(): Promise<MethodResult<'settings.setDefaultModel'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.setWebsearch'(): Promise<MethodResult<'settings.setWebsearch'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.refreshModels'(): Promise<MethodResult<'settings.refreshModels'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 

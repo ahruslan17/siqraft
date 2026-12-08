@@ -24,8 +24,8 @@ export type AgentMethodHandlers = {
 export function agentMethods(manager: AgentManager): AgentMethodHandlers {
   return {
     'agent.list': () => Promise.resolve({ sessions: manager.list() }),
-    'agent.start': async ({ profileId, docId }) => ({
-      sessionId: await manager.startByProfileId(profileId, docId),
+    'agent.start': async ({ docId }) => ({
+      sessionId: await manager.start(docId),
     }),
     'agent.prompt': async ({ sessionId, prompt, context }) => {
       // ACP may add content block types; the protocol schema keeps them loose,
