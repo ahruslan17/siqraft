@@ -21,6 +21,12 @@ export interface OpTransportResult {
 export interface OpTransportOptions {
   /** Directory that relative media paths are resolved against. */
   readonly baseDir: string;
+  /**
+   * Ids for nodes created by these calls. A transaction passes one generator
+   * for every step, so an id of a removed node is never reused inside a batch
+   * and matches the live document's continuing sequence.
+   */
+  readonly newId?: () => NodeId;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,7 +67,7 @@ export function applyOpCalls(
   options: OpTransportOptions,
 ): { readonly pkg: Package; readonly results: readonly OpTransportResult[] } {
   const prepared = prepareOpCalls(calls, options);
-  const ctx: OpContext = { newId: createPackageIdGenerator(pkg) };
+  const ctx: OpContext = { newId: options.newId ?? createPackageIdGenerator(pkg) };
   const results: OpTransportResult[] = [];
   let current = pkg;
 
