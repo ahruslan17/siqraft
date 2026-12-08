@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SIEngine.Rules;
 using SIPackages;
 
 namespace Oracle;
@@ -21,6 +22,7 @@ internal static class Program
             {
                 "dump" => RunDump(args),
                 "check" => RunCheck(args),
+                "play" => RunPlay(args),
                 "reemit" => RunReemit(args),
                 "content-xml" => RunContentXml(args),
                 _ => UnknownCommand(args[0]),
@@ -73,6 +75,76 @@ internal static class Program
 
         return errors.Count == 0 ? 0 : 1;
     }
+
+    private static int RunPlay(string[] args)
+    {
+        string? file = null;
+        var rules = "all";
+
+        for (var index = 1; index < args.Length; index++)
+        {
+            if (args[index] == "--rules")
+            {
+                if (index + 1 >= args.Length)
+                {
+                    return UsageError("play: --rules expects a value");
+                }
+
+                rules = args[++index];
+                continue;
+            }
+
+            if (args[index].StartsWith("--", StringComparison.Ordinal))
+            {
+                return UsageError($"play: unknown option '{args[index]}'");
+            }
+
+            if (file != null)
+            {
+                return UsageError("play expects one argument: <file.siq>");
+            }
+
+            file = args[index];
+        }
+
+        if (file == null)
+        {
+            return UsageError("play expects one argument: <file.siq>");
+        }
+
+        var ruleSets = GetRuleSets(rules);
+
+        if (ruleSets == null)
+        {
+            return UsageError($"play: unknown rules '{rules}', expected simple, classic or all");
+        }
+
+        var results = ruleSets
+            .Select(ruleSet => Player.Play(file, ruleSet.Name, ruleSet.Rules))
+            .ToArray();
+
+        var ok = results.All(result =>
+            result.Unsupported.Length == 0
+            && result.MissingMedia.Length == 0
+            && result.Errors.Length == 0
+            && !result.StepLimitHit);
+
+        var json = JsonSerializer.Serialize(new PlayReport(ok, results), JsonOptions);
+        using var output = Console.OpenStandardOutput();
+        using var writer = new StreamWriter(output);
+        writer.WriteLine(json);
+        writer.Flush();
+
+        return ok ? 0 : 1;
+    }
+
+    private static (string Name, GameRules Rules)[]? GetRuleSets(string rules) => rules switch
+    {
+        "simple" => new[] { ("simple", WellKnownGameRules.Simple) },
+        "classic" => new[] { ("classic", WellKnownGameRules.Classic) },
+        "all" => new[] { ("simple", WellKnownGameRules.Simple), ("classic", WellKnownGameRules.Classic) },
+        _ => null,
+    };
 
     private static int RunReemit(string[] args)
     {
@@ -128,6 +200,7 @@ internal static class Program
         usage:
           oracle dump <file.siq>
           oracle check <file.siq>
+          oracle play <file.siq> [--rules simple|classic|all]
           oracle reemit <in.siq> <out.siq>
           oracle content-xml <file.siq>
         """);
@@ -142,4 +215,6 @@ internal static class Program
     private sealed record CheckResult(bool Ok, CheckErrorDto[] Errors);
 
     private sealed record CheckErrorDto(string Code, string Path, string Value);
+
+    private sealed record PlayReport(bool Ok, PlayResult[] Results);
 }

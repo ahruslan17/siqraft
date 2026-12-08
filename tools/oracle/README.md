@@ -8,6 +8,8 @@
 ```
 oracle dump <file.siq>              # канонический дамп в stdout, docs/format/dump.md
 oracle check <file.siq>             # JSON {ok, errors[]}; exit 0 — ok, 1 — ошибки
+oracle play <file.siq> [--rules simple|classic|all]
+                                    # прогон движком SIGame, JSON; exit 0 — ok, 1 — ошибки
 oracle reemit <in.siq> <out.siq>    # загрузить SIDocument и сохранить в новый файл
 oracle content-xml <file.siq>       # сырые байты content.xml из архива
 ```
@@ -20,6 +22,51 @@ oracle content-xml <file.siq>       # сырые байты content.xml из а�
 ```
 
 Путь узла — индексы от корня пакета; `package.logo` — логотип пакета.
+
+## play
+
+`play` проходит пакет движком SIGame (`SIEngine` + `SIEngine.Core`) от начала до
+конца и пишет отчёт JSON:
+
+```json
+{"ok":false,"results":[{"rules":"simple","rounds":2,"questionsPlayed":22,"questionsTotal":24,
+"unsupported":["rounds[0].themes[0].questions[9]"],"finalPlayed":true,
+"missingMedia":["sample-boat-400x300.png"],"errors":[],"stepLimitHit":false}]}
+```
+
+- `--rules simple` — `WellKnownGameRules.Simple` (`Sequential`, без тем игры).
+- `--rules classic` — `WellKnownGameRules.Classic` (`SelectByPlayer`, с темами игры).
+  Это единственный классический набор в `WellKnownGameRules`; `Quiz` и `TurnTaking`
+  задают другие типы вопросов и для этой проверки не подходят.
+- `--rules all` (по умолчанию) — оба набора в одном отчёте.
+
+Движок играет с `PlaySpecials = true`. Обработчики-автоматы выбирают первый
+доступный вопрос, в финале удаляют темы до одной, а содержимое вопроса
+«докручивают» без ожидания таймеров. Защита от бесконечного цикла — лимит шагов
+`50 × questionsTotal + 1000`; если движок не дошёл до `None`, ставится
+`stepLimitHit`.
+
+Поля отчёта:
+
+- `rounds` — сколько раундов движок начал играть;
+- `questionsPlayed` — сколько вопросов дошло до `OnQuestionStart`;
+- `questionsTotal` — сколько вопросов с ценой не `-1` есть в пакете;
+- `unsupported` — пути вопросов, тип которых движок не поддерживает (нет скрипта);
+- `finalPlayed` — был ли сыгран вопрос финального раунда (`final`/`themeList`);
+- `missingMedia` — значения ссылок, для которых `TryGetMedia` вернул `null` (только
+  `ContentItem`, реально отданные обработчику: содержимое вопроса, ответа и
+  вариантов ответа; логотип пакета не проверяется);
+- `errors` — исключения движка;
+- `stepLimitHit` — сработала ли защита от бесконечного цикла.
+
+`ok` истинно, только если во всех прогонах пусты `unsupported`, `missingMedia`,
+`errors` и `stepLimitHit` ложно. `questionsPlayed < questionsTotal` нормально:
+финал играет один вопрос одной темы, а темы без имени или без вопросов
+пропускаются.
+
+Если у вопроса нет скрипта и его тип не поддерживается, он попадает в
+`unsupported` и всё равно играется скриптом по умолчанию для раунда — чтобы
+проверить остаток пакета, медиа и финал. Такой прогон остаётся `ok: false`.
 
 ## .NET SDK
 
@@ -58,10 +105,19 @@ make oracle SI_REPO=/path/to/SI
 ## Сборка и смоук
 
 ```bash
-make oracle        # dotnet build -c Release tools/oracle
-make oracle-smoke  # dump + check + reemit + сравнение дампов
+make oracle            # dotnet build -c Release tools/oracle
+make oracle-smoke      # dump + check + reemit + сравнение дампов
+make oracle-play-smoke # play на test.siq, SIGameTest*.siq и испорченной копии
 ```
 
 Смоук берёт `.siq` из клона SI:
 `test/Common/SIPackages.Tests/SIGameTestNew.siq`. Другой файл задаётся переменной
 `ORACLE_SMOKE_FILE`, другой клон — `SI_REPO`.
+
+`oracle-play-smoke` пишет отчёты в
+`/home/ruslan/personal/siqraft/Artifacts/T02b/` (переопределяется
+`PLAY_ARTIFACTS_DIR`). `test.siq` должен дать `ok: true`. `SIGameTest.siq` и
+`SIGameTestNew.siq` из SI содержат вопрос типа `custom` без скрипта, поэтому дают
+`ok: false` с `unsupported: ["rounds[0].themes[0].questions[9]"]`; смоук проверяет
+именно это. Испорченная копия получается удалением из ZIP одного медиа,
+на которое ссылается вопрос, и должна дать `missingMedia`.
