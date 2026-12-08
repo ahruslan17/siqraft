@@ -35,7 +35,7 @@ Prefer `path` in follow-up calls: it is human-readable and survives in logs.
 ## Tools
 
 - `op_<operation>` — one mutation from the operations registry. For example
-  `op_round_add`, `op_theme_add`, `op_question_add`, `op_question_set_price`,
+  `op_round_add`, `op_theme_add`, `op_question_add`, `op_question_setPrice`,
   `op_media_add`, `op_batch`. The schema is the operation's own schema.
   Descriptions end with “Changes the open package.”
 - `op_batch` — applies several operations atomically in order. If one fails,
@@ -90,12 +90,12 @@ Default question type is the empty string `""` (normal question). Other types:
 - `noRisk` — wrong answers do not lose points.
 - `forAll` — every player answers.
 
-`op_question_set_type` takes `type` and `typeParams`. Type parameters depend on
-the type (`theme`, `price`, `question`, `answer`, `options`); read
-`op_question_set_type`'s schema and the current question with `get_node`
-before changing a special question. `op_question_set_content` and
-`op_question_set_answers` change text and answers. `op_question_set_price`
-changes the price.
+`op_question_setType` takes only `type`. Type-specific parameters are set with
+`op_question_setTypeParams`: `theme`, `price`, `selectionMode`,
+`completionMode`, `stakeVisibility`. Read that tool's schema and the current
+question with `get_node` before changing a special question.
+`op_question_setContent` and `op_question_setAnswers` change text and answers.
+`op_question_setPrice` changes the price.
 
 ## Writing good questions for “Svoya Igra”
 
