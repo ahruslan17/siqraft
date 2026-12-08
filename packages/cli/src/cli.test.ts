@@ -1,0 +1,284 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const CLI = fileURLToPath(new URL('../dist/main.js', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../../fixtures/si/test.siq', import.meta.url));
+
+interface RunResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+interface ErrorBody {
+  readonly ok: false;
+  readonly error: { readonly code: string; readonly message: string };
+}
+
+interface RunOptions {
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
+}
+
+function run(args: readonly string[], options: RunOptions = {}): Promise<RunResult> {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      [CLI, ...args],
+      {
+        cwd: options.cwd,
+        env: { ...process.env, LANG: 'C.UTF-8', ...options.env },
+        encoding: 'utf8',
+      },
+      (error, stdout, stderr) => {
+        resolve({
+          code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
+          stdout,
+          stderr,
+        });
+      },
+    );
+  });
+}
+
+function parseJson<T>(result: RunResult): T {
+  return JSON.parse(result.stdout) as T;
+}
+
+let dir: string;
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'siqraft-cli-'));
+});
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('siqraft CLI', () => {
+  it('prints the version and help', async () => {
+    const version = await run(['--version']);
+    expect(version.code).toBe(0);
+    expect(version.stdout.trim()).toBe('0.0.0');
+
+    const help = await run(['--help']);
+    expect(help.code).toBe(0);
+    expect(help.stdout).toContain('new');
+    expect(help.stdout).toContain('info');
+    expect(help.stdout).toContain('validate');
+
+    const noArgs = await run([]);
+    expect(noArgs.code).toBe(2);
+    expect(noArgs.stdout).toContain('Usage: siqraft');
+  });
+
+  it('shows package info in both modes', async () => {
+    const human = await run(['info', FIXTURE]);
+    expect(human.code).toBe(0);
+    expect(human.stderr).toBe('');
+    expect(human.stdout).toContain('Пакет: test');
+
+    const json = await run(['info', FIXTURE, '--json']);
+    expect(json.code).toBe(0);
+    expect(json.stderr).toBe('');
+    expect(parseJson(json)).toMatchSnapshot('info-json');
+
+    const repeated = await run(['info', FIXTURE, '--json']);
+    expect(repeated.stdout).toBe(json.stdout);
+  });
+
+  it('prints the tree and honours --depth', async () => {
+    const human = await run(['tree', FIXTURE]);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toMatchSnapshot('tree-human');
+    expect(human.stdout).toContain('[видео]');
+
+    const depthThree = await run(['tree', FIXTURE, '--json']);
+    expect(depthThree.code).toBe(0);
+    expect(parseJson(depthThree)).toMatchSnapshot('tree-json-depth3');
+
+    const depthOne = await run(['tree', FIXTURE, '--depth', '1', '--json']);
+    expect(depthOne.code).toBe(0);
+    expect(parseJson(depthOne)).toMatchSnapshot('tree-json-depth1');
+
+    const invalid = await run(['tree', FIXTURE, '--depth', '4', '--json']);
+    expect(invalid.code).toBe(2);
+    expect(parseJson<ErrorBody>(invalid).error.code).toBe('args.depth');
+  });
+
+  it('shows one node by path', async () => {
+    const human = await run(['show', FIXTURE, 'r1.t1.q1']);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('Вопрос r1.t1.q1');
+
+    const json = await run(['show', FIXTURE, 'r1.t1.q1', '--json']);
+    expect(json.code).toBe(0);
+    expect(parseJson(json)).toMatchSnapshot('show-json');
+
+    const missing = await run(['show', FIXTURE, 'r9', '--json']);
+    expect(missing.code).toBe(2);
+    expect(parseJson<ErrorBody>(missing).error.code).toBe('node.notFound');
+  });
+
+  it('searches package text', async () => {
+    const human = await run(['search', FIXTURE, 'answer']);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('r1.t1.q1 [answer]');
+
+    const json = await run(['search', FIXTURE, 'answer', '--json']);
+    expect(json.code).toBe(0);
+    expect(parseJson(json)).toMatchSnapshot('search-json');
+  });
+
+  it('lists media', async () => {
+    const human = await run(['media', FIXTURE]);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('Images/');
+
+    const json = await run(['media', FIXTURE, '--json']);
+    expect(json.code).toBe(0);
+    expect(parseJson(json)).toMatchSnapshot('media-json');
+  });
+
+  it('prints statistics', async () => {
+    const human = await run(['stats', FIXTURE]);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('Цены по раундам:');
+
+    const json = await run(['stats', FIXTURE, '--json']);
+    expect(json.code).toBe(0);
+    expect(parseJson(json)).toMatchSnapshot('stats-json');
+  });
+
+  it('validates with localized issues and exit code 1 on errors', async () => {
+    const json = await run(['validate', FIXTURE, '--json']);
+    expect(json.code).toBe(0);
+    expect(parseJson(json)).toMatchSnapshot('validate-json');
+
+    const ru = await run(['validate', FIXTURE, '--lang', 'ru']);
+    expect(ru.code).toBe(0);
+    expect(ru.stdout).toMatchSnapshot('validate-human-ru');
+
+    const en = await run(['validate', FIXTURE, '--lang', 'en']);
+    expect(en.code).toBe(0);
+    expect(en.stdout).toContain('warning:');
+
+    const fromRuLang = await run(['validate', FIXTURE], { env: { LANG: 'ru_RU.UTF-8' } });
+    expect(fromRuLang.stdout).toContain('предупреждение');
+
+    const fromOtherLang = await run(['validate', FIXTURE], { env: { LANG: 'C.UTF-8' } });
+    expect(fromOtherLang.stdout).toContain('warning:');
+
+    const badLang = await run(['validate', FIXTURE, '--lang', 'de', '--json']);
+    expect(badLang.code).toBe(2);
+    expect(parseJson<ErrorBody>(badLang).error.code).toBe('args.lang');
+  });
+
+  it('creates packages with new and reads them back', async () => {
+    const created = await run(['new', 'created.siq', '--json'], { cwd: dir });
+    expect(created.code).toBe(0);
+    expect(parseJson(created)).toEqual({ ok: true, path: 'created.siq', name: 'created' });
+
+    const info = await run(['info', 'created.siq', '--json'], { cwd: dir });
+    expect(info.code).toBe(0);
+    expect(parseJson<{ name: string; version: number }>(info)).toMatchObject({
+      name: 'created',
+      version: 5,
+    });
+
+    const tree = await run(['tree', 'created.siq', '--json'], { cwd: dir });
+    expect(tree.code).toBe(0);
+    expect(parseJson<{ title: string; children: unknown[] }>(tree)).toMatchObject({
+      title: 'created',
+      children: [],
+    });
+
+    const validate = await run(['validate', 'created.siq', '--json'], { cwd: dir });
+    expect(validate.code).toBe(1);
+    expect(parseJson<Array<{ code: string; severity: string }>>(validate)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'package.noPlayableQuestions', severity: 'error' }),
+      ]),
+    );
+
+    const human = await run(['new', 'named.siq', '--name', 'Пакет'], { cwd: dir });
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('Создан пакет named.siq');
+
+    const existing = await run(['new', 'created.siq', '--json'], { cwd: dir });
+    expect(existing.code).toBe(2);
+    expect(parseJson<ErrorBody>(existing).error.code).toBe('output.exists');
+
+    const forced = await run(['new', 'created.siq', '--force', '--json'], { cwd: dir });
+    expect(forced.code).toBe(0);
+    expect(parseJson<{ ok: boolean; name: string }>(forced)).toMatchObject({
+      ok: true,
+      name: 'created',
+    });
+  });
+
+  it('runs every read command on a package created by new', async () => {
+    const created = await run(['new', 'commands.siq', '--json'], { cwd: dir });
+    expect(created.code).toBe(0);
+
+    const commands: ReadonlyArray<readonly string[]> = [
+      ['info', 'commands.siq'],
+      ['tree', 'commands.siq', '--depth', '1'],
+      ['show', 'commands.siq', 'pkg'],
+      ['search', 'commands.siq', 'anything'],
+      ['media', 'commands.siq'],
+      ['stats', 'commands.siq'],
+    ];
+
+    for (const command of commands) {
+      const human = await run(command, { cwd: dir });
+      expect(human.code, command.join(' ')).toBe(0);
+      const json = await run([...command, '--json'], { cwd: dir });
+      expect(json.code, `${command.join(' ')} --json`).toBe(0);
+    }
+
+    for (const lang of ['ru', 'en']) {
+      const validate = await run(['validate', 'commands.siq', '--lang', lang], { cwd: dir });
+      expect(validate.code, `validate --lang ${lang}`).toBe(1);
+      const validateJson = await run(['validate', 'commands.siq', '--json'], { cwd: dir });
+      expect(validateJson.code).toBe(1);
+    }
+  });
+
+  it('uses exit code 3 for read errors', async () => {
+    const missing = await run(['info', join(dir, 'missing.siq'), '--json']);
+    expect(missing.code).toBe(3);
+    expect(parseJson<ErrorBody>(missing).error.code).toBe('io.ENOENT');
+
+    const brokenPath = join(dir, 'broken.siq');
+    await writeFile(brokenPath, 'not a zip');
+    const broken = await run(['validate', brokenPath, '--json']);
+    expect(broken.code).toBe(3);
+    expect(parseJson<ErrorBody>(broken).error.code).toBe('siq.notZip');
+  });
+
+  it('uses exit code 2 for invalid arguments', async () => {
+    const unknown = await run(['info', FIXTURE, '--bogus', '--json']);
+    expect(unknown.code).toBe(2);
+    expect(parseJson<ErrorBody>(unknown).error.code).toBe('args.commander.unknownOption');
+
+    const missingArgument = await run(['info', '--json']);
+    expect(missingArgument.code).toBe(2);
+    expect(parseJson<ErrorBody>(missingArgument).error.code).toBe('args.commander.missingArgument');
+  });
+
+  it('prints a stack trace only with --debug', async () => {
+    const plain = await run(['info', join(dir, 'missing.siq')]);
+    expect(plain.code).toBe(3);
+    expect(plain.stderr).not.toContain('\n    at ');
+
+    const debug = await run(['info', join(dir, 'missing.siq'), '--debug']);
+    expect(debug.code).toBe(3);
+    expect(debug.stderr).toContain('\n    at ');
+  });
+});

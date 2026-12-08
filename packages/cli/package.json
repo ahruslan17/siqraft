@@ -5,6 +5,9 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "siqraft": "dist/main.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -12,6 +15,11 @@
     }
   },
   "scripts": {
+    "build": "tsc -b",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@siqraft/core": "0.0.0",
+    "commander": "15.1.0"
   }
 }
