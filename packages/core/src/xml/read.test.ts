@@ -534,7 +534,9 @@ describe('content params (content-xml.md §5)', () => {
   });
 
   it('reads v4 input through the upgrade instead of failing', () => {
-    const question = firstQuestion('<questions><question type="auction" /></questions>');
+    const question = firstQuestion(
+      '<questions><question><type name="auction" /><scenario><atom>x</atom></scenario></question></questions>',
+    );
     expect(question?.type).toBe('stake');
   });
 });

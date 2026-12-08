@@ -183,6 +183,17 @@ describe('v4 question upgrade (content-xml.md §9)', () => {
     expect(question.params).toEqual([contentParam('question', [textItem('Body')])]);
   });
 
+  it('keeps a legacy type attribute in a v5 file without v4 elements', () => {
+    const question = readQuestion('<question price="100" type="auction" />', '5');
+    expect(question.type).toBe('auction');
+    expect(question.params).toEqual([]);
+  });
+
+  it('applies ConvertType to question@type in a v5 file', () => {
+    expect(readQuestion('<question price="100" type="withButton" />', '5').type).toBe('simple');
+    expect(readQuestion('<question price="100" type="forYourself" />', '5').type).toBe('noRisk');
+  });
+
   it('maps atom types to v5 content items and placements', () => {
     const question = readQuestion(
       '<question price="100"><scenario>' +

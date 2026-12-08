@@ -25,9 +25,9 @@ import {
   type XmlNode,
 } from './tree.js';
 import {
+  convertQuestionTypeAlias,
   upgradeV4Question,
   upgradeV4RoundType,
-  V4_QUESTION_TYPES,
   type V4Atom,
   type V4TypeParam,
 } from './v4.js';
@@ -426,19 +426,16 @@ function readQuestion(
   const price = intAttribute(node, 'price', 0, state, path, '');
   const scriptNode = firstChild(node, 'script');
   const paramsNode = firstChild(node, 'params');
-  let type = rawType;
+  let type = convertQuestionTypeAlias(rawType);
   let params = paramsNode === undefined ? [] : readParams(paramsNode, state, path, 'params.');
 
-  if (upgradeMode || V4_QUESTION_TYPES.has(rawType) || hasV4Elements) {
+  // Question.cs:222-225: Upgrade runs only for version < 5 or v4 elements; a
+  // legacy name in `question@type` alone is not an upgrade trigger.
+  if (upgradeMode || hasV4Elements) {
     // Question.cs:118-177 reads `<type name>` separately from `question@type`;
     // v4 stores the type in the element, so an absent element means `simple`.
     const lastTypeNode = typeNodes[typeNodes.length - 1];
-    const typeName =
-      lastTypeNode !== undefined
-        ? stringAttribute(lastTypeNode, 'name')
-        : V4_QUESTION_TYPES.has(rawType)
-          ? rawType
-          : 'simple';
+    const typeName = lastTypeNode !== undefined ? stringAttribute(lastTypeNode, 'name') : 'simple';
     const upgraded = upgradeV4Question(
       {
         price,

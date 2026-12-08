@@ -1,20 +1,15 @@
 import type { ContentItem, Param } from '../model/index.js';
 
 /**
- * v4 question/round input names (docs/format/content-xml.md §4, §9) whose
- * reading requires the upgrade implemented by ticket C03.
+ * Question/round names converted by SIPackages regardless of the package
+ * version (docs/format/content-xml.md §4, §9). The actual v4→v5 upgrade runs
+ * only for `version < 5` or when v4 elements are present (ticket C03).
  */
-export const V4_QUESTION_TYPES: ReadonlySet<string> = new Set([
-  'auction',
-  'cat',
-  'bagcat',
-  'sponsored',
-  'withButton',
-  'forYourself',
-  'simple',
+export const LEGACY_TYPE_ALIASES: ReadonlyMap<string, string> = new Map([
+  // Question.cs:230-235 (`ConvertType`).
+  ['withButton', 'simple'],
+  ['forYourself', 'noRisk'],
 ]);
-
-export const V4_ROUND_TYPES: ReadonlySet<string> = new Set(['table', 'themeList']);
 
 /** Round.cs:102-107 (`ConvertType`). Applied to every file, v4 or v5. */
 export function upgradeV4RoundType(type: string): string {
@@ -25,6 +20,11 @@ export function upgradeV4RoundType(type: string): string {
     return 'final';
   }
   return type;
+}
+
+/** Question.cs:230-235 (`ConvertType`), applied to `question@type` on every read. */
+export function convertQuestionTypeAlias(type: string): string {
+  return LEGACY_TYPE_ALIASES.get(type) ?? type;
 }
 
 export interface V4TypeParam {
@@ -60,11 +60,6 @@ export interface LegacyNumberSet {
 }
 
 const LEGACY_NUMBER_SET = /\[(\d+);(\d+)\](?:\/(\d+))?/;
-const LEGACY_TYPE_ALIASES: ReadonlyMap<string, string> = new Map([
-  // Question.cs:230-235 (`ConvertType`).
-  ['withButton', 'simple'],
-  ['forYourself', 'noRisk'],
-]);
 
 /**
  * `NumberSetTypeConverter.ParseNumberSet` (TypeConverters/NumberSetTypeConverter.cs:40-72):
@@ -173,7 +168,7 @@ export function upgradeV4Question(
     return { type: '', params };
   }
 
-  const legacyType = LEGACY_TYPE_ALIASES.get(input.typeName) ?? input.typeName;
+  const legacyType = convertQuestionTypeAlias(input.typeName);
   let type: string;
 
   switch (legacyType) {
