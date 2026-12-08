@@ -115,7 +115,14 @@ const validCases: Record<MethodName, Case> = {
     result: { sessionId: 's1' },
   },
   'agent.prompt': {
-    params: { sessionId: 's1', prompt: [{ type: 'text', text: 'Add a round' }] },
+    params: {
+      sessionId: 's1',
+      prompt: [{ type: 'text', text: 'Add a round' }],
+      context: {
+        selected: { path: 'r1.t1.q1' },
+        mentions: [{ id: 'n3' }],
+      },
+    },
     result: { stopReason: 'end_turn', group: 'turn-1-abc' },
   },
   'agent.cancel': {
@@ -160,7 +167,14 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   ],
   'agent.list': [{ unknown: true }],
   'agent.start': [{}],
-  'agent.prompt': [{ sessionId: 's1', prompt: 'hello' }],
+  'agent.prompt': [
+    { sessionId: 's1', prompt: 'hello' },
+    {
+      sessionId: 's1',
+      prompt: [{ type: 'text', text: 'Add a round' }],
+      context: { selected: { id: 'n1', path: 'r1' } },
+    },
+  ],
   'agent.cancel': [{ sessionId: '' }],
   'agent.permission.answer': [
     { sessionId: 's1', requestId: 'r1', outcome: { outcome: 'selected' } },

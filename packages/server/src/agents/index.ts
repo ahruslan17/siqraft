@@ -3,6 +3,8 @@ export {
   DEFAULT_PERMISSION_TIMEOUT_MS,
   type AgentManagerBridge,
   type AgentManagerOptions,
+  type PackageTreeProvider,
+  type PromptContext,
   type SpawnAgent,
 } from './manager.js';
 export { AgentError, type AgentErrorCode } from './errors.js';

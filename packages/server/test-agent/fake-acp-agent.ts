@@ -5,6 +5,7 @@
  * A scenario is a JSON array of step strings, or `{ "steps": [...] }`:
  *
  * - `say <text>` — one `agent_message_chunk`;
+ * - `echo` — one `agent_message_chunk` with the received prompt blocks as JSON;
  * - `plan <json>` — `plan` update with an array of plan entries;
  * - `tool <mcpTool> <jsonArgs>` — calls the tool on one of the session MCP
  *   servers and reports `tool_call` / `tool_call_update`;
@@ -18,8 +19,8 @@
  * - `end <stopReason>` — ends the turn with that stop reason.
  *
  * The scenario comes from the file in `FAKE_AGENT_SCRIPT` (re-read every turn)
- * or from the first prompt starting with `#script:<json>`. Without a scenario
- * a turn just ends with `end_turn`.
+ * or from a prompt line starting with `#script:<json>` (context blocks may go
+ * first). Without a scenario a turn just ends with `end_turn`.
  */
 import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
@@ -39,6 +40,7 @@ const STOP_REASONS: ReadonlySet<string> = new Set([
 
 type Step =
   | { kind: 'say'; text: string }
+  | { kind: 'echo' }
   | { kind: 'plan'; entries: acp.PlanEntry[] }
   | { kind: 'tool'; tool: string; args: Record<string, unknown> }
   | {
@@ -95,6 +97,8 @@ function parseStep(line: string): Step {
   switch (command) {
     case 'say':
       return { kind: 'say', text: rest };
+    case 'echo':
+      return { kind: 'echo' };
     case 'plan': {
       const entries: unknown = JSON.parse(rest);
       if (!Array.isArray(entries)) {
@@ -252,6 +256,7 @@ async function runSteps(
   client: acp.AgentContext,
   signal: AbortSignal,
   toolCallIds: { next: number },
+  prompt: acp.ContentBlock[],
 ): Promise<acp.StopReason | null> {
   for (const step of stepList) {
     switch (step.kind) {
@@ -259,6 +264,12 @@ async function runSteps(
         await notifyUpdate(client, session.id, {
           sessionUpdate: 'agent_message_chunk',
           content: { type: 'text', text: step.text },
+        });
+        break;
+      case 'echo':
+        await notifyUpdate(client, session.id, {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: JSON.stringify(prompt) },
         });
         break;
       case 'plan':
@@ -343,8 +354,9 @@ function scenarioForTurn(session: SessionState, promptText: string): Step[] {
   if (scriptFromEnv !== undefined && scriptFromEnv !== '') {
     return parseScenario(readFileSync(scriptFromEnv, 'utf8'));
   }
-  if (promptText.startsWith(SCRIPT_PREFIX)) {
-    const scenario = parseScenario(promptText.slice(SCRIPT_PREFIX.length));
+  const scriptLine = promptText.split('\n').find((line) => line.startsWith(SCRIPT_PREFIX));
+  if (scriptLine !== undefined) {
+    const scenario = parseScenario(scriptLine.slice(SCRIPT_PREFIX.length));
     session.scenario = scenario;
     return scenario;
   }
@@ -358,7 +370,10 @@ const app = acp.agent({ name: 'fake-acp-agent' });
 
 app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
   protocolVersion: params.protocolVersion,
-  agentCapabilities: {},
+  agentCapabilities:
+    process.env['FAKE_AGENT_EMBEDDED_CONTEXT'] === 'false'
+      ? {}
+      : { promptCapabilities: { embeddedContext: true } },
   agentInfo: { name: 'fake-acp-agent', version: '0.0.0' },
 }));
 
@@ -384,7 +399,14 @@ app.onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {
   session.cancel = controller;
   try {
     const stepList = scenarioForTurn(session, textOf(params.prompt));
-    const stopReason = await runSteps(stepList, session, client, controller.signal, { next: 0 });
+    const stopReason = await runSteps(
+      stepList,
+      session,
+      client,
+      controller.signal,
+      { next: 0 },
+      params.prompt,
+    );
     return { stopReason: stopReason ?? 'end_turn' };
   } catch (error) {
     if (error instanceof CancelledError) {

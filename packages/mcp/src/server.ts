@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { ApplyReport, McpBackend, SaveReport } from './backend.js';
 import type { IssueView } from './issues.js';
+import { GUIDE_HINT, registerPrompts } from './prompts.js';
 import type { CreatedRefView, NodeRefView } from './refs.js';
 import {
   opToolDefinitions,
@@ -241,92 +242,6 @@ function registerResources(server: McpServer, backend: McpBackend): void {
   );
 }
 
-const guideHint = 'Read the resource siqraft://guide first. Use get_tree before editing.';
-
-function promptResult(text: string): {
-  messages: Array<{ role: 'user'; content: { type: 'text'; text: string } }>;
-} {
-  return { messages: [{ role: 'user', content: { type: 'text', text } }] };
-}
-
-function registerPrompts(server: McpServer): void {
-  server.registerPrompt(
-    'generate_theme',
-    {
-      title: 'Generate a theme',
-      description: 'Draft a theme with questions for the open package.',
-      argsSchema: z.strictObject({
-        theme: z.string(),
-        questions: z.string().optional(),
-      }),
-    },
-    ({ theme, questions }) =>
-      promptResult(
-        `Write a SIGame theme named "${theme}" with ${questions ?? 'five'} questions for the open package. ` +
-          `Prices must grow by difficulty, each question has exactly one right answer, and each fact must have a source. ` +
-          `${guideHint} Add the theme and questions with the op_* tools, then call validate.`,
-      ),
-  );
-
-  server.registerPrompt(
-    'check_facts',
-    {
-      title: 'Check facts',
-      description: 'Review factual claims in the open package.',
-      argsSchema: z.strictObject({ scope: z.string().optional() }),
-    },
-    ({ scope }) =>
-      promptResult(
-        `Check every factual claim in ${scope ?? 'the open package'} and list claims that are wrong, ambiguous or unsourced. ` +
-          `Do not edit anything yet. ${guideHint} Use get_tree and get_node to read questions.`,
-      ),
-  );
-
-  server.registerPrompt(
-    'find_duplicates',
-    {
-      title: 'Find duplicates',
-      description: 'Find duplicate or near-duplicate questions and answers.',
-      argsSchema: z.strictObject({ scope: z.string().optional() }),
-    },
-    ({ scope }) =>
-      promptResult(
-        `Find duplicate and near-duplicate questions in ${scope ?? 'the open package'}: the same answer, the same wording or the same fact. ` +
-          `Report pairs with paths and propose a fix. ${guideHint}`,
-      ),
-  );
-
-  server.registerPrompt(
-    'balance_prices',
-    {
-      title: 'Balance prices',
-      description: 'Check that prices grow with difficulty inside each theme.',
-      argsSchema: z.strictObject({ round: z.string().optional() }),
-    },
-    ({ round }) =>
-      promptResult(
-        `Check price balance in ${round ?? 'every round'} of the open package. ` +
-          `In a standard round, price must match difficulty and not repeat within a theme. ` +
-          `Report problems with paths, then apply op_question_set_price fixes and call validate. ${guideHint}`,
-      ),
-  );
-
-  server.registerPrompt(
-    'import_from_text',
-    {
-      title: 'Import questions from text',
-      description: 'Turn pasted text into package operations.',
-      argsSchema: z.strictObject({ text: z.string() }),
-    },
-    ({ text }) =>
-      promptResult(
-        `Turn this text into SIGame questions for the open package. ` +
-          `Keep the original facts, split it into themes or questions only where it is unambiguous, and cite the source. ` +
-          `${guideHint} Then add them with the op_* tools and call validate.\n\n${text}`,
-      ),
-  );
-}
-
 /**
  * Builds the MCP server over any backend. Live and file backends share the
  * same definitions; `save` appears only when the backend implements it.
@@ -338,7 +253,7 @@ export function createMcpServer(backend: McpBackend): McpServer {
     {
       instructions:
         `Edit the SIGame package "${info.name}" (${info.path}) through ops. ` +
-        `${guideHint} Finish with validate; save only writes the file.`,
+        `${GUIDE_HINT} Finish with validate; save only writes the file.`,
     },
   );
 

@@ -1,7 +1,7 @@
 import type * as acp from '@agentclientprotocol/sdk';
 import type { MethodParams, MethodResult } from '@siqraft/protocol';
 
-import type { AgentManager } from './manager.js';
+import type { AgentManager, PromptContext } from './manager.js';
 
 export type AgentMethodName =
   | 'agent.list'
@@ -26,10 +26,14 @@ export function agentMethods(manager: AgentManager): AgentMethodHandlers {
     'agent.start': async ({ profileId, docId }) => ({
       sessionId: await manager.startByProfileId(profileId, docId),
     }),
-    'agent.prompt': async ({ sessionId, prompt }) => {
+    'agent.prompt': async ({ sessionId, prompt, context }) => {
       // ACP may add content block types; the protocol schema keeps them loose,
       // so they are forwarded to the agent verbatim.
-      const result = await manager.prompt(sessionId, prompt as unknown as acp.ContentBlock[]);
+      const result = await manager.prompt(
+        sessionId,
+        prompt as unknown as acp.ContentBlock[],
+        context as PromptContext | undefined,
+      );
       return { stopReason: result.stopReason, group: result.group };
     },
     'agent.cancel': async ({ sessionId }) => {

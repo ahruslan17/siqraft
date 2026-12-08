@@ -33,6 +33,15 @@ const AgentInstallTextSchema = z.strictObject({
   en: z.string(),
 });
 
+/**
+ * Package nodes the user points the agent at (A08). The server turns them into
+ * a text resource block with breadcrumbs, ids and a brief package tree.
+ */
+export const AgentPromptContextSchema = z.strictObject({
+  selected: NodeRefSchema.optional(),
+  mentions: z.array(NodeRefSchema).optional(),
+});
+
 /** Launch data for a built-in or custom agent profile. */
 const AgentProfileSchema = z.strictObject({
   id: z.string().min(1),
@@ -187,6 +196,7 @@ export const METHODS = {
     params: z.strictObject({
       sessionId: SessionIdSchema,
       prompt: z.array(ContentBlockSchema),
+      context: AgentPromptContextSchema.optional(),
     }),
     result: z.strictObject({
       stopReason: StopReasonSchema,

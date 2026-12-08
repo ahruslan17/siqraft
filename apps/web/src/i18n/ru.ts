@@ -198,8 +198,13 @@ export const ru = {
   qtTheme: 'Сгенерировать тему',
   qtFacts: 'Проверить факты',
   qtDupes: 'Найти дубли',
+  qtBalance: 'Выровнять сложность',
+  qtImport: 'Импорт из текста',
   composerPlaceholder: 'Задание агенту. @ — упомянуть узел',
   mention: 'Узел в промпте',
+  chatMentionList: 'Упомянуть узел',
+  chatMentionRemove: 'Убрать упоминание',
+  chatMentionSelected: 'Выбранный узел',
   send: 'Отправить',
 
   editorTitle: 'Редактор узла',
