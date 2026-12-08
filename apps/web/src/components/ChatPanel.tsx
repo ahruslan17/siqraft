@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { TreeNode } from '@siqraft/core';
+import { opNameFromToolName } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
 import type { SelectedNode } from '../store/nodes.js';
@@ -145,7 +146,7 @@ function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
       <span className={styles.toolIcon}>
         <Icon name="layers" size={12} />
       </span>
-      <span className={styles.toolName}>{item.name}</span>
+      <span className={styles.toolName}>{opNameFromToolName(item.name)}</span>
       {label === null ? null : row === undefined ? (
         <span className={styles.toolArg}>→ {label}</span>
       ) : (

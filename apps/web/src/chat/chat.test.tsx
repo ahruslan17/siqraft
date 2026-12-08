@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { EventHandlers, MethodParams, MethodResult } from '@siqraft/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BackendError } from '../backend/types.js';
 import { ChatPanel } from '../components/ChatPanel.js';
 import { I18nProvider } from '../i18n/index.js';
 import { ChatStore } from './chat-store.js';
@@ -33,6 +34,7 @@ class FakeChatBackend implements ChatBackend {
   readonly prompts: MethodParams<'agent.prompt'>[] = [];
   readonly cancels: MethodParams<'agent.cancel'>[] = [];
   profilesCalls = 0;
+  promptFailure: Error | null = null;
   private readonly handlers = new Set<UpdateHandler>();
   private resolvePrompt: ((value: PromptResult) => void) | null = null;
 
@@ -69,6 +71,9 @@ class FakeChatBackend implements ChatBackend {
 
   'agent.prompt'(params: MethodParams<'agent.prompt'>): Promise<MethodResult<'agent.prompt'>> {
     this.prompts.push(params);
+    if (this.promptFailure !== null) {
+      return Promise.reject(this.promptFailure);
+    }
     return new Promise<PromptResult>((resolve) => {
       this.resolvePrompt = resolve;
     });
@@ -169,7 +174,8 @@ describe('ChatPanel', () => {
     expect(screen.getByText('тему')).toBeTruthy();
     expect(screen.getByText('Прочитать пакет')).toBeTruthy();
     expect(screen.getByText('Добавить вопрос')).toBeTruthy();
-    expect(screen.getByText('op_question_add')).toBeTruthy();
+    expect(screen.getByText('question.add')).toBeTruthy();
+    expect(screen.queryByText('op_question_add')).toBeNull();
     expect(screen.getByText('→ r1.t1')).toBeTruthy();
     expect(screen.getByTitle('Выполняется')).toBeTruthy();
 
@@ -208,6 +214,23 @@ describe('ChatPanel', () => {
     await waitFor(() => {
       expect(screen.queryByText('Агент думает…')).toBeNull();
     });
+
+    store.dispose();
+  });
+
+  it('shows the agent failure reason under a clear heading', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.promptFailure = new BackendError('agent.exited', 'Agent process exited with code 1');
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.keyboard('{Enter}');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Агент отключился');
+    expect(alert.textContent).toContain('Agent process exited with code 1');
 
     store.dispose();
   });

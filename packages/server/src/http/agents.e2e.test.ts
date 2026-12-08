@@ -208,4 +208,48 @@ describe('agent over WebSocket', () => {
     const stopped = await client.request('agent.stop', { sessionId });
     expect(stopped.error).toBeUndefined();
   }, 20_000);
+
+  it('returns stable codes with the reason when an agent fails', async () => {
+    const { client } = await startHarness();
+    const created = resultOf<{ docId: string }>(
+      await client.request('doc.new', { name: 'Failure package' }),
+    );
+    const docId = created.docId;
+
+    const missing = await client.request('agent.start', { profileId: 'missing', docId });
+    expect(missing.error?.data).toMatchObject({ code: 'agent.notFound' });
+    expect(missing.error?.message).toContain('missing');
+
+    const crashing = resultOf<{ profile: { id: string } }>(
+      await client.request('agent.saveCustom', {
+        name: 'Crash on start',
+        command: process.execPath,
+        args: ['-e', 'process.exit(1)'],
+      }),
+    );
+    const failed = await client.request('agent.start', {
+      profileId: crashing.profile.id,
+      docId,
+    });
+    expect(failed.error?.data).toMatchObject({ code: 'agent.startFailed' });
+    expect(failed.error?.message).not.toBe('');
+
+    const fake = resultOf<{ profile: { id: string } }>(
+      await client.request('agent.saveCustom', {
+        name: 'Fake ACP',
+        command: process.execPath,
+        args: ['--experimental-strip-types', AGENT],
+      }),
+    );
+    const started = resultOf<{ sessionId: string }>(
+      await client.request('agent.start', { profileId: fake.profile.id, docId }),
+    );
+    await client.request('agent.stop', { sessionId: started.sessionId });
+    const exited = await client.request('agent.prompt', {
+      sessionId: started.sessionId,
+      prompt: [{ type: 'text', text: 'still there?' }],
+    });
+    expect(exited.error?.data).toMatchObject({ code: 'agent.exited' });
+    expect(exited.error?.message).toContain('Unknown agent session');
+  }, 20_000);
 });

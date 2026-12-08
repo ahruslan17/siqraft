@@ -466,6 +466,12 @@ function classify(error: unknown, fallback: ChatError['text']): ChatError {
     if (error.code === 'rpc.disconnected' || error.code === 'rpc.closed') {
       return { text: 'chatAgentDisconnected', detail: error.message };
     }
+    if (error.code === 'agent.notFound') {
+      return { text: 'chatAgentNotFound', detail: error.message };
+    }
+    if (error.code === 'agent.exited') {
+      return { text: 'chatAgentDisconnected', detail: error.message };
+    }
     if (error.code === 'agent.unsupported') {
       return { text: 'chatInProcess', detail: null };
     }

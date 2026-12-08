@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { demoPackageBytes } from './demo-package.js';
+
 /**
  * A05 end-to-end: the real `siqraft serve` with a custom profile that launches
  * the scriptable fake ACP agent from A01. The agent adds one question through
@@ -18,7 +20,6 @@ const CLI = fileURLToPath(new URL('../../../packages/cli/dist/main.js', import.m
 const FAKE_AGENT = fileURLToPath(
   new URL('../../../packages/server/test-agent/fake-acp-agent.ts', import.meta.url),
 );
-const PACKAGE = fileURLToPath(new URL('../../../fixtures/si/test.siq', import.meta.url));
 
 const SCENARIO = [
   'say Сейчас посмотрю пакет и добавлю вопрос.',
@@ -29,9 +30,9 @@ const SCENARIO = [
   ])}`,
   `tool op_question_add ${JSON.stringify({
     theme: { path: 'r1.t1' },
-    price: 100,
-    text: 'Какой город называют «городом ста шпилей»?',
-    answers: ['Прага'],
+    price: 600,
+    text: 'Какой пражский мост украшают тридцать статуй?',
+    answers: ['Карлов мост'],
   })}`,
   'say Добавил вопрос про Прагу в тему и проверил пакет.',
   'end end_turn',
@@ -43,6 +44,8 @@ let baseUrl = '';
 
 async function startServer(): Promise<string> {
   dataDir = await mkdtemp(join(tmpdir(), 'siqraft-a05-'));
+  const packageFile = join(dataDir, 'prague.siq');
+  await writeFile(packageFile, demoPackageBytes());
   const scenarioFile = join(dataDir, 'scenario.json');
   await writeFile(scenarioFile, `${JSON.stringify(SCENARIO, null, 2)}\n`, 'utf8');
   const agentsDir = join(dataDir, 'siqraft');
@@ -63,7 +66,7 @@ async function startServer(): Promise<string> {
     'utf8',
   );
 
-  const child = spawn(process.execPath, [CLI, 'serve', PACKAGE, '--no-open'], {
+  const child = spawn(process.execPath, [CLI, 'serve', packageFile, '--no-open'], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -105,6 +108,7 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await prepare(page, theme);
   await page.goto(baseUrl);
   await expect(page.getByTestId('editor-pane')).toBeVisible();
+  await page.getByTestId('tree-question-r1.t1.q3').click();
 
   const agent = page.getByLabel('Агент', { exact: true });
   await expect(agent.locator('option', { hasText: 'Fake ACP' })).toHaveCount(1);
@@ -117,7 +121,7 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await composer.press('Enter');
 
   await expect(page.getByText('План агента')).toBeVisible();
-  await expect(page.getByText('op_question_add')).toBeVisible();
+  await expect(page.getByText('question.add', { exact: true })).toBeVisible();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);

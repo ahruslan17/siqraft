@@ -20,6 +20,7 @@ import {
   type RpcErrorData,
 } from '@siqraft/protocol';
 
+import { AgentError } from '../agents/errors.js';
 import { DocumentError, type DocumentService } from '../documents/index.js';
 import { toSnapshot } from './snapshot.js';
 
@@ -232,6 +233,11 @@ export async function dispatch<M extends MethodName>(
 export function toRpcError(error: unknown): RpcErrorReply {
   if (error instanceof RpcError) {
     return { code: error.rpcCode, message: error.message, data: error.data };
+  }
+
+  if (error instanceof AgentError) {
+    // INV-A1: the message names the profile or command, never its environment.
+    return { code: -32000, message: error.message, data: { code: error.code } };
   }
 
   if (error instanceof DocumentError) {
