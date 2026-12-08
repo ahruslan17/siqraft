@@ -13,7 +13,7 @@ L05_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/L05
 L05_PACKAGE ?= $(L05_ARTIFACTS_DIR)/siqraft-smoke.siq
 L05_REPORT ?= $(L05_ARTIFACTS_DIR)/report.md
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp
+.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux
 
 install:
 	$(NPM) ci
@@ -37,6 +37,9 @@ fmt:
 
 fmt-check:
 	$(NPM) run fmt:check
+
+dist-linux:
+	$(NPM) run dist:linux
 
 oracle:
 	$(DOTNET) build -c Release tools/oracle -p:SiRepoPath=$(SI_REPO)
