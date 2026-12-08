@@ -70,7 +70,7 @@ function openBrowser(url: string): void {
     process.platform === 'darwin'
       ? { file: 'open', args: [url] }
       : process.platform === 'win32'
-        ? { file: 'cmd', args: ['/c', 'start', '', url] }
+        ? { file: 'cmd.exe', args: ['/c', 'start', '', url] }
         : { file: 'xdg-open', args: [url] };
 
   try {
