@@ -461,6 +461,12 @@
   flex: none;
 }
 
+.toolLabel {
+  font-size: 11.5px;
+  color: var(--agent);
+  flex: none;
+}
+
 .toolName {
   font-family: var(--mono);
   font-size: 11px;
