@@ -1,4 +1,4 @@
-import { QueryError, SiqReadError } from '@siqraft/core';
+import { OpError, QueryError, SiqReadError } from '@siqraft/core';
 
 export type ExitCode = 0 | 1 | 2 | 3;
 
@@ -33,6 +33,10 @@ export function errorInfo(error: unknown): ErrorInfo {
 
   if (error instanceof SiqReadError) {
     return { code: error.code, message: error.message, exitCode: 3 };
+  }
+
+  if (error instanceof OpError) {
+    return { code: error.code, message: error.message, exitCode: 2 };
   }
 
   if (error instanceof QueryError) {
