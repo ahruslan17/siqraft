@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
+import type { OpCall, SearchMatch } from '@siqraft/core';
 
 import { createBackend } from './backend/index.js';
 import type { UiBackend } from './backend/types.js';
@@ -8,7 +9,6 @@ import { ChatPanel } from './components/ChatPanel.js';
 import { EmptyState } from './components/EmptyState.js';
 import { Icon } from './components/Icon.js';
 import { NodeEditorPlaceholder } from './components/NodeEditorPlaceholder.js';
-import { TreePanel } from './components/TreePanel.js';
 import styles from './components/App.module.css';
 import { useT } from './i18n/index.js';
 import { downloadBase64 } from './lib/download.js';
@@ -16,6 +16,7 @@ import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
 import { docStore, useDocState } from './store/instance.js';
 import { selectedNode } from './store/store.js';
 import ui from './styles/ui.module.css';
+import { TreePanel } from './tree/TreePanel.js';
 import { nextThemeMode } from './theme/theme.js';
 import { useThemeMode } from './theme/useTheme.js';
 
@@ -29,6 +30,11 @@ export function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const canOpenFile = backend.kind === 'inprocess';
   const node = selectedNode(state);
+  const applyOp = useCallback((call: OpCall) => docStore.apply(call), []);
+  const searchTree = useCallback(
+    (text: string): Promise<readonly SearchMatch[]> => docStore.search(text),
+    [],
+  );
 
   useEffect(() => {
     docStore.attach(backend);
@@ -98,8 +104,12 @@ export function App() {
           <div className={styles.body}>
             <TreePanel
               pkg={state.snapshot}
+              tree={state.tree}
               selectedId={state.selectedId}
+              issues={state.issues}
               onSelect={(id) => docStore.select(id)}
+              onApply={applyOp}
+              onSearch={searchTree}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
               <NodeEditorPlaceholder node={node} />
