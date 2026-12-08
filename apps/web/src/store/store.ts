@@ -21,6 +21,7 @@ export interface DocStore {
   subscribe(listener: () => void): () => void;
   attach(backend: UiBackend): void;
   openBytes(bytes: Uint8Array, name: string): Promise<boolean>;
+  openListed(): Promise<boolean>;
   newPackage(): Promise<boolean>;
   select(id: string): void;
   apply(call: OpCall, group?: string): Promise<boolean>;
@@ -87,6 +88,38 @@ export class BackendDocStore implements DocStore {
     return this.load(() =>
       this.requireBackend()['doc.open']({ bytes: bytesToBase64(bytes), name }),
     );
+  }
+
+  /**
+   * Remote startup: when the server has exactly one open document (for example
+   * `siqraft serve file.siq`), mirror it without a new `doc.open` call.
+   */
+  async openListed(): Promise<boolean> {
+    const backend = this.requireBackend();
+    if (this.state.docId !== null) {
+      return false;
+    }
+
+    this.set({ busy: true, error: null });
+    try {
+      const listed = await backend['doc.list']({});
+      const entry = listed.docs[0];
+      if (listed.docs.length !== 1 || entry === undefined || this.state.docId !== null) {
+        return false;
+      }
+
+      const snapshot = await backend['doc.snapshot']({ docId: entry.docId });
+      if (this.state.docId !== null) {
+        return false;
+      }
+      this.replaceDocument(entry.docId, snapshot, [], entry.dirty);
+      return true;
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+      return false;
+    } finally {
+      this.set({ busy: false });
+    }
   }
 
   async newPackage(): Promise<boolean> {
