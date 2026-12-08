@@ -31,9 +31,19 @@ export interface OpencodeConfig {
  * `plugins` removes tool plugins, `permissions` blocks calls, `policies` is a
  * hard policy deny. The order of the permission and policy rules matters: the
  * last matching rule wins.
+ *
+ * `opencode.command` registers the built-in `init`/`review` slash commands
+ * (`packages/core/src/plugin/command.ts` v2.4.6, lines 13 and 31); `opencode.goal`
+ * registers `goal` (`packages/core/src/plugin/goal.ts`, lines 42 and 350).
+ * Config `commands` entries have no `hidden`/`disabled` field
+ * (`packages/schema/src/config/command.ts`), so removing those plugins is the
+ * only config-level way to hide the built-in commands. Neither plugin is in the
+ * supervisor's guarded set (`packages/core/src/plugin/internal.ts`, line 285).
  */
 const PLUGINS = [
   '-opencode.tool.*',
+  '-opencode.command',
+  '-opencode.goal',
   'opencode.tool.webfetch',
   'opencode.tool.websearch',
   'opencode.tool.skill',

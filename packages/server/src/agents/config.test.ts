@@ -36,6 +36,8 @@ describe('buildOpencodeConfig', () => {
     expect(config['default_agent']).toBe(SIQRAFT_AGENT_ID);
     expect(config['plugins']).toEqual([
       '-opencode.tool.*',
+      '-opencode.command',
+      '-opencode.goal',
       'opencode.tool.webfetch',
       'opencode.tool.websearch',
       'opencode.tool.skill',
