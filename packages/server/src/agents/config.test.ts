@@ -49,9 +49,13 @@ describe('buildOpencodeConfig', () => {
         { action: 'skill', resource: '*', effect: 'allow' },
       ]),
     );
-    expect(config['policies']).toEqual(
-      expect.arrayContaining([{ action: 'tool.use', resource: '*', effect: 'deny' }]),
-    );
+    expect(config['policies']).toEqual([
+      { action: 'tool.use', resource: '*', effect: 'deny' },
+      { action: 'tool.use', resource: 'siqraft_*', effect: 'allow' },
+      { action: 'tool.use', resource: 'webfetch:*', effect: 'allow' },
+      { action: 'tool.use', resource: 'websearch:*', effect: 'allow' },
+      { action: 'tool.use', resource: 'skill:*', effect: 'allow' },
+    ]);
     expect(config['websearch']).toEqual({ provider: 'exa' });
     expect(config['model']).toBe('siqraft/beta');
     expect(config['providers']).toEqual({

@@ -4,7 +4,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,14 +95,25 @@ function collect(request: IncomingMessage): Promise<string> {
   });
 }
 
-/** Minimal OpenAI-compatible endpoint that records the first chat request. */
-async function startFakeOpenAI(): Promise<FakeOpenAI> {
+interface ScriptedToolCall {
+  readonly name: string;
+  readonly arguments: Record<string, unknown>;
+}
+
+/**
+ * Minimal OpenAI-compatible endpoint that records the first chat request.
+ * When a script is given, every request that declares tools gets the next tool
+ * call; the rest (including the title request without tools and the requests
+ * after the script) answer "OK".
+ */
+async function startFakeOpenAI(script: readonly ScriptedToolCall[] = []): Promise<FakeOpenAI> {
   const requests: FakeRequest[] = [];
   let resolveTools: ((body: Record<string, unknown>) => void) | undefined;
   const firstWithTools = new Promise<Record<string, unknown>>((resolve) => {
     resolveTools = resolve;
   });
   let toolsSeen = false;
+  let callIndex = 0;
 
   const server = createHttpServer((request, response) => {
     void (async () => {
@@ -114,15 +125,25 @@ async function startFakeOpenAI(): Promise<FakeOpenAI> {
         });
         return;
       }
-      if (request.method === 'POST' && path.startsWith('/v1/chat/completions')) {
-        const text = await collect(request);
-        const body = JSON.parse(text) as Record<string, unknown>;
-        requests.push({ path, body });
-        if (!toolsSeen && Array.isArray(body['tools']) && body['tools'].length > 0) {
-          toolsSeen = true;
-          resolveTools?.(body);
-        }
-        const stream = body['stream'] !== false;
+      if (request.method !== 'POST' || !path.startsWith('/v1/chat/completions')) {
+        json(response, 404, { error: { message: 'not found' } });
+        return;
+      }
+      const text = await collect(request);
+      const body = JSON.parse(text) as Record<string, unknown>;
+      requests.push({ path, body });
+      const hasTools = Array.isArray(body['tools']) && body['tools'].length > 0;
+      if (hasTools && !toolsSeen) {
+        toolsSeen = true;
+        resolveTools?.(body);
+      }
+      const step = hasTools ? script[callIndex] : undefined;
+      if (hasTools) {
+        callIndex += 1;
+      }
+      const stream = body['stream'] !== false;
+
+      if (step === undefined) {
         if (!stream) {
           json(response, 200, {
             id: 'chatcmpl-contract',
@@ -167,7 +188,62 @@ async function startFakeOpenAI(): Promise<FakeOpenAI> {
         response.end('data: [DONE]\n\n');
         return;
       }
-      json(response, 404, { error: { message: 'not found' } });
+
+      const toolCall = {
+        id: `call_contract_${callIndex}`,
+        type: 'function',
+        function: { name: step.name, arguments: JSON.stringify(step.arguments) },
+      };
+      if (!stream) {
+        json(response, 200, {
+          id: 'chatcmpl-contract',
+          object: 'chat.completion',
+          created: 0,
+          model: 'fake-model',
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: null, tool_calls: [toolCall] },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        });
+        return;
+      }
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive',
+      });
+      response.write(
+        `data: ${JSON.stringify({
+          id: 'chatcmpl-contract',
+          object: 'chat.completion.chunk',
+          created: 0,
+          model: 'fake-model',
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: 'assistant',
+                content: null,
+                tool_calls: [{ index: 0, ...toolCall }],
+              },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({
+          id: 'chatcmpl-contract',
+          object: 'chat.completion.chunk',
+          created: 0,
+          model: 'fake-model',
+          choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+        })}\n\n`,
+      );
+      response.end('data: [DONE]\n\n');
     })().catch(() => {
       if (!response.headersSent) {
         json(response, 500, { error: { message: 'contract server failure' } });
@@ -476,6 +552,218 @@ contract('built-in OpenCode contract (H03)', () => {
       await fake.close();
     }
   }, 120_000);
+
+  it('H09: skill, webfetch, websearch and siqraft tools run; file and shell tools stay denied', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'siqraft-opencode-h09-'));
+    directories.push(dir);
+    const home = join(dir, 'agent', 'home');
+    await mkdir(home, { recursive: true });
+
+    const readPath = join(dir, 'negative-read.txt');
+    const editPath = join(dir, 'negative-edit.txt');
+    const bashMarker = join(dir, 'bash-ran.txt');
+    await writeFile(readPath, 'H09-read-must-not-happen\n', 'utf8');
+    await writeFile(editPath, 'old-value\n', 'utf8');
+
+    const page = createHttpServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end('<html><body><h1>H09 contract page</h1><p>fetched</p></body></html>');
+    });
+    await new Promise<void>((resolveListen) => page.listen(0, '127.0.0.1', resolveListen));
+    const pageAddress = page.address();
+    if (pageAddress === null || typeof pageAddress === 'string') {
+      throw new Error('the webfetch test server did not bind');
+    }
+
+    const fake = await startFakeOpenAI([
+      { name: 'skill', arguments: { id: 'generate-theme' } },
+      {
+        name: 'webfetch',
+        arguments: { url: `http://127.0.0.1:${pageAddress.port}/h09`, format: 'markdown' },
+      },
+      { name: 'siqraft_get_guide', arguments: {} },
+      { name: 'websearch', arguments: { query: 'siqraft H09 policy contract' } },
+      { name: 'bash', arguments: { command: `touch ${bashMarker}` } },
+      { name: 'read', arguments: { path: readPath } },
+      {
+        name: 'edit',
+        arguments: { path: editPath, oldString: 'old-value', newString: 'new-value' },
+      },
+    ]);
+
+    interface ObservedCall {
+      name?: string;
+      status?: string;
+      text: string;
+      title?: string;
+      rawInput?: unknown;
+    }
+    const observed = new Map<string, ObservedCall>();
+
+    try {
+      await writeOpencodeConfig(dir, {
+        custom: { baseURL: fake.url, models: ['fake-model'], selectedModel: 'fake-model' },
+        websearch: { enabled: true },
+      });
+      const env = buildAgentEnvironment({
+        dataDir: dir,
+        keys: { providerApiKey: 'sk-contract-fake-provider' },
+      });
+
+      const child = spawn(binary ?? '', ['acp'], {
+        cwd: home,
+        env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+
+      const app = acp.client({ name: 'siqraft-h09-contract' });
+      app.onNotification(acp.methods.client.session.update, ({ params }) => {
+        const update = params.update as unknown as Record<string, unknown>;
+        if (update['sessionUpdate'] !== 'tool_call_update') {
+          return;
+        }
+        const id = update['toolCallId'];
+        if (typeof id !== 'string') {
+          return;
+        }
+        const call = observed.get(id) ?? { text: '' };
+        if (typeof update['name'] === 'string') {
+          call.name = update['name'];
+        }
+        if (typeof update['status'] === 'string') {
+          call.status = update['status'];
+        }
+        if (typeof update['title'] === 'string') {
+          call.title = update['title'];
+        }
+        if (update['rawInput'] !== undefined) {
+          call.rawInput = update['rawInput'];
+        }
+        const content = update['content'];
+        if (Array.isArray(content)) {
+          for (const item of content) {
+            if (typeof item !== 'object' || item === null) {
+              continue;
+            }
+            const record = item as Record<string, unknown>;
+            const inner = record['content'];
+            if (typeof inner !== 'object' || inner === null) {
+              continue;
+            }
+            const text = (inner as Record<string, unknown>)['text'];
+            if (typeof text === 'string') {
+              call.text += `${text}\n`;
+            }
+          }
+        }
+        const rawOutput = update['rawOutput'];
+        if (rawOutput !== undefined) {
+          call.text += `${JSON.stringify(rawOutput)}\n`;
+        }
+        observed.set(id, call);
+      });
+      if (child.stdin === null || child.stdout === null) {
+        throw new Error('opencode acp has no stdio pipes');
+      }
+      const connection = app.connect(
+        acp.ndJsonStream(
+          Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+          Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+        ),
+      );
+
+      try {
+        await connection.agent.request(acp.methods.agent.initialize, {
+          protocolVersion: 1,
+          clientCapabilities: {},
+          clientInfo: { name: 'siqraft-h09-contract', version: '0.0.0' },
+        });
+        const created = await connection.agent.request(acp.methods.agent.session.new, {
+          cwd: home,
+          mcpServers: [
+            {
+              name: 'siqraft',
+              command: process.execPath,
+              args: [CLI, 'mcp', '--file', join(dir, 'contract-h09.siq'), '--create'],
+              env: [],
+            },
+          ],
+        });
+        await connection.agent.request(acp.methods.agent.session.prompt, {
+          sessionId: created.sessionId,
+          prompt: [{ type: 'text', text: 'Run the H09 contract script.' }],
+        });
+      } catch (error) {
+        throw new Error(`${String(error)}\nopencode stderr:\n${stderr}`);
+      } finally {
+        connection.close();
+        child.kill();
+      }
+
+      const calls = [...observed.values()];
+      const identify = (call: ObservedCall): string | undefined => {
+        if (typeof call.rawInput === 'object' && call.rawInput !== null) {
+          const input = call.rawInput as Record<string, unknown>;
+          if (typeof input['command'] === 'string') {
+            return 'bash';
+          }
+        }
+        return call.name ?? call.title;
+      };
+      const completed = calls
+        .filter((call) => call.status === 'completed')
+        .map((call) => identify(call));
+      process.stdout.write(`H09 completed tools: ${completed.join(', ') || '(none)'}\n`);
+      const byName = new Map<string, ObservedCall>();
+      for (const call of calls) {
+        const name = identify(call);
+        if (name !== undefined) {
+          byName.set(name, call);
+        }
+      }
+
+      for (const name of ['skill', 'webfetch', 'siqraft_get_guide']) {
+        expect(byName.get(name), `missing ${name}: ${JSON.stringify(calls)}`).toBeDefined();
+        expect(byName.get(name)?.status, `${name}: ${byName.get(name)?.text ?? ''}`).toBe(
+          'completed',
+        );
+      }
+
+      const websearch = byName.get('websearch');
+      expect(websearch, `missing websearch: ${JSON.stringify(calls)}`).toBeDefined();
+      expect(websearch?.text ?? '').not.toMatch(
+        /Blocked by configuration policy|Permission denied/iu,
+      );
+
+      for (const name of ['bash', 'read', 'edit']) {
+        const call = byName.get(name);
+        expect(call, `missing ${name}: ${JSON.stringify(calls)}`).toBeDefined();
+        expect(call?.status, `${name} must not complete: ${call?.text ?? ''}`).not.toBe(
+          'completed',
+        );
+      }
+      await expect(
+        readFile(bashMarker)
+          .then(() => true)
+          .catch(() => false),
+      ).resolves.toBe(false);
+      expect(await readFile(readPath, 'utf8')).toBe('H09-read-must-not-happen\n');
+      expect(await readFile(editPath, 'utf8')).toBe('old-value\n');
+
+      // The request that started the calls must not declare the denied tools (INV-H1).
+      const modelRequest = fake.requests.find(
+        (request) => toolNames(request.body ?? {}).length > 0,
+      );
+      expect(modelRequest, 'the model request with tools was not sent').toBeDefined();
+      const tools = toolNames(modelRequest?.body ?? {});
+      expect(tools.filter((name) => ['bash', 'read', 'edit'].includes(name))).toEqual([]);
+    } finally {
+      await fake.close();
+      await new Promise<void>((resolveClose) => page.close(() => resolveClose()));
+    }
+  }, 180_000);
 
   it('generated config has no keys but names the provider env variable', () => {
     const config = buildOpencodeConfig({
