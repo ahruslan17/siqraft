@@ -1,0 +1,162 @@
+import { z } from 'zod';
+import { NodeRefSchema } from '@siqraft/core';
+
+import { ContentBlockSchema, PermissionOutcomeSchema, StopReasonSchema } from './agent.js';
+import { OpenedDocumentSchema, SnapshotSchema } from './package-json.js';
+import {
+  Base64Schema,
+  DocIdSchema,
+  IssueSchema,
+  JournalEntrySchema,
+  MediaCategorySchema,
+  OpCallSchema,
+  QueryCallSchema,
+  SeqSchema,
+  SessionIdSchema,
+} from './schemas.js';
+
+/** Shared table row: request parameters and result schemas for one method. */
+export interface MethodDef {
+  readonly params: z.ZodType;
+  readonly result: z.ZodType;
+}
+
+const DocRef = z.strictObject({ docId: DocIdSchema });
+
+/**
+ * Backend API. Every entry is a JSON-RPC method; parameters and results are
+ * validated with the schemas below. Error results travel as JSON-RPC `error`
+ * with `RpcErrorData`, so no method defines an error variant here.
+ */
+export const METHODS = {
+  'doc.new': {
+    params: z.strictObject({ name: z.string().optional() }),
+    result: OpenedDocumentSchema,
+  },
+  'doc.open': {
+    params: z.union([
+      z.strictObject({ path: z.string().min(1) }),
+      z.strictObject({ bytes: Base64Schema, name: z.string().min(1) }),
+    ]),
+    result: z.strictObject({
+      docId: DocIdSchema,
+      snapshot: SnapshotSchema,
+      warnings: z.array(IssueSchema),
+    }),
+  },
+  'doc.save': {
+    params: z.strictObject({
+      docId: DocIdSchema,
+      path: z.string().min(1).optional(),
+      force: z.boolean().optional(),
+    }),
+    result: z.strictObject({
+      path: z.string().min(1),
+      bytes: Base64Schema,
+      issues: z.array(IssueSchema),
+    }),
+  },
+  'doc.close': {
+    params: DocRef,
+    result: z.strictObject({}),
+  },
+  'doc.snapshot': {
+    params: DocRef,
+    result: SnapshotSchema,
+  },
+  'doc.apply': {
+    params: z.strictObject({
+      docId: DocIdSchema,
+      call: OpCallSchema,
+      group: z.string().min(1).optional(),
+    }),
+    result: z.strictObject({
+      seq: SeqSchema,
+      changed: z.array(NodeRefSchema),
+      created: NodeRefSchema.optional(),
+    }),
+  },
+  'doc.undo': {
+    params: DocRef,
+    result: z.union([z.strictObject({ seq: SeqSchema }), z.null()]),
+  },
+  'doc.redo': {
+    params: DocRef,
+    result: z.union([z.strictObject({ seq: SeqSchema }), z.null()]),
+  },
+  'doc.revertGroup': {
+    params: z.strictObject({ docId: DocIdSchema, group: z.string().min(1) }),
+    result: z.strictObject({ seq: SeqSchema }),
+  },
+  'doc.history': {
+    params: DocRef,
+    result: z.array(JournalEntrySchema),
+  },
+  'doc.query': {
+    params: z.strictObject({ docId: DocIdSchema, call: QueryCallSchema }),
+    result: z.unknown(),
+  },
+  'doc.validate': {
+    params: DocRef,
+    result: z.array(IssueSchema),
+  },
+  'media.get': {
+    params: z.strictObject({
+      docId: DocIdSchema,
+      category: MediaCategorySchema,
+      name: z.string().min(1),
+    }),
+    result: z.strictObject({ mime: z.string().min(1), base64: Base64Schema }),
+  },
+  'media.add': {
+    params: z.strictObject({
+      docId: DocIdSchema,
+      category: MediaCategorySchema,
+      name: z.string().min(1),
+      base64: Base64Schema,
+    }),
+    result: z.strictObject({ name: z.string().min(1) }),
+  },
+
+  // Agent methods (A03+). Only the transport contract is fixed here; the
+  // AgentManager implementation and profile shapes land in A03/A04.
+  'agent.list': {
+    params: z.strictObject({}),
+    result: z.unknown(),
+  },
+  'agent.start': {
+    params: z.strictObject({ profileId: z.string().min(1) }),
+    result: z.strictObject({ sessionId: SessionIdSchema }),
+  },
+  'agent.prompt': {
+    params: z.strictObject({
+      sessionId: SessionIdSchema,
+      prompt: z.array(ContentBlockSchema),
+    }),
+    result: z.strictObject({ stopReason: StopReasonSchema }),
+  },
+  'agent.cancel': {
+    params: z.strictObject({ sessionId: SessionIdSchema }),
+    result: z.strictObject({}),
+  },
+  'agent.permission.answer': {
+    params: z.strictObject({
+      sessionId: SessionIdSchema,
+      requestId: z.string().min(1),
+      outcome: PermissionOutcomeSchema,
+    }),
+    result: z.strictObject({}),
+  },
+  'agent.stop': {
+    params: z.strictObject({ sessionId: SessionIdSchema }),
+    result: z.strictObject({}),
+  },
+} as const satisfies Record<string, MethodDef>;
+
+export type MethodName = keyof typeof METHODS;
+
+/** What a caller passes in, before validation (zod input). */
+export type MethodParams<M extends MethodName> = z.input<(typeof METHODS)[M]['params']>;
+
+/** What a validated reply contains (zod output). */
+export type MethodResult<M extends MethodName> = z.output<(typeof METHODS)[M]['result']>;

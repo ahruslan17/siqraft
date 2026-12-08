@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+
+import { METHODS, type MethodName } from './methods.js';
+import {
+  createIssue,
+  createJournalEntry,
+  createOpenedDocument,
+  createSnapshot,
+} from './test-fixtures.js';
+
+interface Case {
+  readonly params: unknown;
+  readonly result: unknown;
+}
+
+const validCases: Record<MethodName, Case> = {
+  'doc.new': {
+    params: {},
+    result: createOpenedDocument(),
+  },
+  'doc.open': {
+    params: { path: '/tmp/package.siq' },
+    result: { ...createOpenedDocument(), warnings: [createIssue()] },
+  },
+  'doc.save': {
+    params: { docId: 'doc1', force: true },
+    result: { path: '/tmp/package.siq', bytes: 'QUJD', issues: [createIssue()] },
+  },
+  'doc.close': {
+    params: { docId: 'doc1' },
+    result: {},
+  },
+  'doc.snapshot': {
+    params: { docId: 'doc1' },
+    result: createSnapshot(),
+  },
+  'doc.apply': {
+    params: {
+      docId: 'doc1',
+      call: { op: 'round.add', params: { name: 'Round' } },
+      group: 'g1',
+    },
+    result: { seq: 1, changed: [{ id: 'n2' }], created: { path: 'r1' } },
+  },
+  'doc.undo': {
+    params: { docId: 'doc1' },
+    result: { seq: 2 },
+  },
+  'doc.redo': {
+    params: { docId: 'doc1' },
+    result: null,
+  },
+  'doc.revertGroup': {
+    params: { docId: 'doc1', group: 'g1' },
+    result: { seq: 3 },
+  },
+  'doc.history': {
+    params: { docId: 'doc1' },
+    result: [createJournalEntry()],
+  },
+  'doc.query': {
+    params: { docId: 'doc1', call: { query: 'tree', params: { depth: 2 } } },
+    result: { id: 'n1', children: [] },
+  },
+  'doc.validate': {
+    params: { docId: 'doc1' },
+    result: [createIssue()],
+  },
+  'media.get': {
+    params: { docId: 'doc1', category: 'Images', name: 'logo.png' },
+    result: { mime: 'image/png', base64: 'QUJD' },
+  },
+  'media.add': {
+    params: { docId: 'doc1', category: 'Audio', name: 'theme.mp3', base64: 'QUJD' },
+    result: { name: 'theme.mp3' },
+  },
+  'agent.list': {
+    params: {},
+    result: { profiles: [] },
+  },
+  'agent.start': {
+    params: { profileId: 'claude-code' },
+    result: { sessionId: 's1' },
+  },
+  'agent.prompt': {
+    params: { sessionId: 's1', prompt: [{ type: 'text', text: 'Add a round' }] },
+    result: { stopReason: 'end_turn' },
+  },
+  'agent.cancel': {
+    params: { sessionId: 's1' },
+    result: {},
+  },
+  'agent.permission.answer': {
+    params: {
+      sessionId: 's1',
+      requestId: 'r1',
+      outcome: { outcome: 'selected', optionId: 'allow-once' },
+    },
+    result: {},
+  },
+  'agent.stop': {
+    params: { sessionId: 's1' },
+    result: {},
+  },
+};
+
+const invalidParams: Record<MethodName, readonly unknown[]> = {
+  'doc.new': [{ name: 42 }],
+  'doc.open': [{ path: '/a.siq', bytes: 'QUJD' }, {}],
+  'doc.save': [{ docId: '' }],
+  'doc.close': [{ docId: 1 }],
+  'doc.snapshot': [{ docId: '' }],
+  'doc.apply': [{ docId: 'doc1', call: { op: '', params: {} } }],
+  'doc.undo': [{ docId: 'doc1', extra: true }],
+  'doc.redo': [{ docId: 'doc1', extra: true }],
+  'doc.revertGroup': [{ docId: 'doc1' }],
+  'doc.history': [{ docId: null }],
+  'doc.query': [{ docId: 'doc1', call: { query: '', params: {} } }],
+  'doc.validate': [{ docId: [] }],
+  'media.get': [{ docId: 'doc1', category: 'Images' }],
+  'media.add': [{ docId: 'doc1', category: 'Files', name: 'a', base64: 'QUJD' }],
+  'agent.list': [{ unknown: true }],
+  'agent.start': [{}],
+  'agent.prompt': [{ sessionId: 's1', prompt: 'hello' }],
+  'agent.cancel': [{ sessionId: '' }],
+  'agent.permission.answer': [
+    { sessionId: 's1', requestId: 'r1', outcome: { outcome: 'selected' } },
+  ],
+  'agent.stop': [{ sessionId: 's1', force: true }],
+};
+
+const invalidResults = [
+  ['doc.new', { snapshot: createSnapshot() }],
+  ['doc.open', { ...createOpenedDocument(), warnings: 'none' }],
+  ['doc.snapshot', { seq: 1, package: { ...createSnapshot().package, media: {} } }],
+  ['doc.apply', { seq: 1, changed: [{ path: 7 }] }],
+  ['doc.history', [{ ...createJournalEntry(), author: 'robot' }]],
+  ['doc.validate', [{ ...createIssue(), severity: 'fatal' }]],
+  ['media.get', { mime: 'image/png', base64: 'not base64!' }],
+] as const;
+
+describe('METHODS', () => {
+  it('has a params and result schema for every method', () => {
+    for (const def of Object.values(METHODS)) {
+      expect(typeof def.params.safeParse).toBe('function');
+      expect(typeof def.result.safeParse).toBe('function');
+    }
+  });
+
+  it('accepts a valid call and result for every method', () => {
+    for (const name of Object.keys(METHODS) as MethodName[]) {
+      const def = METHODS[name];
+      const testCase = validCases[name];
+      expect(def.params.safeParse(testCase.params).success, `${name} params`).toBe(true);
+      expect(def.result.safeParse(testCase.result).success, `${name} result`).toBe(true);
+    }
+  });
+
+  it('rejects invalid parameters for every method', () => {
+    for (const name of Object.keys(METHODS) as MethodName[]) {
+      const def = METHODS[name];
+      for (const params of invalidParams[name]) {
+        expect(def.params.safeParse(params).success, `${name} params`).toBe(false);
+      }
+    }
+  });
+
+  it('rejects invalid results', () => {
+    for (const [name, result] of invalidResults) {
+      const def = METHODS[name];
+      expect(def.result.safeParse(result).success, `${name} result`).toBe(false);
+    }
+  });
+});
