@@ -78,12 +78,40 @@ const validCases: Record<MethodName, Case> = {
     params: { docId: 'doc1', category: 'Audio', name: 'theme.mp3', base64: 'QUJD' },
     result: { name: 'theme.mp3' },
   },
+  'agent.profiles': {
+    params: {},
+    result: {
+      profiles: [
+        {
+          id: 'claude-code',
+          title: 'Claude Code',
+          command: 'claude-agent-acp',
+          args: [],
+          detect: { command: 'claude-agent-acp', args: ['--version'] },
+          install: { ru: 'Установите адаптер', en: 'Install the adapter' },
+          installed: true,
+          version: '0.115.1',
+        },
+      ],
+    },
+  },
+  'agent.saveCustom': {
+    params: { name: 'My agent', command: 'my-agent', args: ['--acp'] },
+    result: {
+      profile: {
+        id: 'custom:My agent',
+        title: 'My agent',
+        command: 'my-agent',
+        args: ['--acp'],
+      },
+    },
+  },
   'agent.list': {
     params: {},
     result: { profiles: [] },
   },
   'agent.start': {
-    params: { profileId: 'claude-code' },
+    params: { profileId: 'claude-code', docId: 'doc1' },
     result: { sessionId: 's1' },
   },
   'agent.prompt': {
@@ -124,6 +152,12 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   'doc.validate': [{ docId: [] }],
   'media.get': [{ docId: 'doc1', category: 'Images' }],
   'media.add': [{ docId: 'doc1', category: 'Files', name: 'a', base64: 'QUJD' }],
+  'agent.profiles': [{ extra: true }],
+  'agent.saveCustom': [
+    { name: 'Custom', command: 'run', env: { CLAUDE_API_KEY: 'secret' } },
+    { name: '', command: 'run' },
+    { name: 'Custom', command: '' },
+  ],
   'agent.list': [{ unknown: true }],
   'agent.start': [{}],
   'agent.prompt': [{ sessionId: 's1', prompt: 'hello' }],
