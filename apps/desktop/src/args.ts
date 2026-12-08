@@ -20,6 +20,14 @@ export function parseOpenPath(argv: readonly string[]): string | undefined {
   return undefined;
 }
 
+/**
+ * `--smoke` switches the packaged app into the distribution smoke run (P04):
+ * open the window, wait for the UI, print `SMOKE OK <url>` and exit 0.
+ */
+export function isSmokeRun(argv: readonly string[]): boolean {
+  return argv.includes('--smoke');
+}
+
 /** Resolves a command-line path against the working directory of the launch. */
 export function openPathFromArgv(
   argv: readonly string[],

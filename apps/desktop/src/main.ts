@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createServer, type RunningServer } from '@siqraft/server';
 
-import { openPathFromArgv } from './args.js';
+import { isSmokeRun, openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
 import { packagedCli } from './packaging.js';
@@ -33,6 +33,7 @@ let shutdownPromise: Promise<void> | null = null;
 const pendingOpenPaths: string[] = [];
 
 const initialOpenPath = openPathFromArgv(process.argv, process.cwd());
+const smokeRun = isSmokeRun(process.argv);
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
@@ -86,6 +87,9 @@ async function start(): Promise<void> {
   );
   server = await startServer(initialOpenPath);
   window = await createWindow(server.url);
+  if (smokeRun) {
+    await finishSmoke(server.url);
+  }
 }
 
 async function startServer(openPath: string | undefined): Promise<RunningServer> {
@@ -107,6 +111,47 @@ async function startServer(openPath: string | undefined): Promise<RunningServer>
     dialog.showErrorBox('Siqraft', `Could not open ${openPath}\n\n${messageOf(error)}`);
     return createServer({ port: 0, webDir: WEB_DIR, ...(cli === undefined ? {} : cli) });
   }
+}
+
+const SMOKE_TIMEOUT_MS = 60_000;
+
+/**
+ * P04: the distribution smoke run keeps the app alive only long enough to prove
+ * that the packaged server answered and the packaged UI rendered, then exits 0.
+ */
+async function finishSmoke(url: string): Promise<void> {
+  const current = window;
+  if (current === null) {
+    throw new Error('smoke: the window was not created');
+  }
+  const deadline = Date.now() + SMOKE_TIMEOUT_MS;
+  for (;;) {
+    let ready = false;
+    try {
+      ready =
+        (await current.webContents.executeJavaScript(
+          'Boolean(document.querySelector(\'[data-testid="editor-pane"]\') && document.querySelector(\'[data-kind="question"]\'))',
+        )) === true;
+    } catch {
+      ready = false;
+    }
+    if (ready) {
+      break;
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(`smoke: the UI did not load within ${SMOKE_TIMEOUT_MS / 1000} s`);
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
+  }
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`smoke: the server answered HTTP ${response.status}`);
+  }
+  process.stdout.write(`SMOKE OK ${url}\n`, () => {
+    void closeServer().finally(() => {
+      app.exit(0);
+    });
+  });
 }
 
 async function createWindow(target: string): Promise<BrowserWindow> {
@@ -327,6 +372,14 @@ function closeServer(): Promise<void> {
 
 function fatal(error: unknown): void {
   console.error(error);
+  if (smokeRun) {
+    process.stderr.write(`SMOKE FAIL ${messageOf(error)}\n`, () => {
+      void closeServer().finally(() => {
+        app.exit(1);
+      });
+    });
+    return;
+  }
   dialog.showErrorBox('Siqraft', messageOf(error));
   void closeServer().finally(() => {
     app.quit();
