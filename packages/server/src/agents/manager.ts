@@ -99,6 +99,8 @@ interface RunningSession {
   connection?: acp.ClientConnection;
   acpSessionId?: string;
   status: AgentSessionStatus;
+  /** True when the agent allows `resource` blocks in prompts (ACP capability). */
+  supportsEmbeddedContext: boolean;
   turnGroup: string | undefined;
   turns: number;
   permissionSeq: number;
@@ -263,18 +265,22 @@ function limitBytes(text: string, maxBytes = 2048): string {
 function promptContextBlock(
   tree: TreeNode | null,
   context: PromptContext,
+  embeddedContext: boolean,
 ): acp.ContentBlock | null {
   if (tree === null) {
     return null;
   }
-  return {
-    type: 'resource',
-    resource: {
-      uri: 'siqraft://context',
-      mimeType: 'text/markdown',
-      text: limitBytes(promptContextText(tree, context)),
-    },
-  };
+  const text = limitBytes(promptContextText(tree, context));
+  return embeddedContext
+    ? {
+        type: 'resource',
+        resource: {
+          uri: 'siqraft://context',
+          mimeType: 'text/markdown',
+          text,
+        },
+      }
+    : { type: 'text', text };
 }
 
 /**
@@ -404,6 +410,7 @@ export class AgentManager {
       log,
       permissions: new Map(),
       status: 'running',
+      supportsEmbeddedContext: false,
       turnGroup: undefined,
       turns: 0,
       permissionSeq: 0,
@@ -453,11 +460,13 @@ export class AgentManager {
         this.handleConnectionClosed(session);
       });
 
-      await connection.agent.request(acp.methods.agent.initialize, {
+      const initialized = await connection.agent.request(acp.methods.agent.initialize, {
         protocolVersion: 1,
         clientCapabilities: {},
         clientInfo: { name: CLIENT_NAME, version: CLIENT_VERSION },
       });
+      session.supportsEmbeddedContext =
+        initialized.agentCapabilities?.promptCapabilities?.embeddedContext === true;
 
       const token = this.bridge.issueToken(sessionId, docId);
       const mcpServer: acp.McpServerStdio = {
@@ -497,12 +506,21 @@ export class AgentManager {
     const contextBlock =
       context === undefined || this.packageTree === undefined
         ? null
-        : promptContextBlock(this.packageTree(session.docId), context);
-    const requestPrompt = contextBlock === null ? [...prompt] : [...prompt, contextBlock];
+        : promptContextBlock(
+            this.packageTree(session.docId),
+            context,
+            session.supportsEmbeddedContext,
+          );
+    const requestPrompt =
+      contextBlock === null
+        ? [...prompt]
+        : contextBlock.type === 'resource'
+          ? [...prompt, contextBlock]
+          : [contextBlock, ...prompt];
 
     const group = `turn-${session.turns + 1}-${randomBytes(4).toString('hex')}`;
     session.turnGroup = group;
-    this.bridge.beginTurn(sessionId, group, promptLabel(requestPrompt));
+    this.bridge.beginTurn(sessionId, group, promptLabel(prompt));
     try {
       const response = await session.connection.agent.request(acp.methods.agent.session.prompt, {
         sessionId: session.acpSessionId,

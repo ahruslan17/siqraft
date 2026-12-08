@@ -132,6 +132,8 @@ test('chat context and quick tasks, light theme', async ({ page }) => {
   await composer.press('End');
   await composer.pressSequentially(' @');
   await expect(page.getByTestId('chat-mention-menu')).toBeVisible();
+  // Keyboard and mouse share one active row state.
+  await expect(page.locator('[class*="mentionOptionActive"]')).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
 
   await page.screenshot({

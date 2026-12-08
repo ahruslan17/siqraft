@@ -19,8 +19,8 @@
  * - `end <stopReason>` — ends the turn with that stop reason.
  *
  * The scenario comes from the file in `FAKE_AGENT_SCRIPT` (re-read every turn)
- * or from the first prompt starting with `#script:<json>`. Without a scenario
- * a turn just ends with `end_turn`.
+ * or from a prompt line starting with `#script:<json>` (context blocks may go
+ * first). Without a scenario a turn just ends with `end_turn`.
  */
 import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
@@ -354,8 +354,9 @@ function scenarioForTurn(session: SessionState, promptText: string): Step[] {
   if (scriptFromEnv !== undefined && scriptFromEnv !== '') {
     return parseScenario(readFileSync(scriptFromEnv, 'utf8'));
   }
-  if (promptText.startsWith(SCRIPT_PREFIX)) {
-    const scenario = parseScenario(promptText.slice(SCRIPT_PREFIX.length));
+  const scriptLine = promptText.split('\n').find((line) => line.startsWith(SCRIPT_PREFIX));
+  if (scriptLine !== undefined) {
+    const scenario = parseScenario(scriptLine.slice(SCRIPT_PREFIX.length));
     session.scenario = scenario;
     return scenario;
   }
@@ -369,7 +370,10 @@ const app = acp.agent({ name: 'fake-acp-agent' });
 
 app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
   protocolVersion: params.protocolVersion,
-  agentCapabilities: { promptCapabilities: { embeddedContext: true } },
+  agentCapabilities:
+    process.env['FAKE_AGENT_EMBEDDED_CONTEXT'] === 'false'
+      ? {}
+      : { promptCapabilities: { embeddedContext: true } },
   agentInfo: { name: 'fake-acp-agent', version: '0.0.0' },
 }));
 

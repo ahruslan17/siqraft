@@ -180,6 +180,14 @@ const TREE: TreeNode = {
             },
           ],
         },
+        {
+          id: 't2',
+          path: 'r1.t2',
+          kind: 'theme',
+          title: 'Чешская кухня',
+          flags: [],
+          children: [],
+        },
       ],
     },
   ],
@@ -350,16 +358,21 @@ describe('ChatPanel', () => {
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
       'Задание агенту. @ — упомянуть узел',
     );
-    await user.type(composer, 'Сделай тему @Праг');
+    await user.type(composer, 'Сделай тему @Чешская кух');
     const menu = await screen.findByTestId('chat-mention-menu');
-    const option = within(menu).getAllByRole('option')[0];
+    const options = within(menu).getAllByRole('option');
+    expect(options).toHaveLength(1);
+    const option = options[0];
     if (option === undefined) {
       throw new Error('Expected a node suggestion');
     }
+    expect(option.getAttribute('aria-selected')).toBe('true');
     await user.click(option);
 
-    expect(screen.getByTestId('chat-mention-chip').textContent).toContain('@Раунд 1 / Прага');
-    expect(composer.value).not.toContain('@Праг');
+    expect(screen.getByTestId('chat-mention-chip').textContent).toContain(
+      '@Раунд 1 / Чешская кухня',
+    );
+    expect(composer.value).not.toContain('@Чешская кух');
 
     await user.keyboard('{Enter}');
     await waitFor(() => {
@@ -367,9 +380,32 @@ describe('ChatPanel', () => {
     });
     expect(backend.prompts[0]?.context).toEqual({
       selected: { path: 'r1.t1' },
-      mentions: [{ path: 'r1.t1' }],
+      mentions: [{ path: 'r1.t2' }],
     });
     expect(screen.queryByTestId('chat-mention-chip')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('keeps one active mention row for keyboard and mouse', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend, undefined, { tree: TREE });
+    await startChat(user);
+
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+    await user.type(composer, '@');
+    const menu = await screen.findByTestId('chat-mention-menu');
+    expect(within(menu).getAllByRole('option')).toHaveLength(5);
+
+    await user.hover(within(menu).getAllByRole('option')[1] as HTMLElement);
+    const selected = within(menu)
+      .getAllByRole('option')
+      .filter((candidate) => candidate.getAttribute('aria-selected') === 'true');
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.textContent).toContain('Раунд 1');
 
     store.dispose();
   });

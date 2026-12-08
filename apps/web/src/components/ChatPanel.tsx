@@ -71,15 +71,24 @@ interface MentionQuery {
   readonly query: string;
 }
 
-/** The `@word` the caret sits in, or `null` when it is not a mention. */
+/**
+ * The `@query` the caret sits in, or `null`. The query keeps single spaces so
+ * `@Чешская кух` finds a theme; two spaces in a row end it.
+ */
 function mentionAt(value: string, caret: number): MentionQuery | null {
   const before = value.slice(0, caret);
-  const match = /(?:^|\s)@([^@\s]*)$/u.exec(before);
-  if (match === null) {
+  const start = before.lastIndexOf('@');
+  if (start === -1) {
     return null;
   }
-  const query = match[1] ?? '';
-  return { start: caret - query.length - 1, query };
+  if (start > 0 && !/\s/u.test(before[start - 1] ?? '')) {
+    return null;
+  }
+  const query = before.slice(start + 1);
+  if (query.includes('@') || query.includes('\n') || query.includes('  ')) {
+    return null;
+  }
+  return { start, query };
 }
 
 /** Mention chip text mirrors the mockup: breadcrumb plus a question price. */
@@ -611,6 +620,7 @@ export function ChatPanel({
                   }`}
                   // Keep the textarea focused while the option is picked.
                   onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActiveMention(position)}
                   onClick={() => chooseMention(row)}
                 >
                   <span className={styles.mentionOptionLabel}>{nodeLabel(index, row)}</span>

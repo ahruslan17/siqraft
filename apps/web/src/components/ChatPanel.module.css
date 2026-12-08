@@ -520,7 +520,6 @@
   text-align: left;
 }
 
-.mentionOption:hover,
 .mentionOptionActive {
   background: var(--accent-soft);
 }
