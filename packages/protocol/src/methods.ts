@@ -23,6 +23,34 @@ export interface MethodDef {
 
 const DocRef = z.strictObject({ docId: DocIdSchema });
 
+const AgentDetectSpecSchema = z.strictObject({
+  command: z.string().min(1),
+  args: z.array(z.string()).optional(),
+});
+
+const AgentInstallTextSchema = z.strictObject({
+  ru: z.string(),
+  en: z.string(),
+});
+
+/** Launch data for a built-in or custom agent profile. */
+const AgentProfileSchema = z.strictObject({
+  id: z.string().min(1),
+  title: z.string(),
+  command: z.string().min(1),
+  args: z.array(z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
+});
+
+/** A profile plus the current `detect` result and install hints (A04). */
+const AgentProfileViewSchema = AgentProfileSchema.extend({
+  detect: AgentDetectSpecSchema,
+  install: AgentInstallTextSchema,
+  installed: z.boolean(),
+  version: z.string().optional(),
+  error: z.string().optional(),
+});
+
 /**
  * Backend API. Every entry is a JSON-RPC method; parameters and results are
  * validated with the schemas below. Error results travel as JSON-RPC `error`
@@ -134,12 +162,25 @@ export const METHODS = {
 
   // Agent methods (A03+). Only the transport contract is fixed here; the
   // AgentManager implementation and profile shapes land in A03/A04.
+  'agent.profiles': {
+    params: z.strictObject({}),
+    result: z.strictObject({ profiles: z.array(AgentProfileViewSchema) }),
+  },
+  'agent.saveCustom': {
+    // No `env`: custom profiles never store environment variables (INV-A1).
+    params: z.strictObject({
+      name: z.string().min(1),
+      command: z.string().min(1),
+      args: z.array(z.string()).optional(),
+    }),
+    result: z.strictObject({ profile: AgentProfileSchema }),
+  },
   'agent.list': {
     params: z.strictObject({}),
     result: z.unknown(),
   },
   'agent.start': {
-    params: z.strictObject({ profileId: z.string().min(1) }),
+    params: z.strictObject({ profileId: z.string().min(1), docId: DocIdSchema }),
     result: z.strictObject({ sessionId: SessionIdSchema }),
   },
   'agent.prompt': {

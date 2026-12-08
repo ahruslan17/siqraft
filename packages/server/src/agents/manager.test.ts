@@ -1,0 +1,299 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import type { SpawnOptions } from 'node:child_process';
+import type * as acp from '@agentclientprotocol/sdk';
+import { writePackage } from '@siqraft/core';
+import spawn from 'cross-spawn';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { AgentBridge } from '../agent-bridge/index.js';
+import {
+  DocumentService,
+  nodeFsAdapter,
+  readCodecPart,
+  type ChangedEvent,
+} from '../documents/index.js';
+import { AgentManager, agentMethods, type AgentEventName, type AgentProfile } from './index.js';
+
+const CLI = fileURLToPath(new URL('../../../cli/dist/main.js', import.meta.url));
+const AGENT = fileURLToPath(new URL('../../test-agent/fake-acp-agent.ts', import.meta.url));
+const PROFILE_ID = 'fake';
+
+const profile: AgentProfile = {
+  id: PROFILE_ID,
+  title: 'Fake ACP agent',
+  command: process.execPath,
+  args: ['--experimental-strip-types', AGENT],
+};
+
+interface SpawnCall {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly options: SpawnOptions;
+}
+
+interface AgentEventRecord {
+  readonly event: AgentEventName;
+  readonly params: unknown;
+}
+
+interface Harness {
+  readonly directory: string;
+  readonly dataDir: string;
+  readonly documents: DocumentService;
+  readonly docId: string;
+  readonly bridge: AgentBridge;
+  readonly manager: AgentManager;
+  readonly events: AgentEventRecord[];
+  readonly spawns: SpawnCall[];
+  readonly changed: ChangedEvent[];
+}
+
+const open: Harness[] = [];
+
+async function startHarness(permissionTimeoutMs = 5_000): Promise<Harness> {
+  const directory = await mkdtemp(join(tmpdir(), 'siqraft-agent-'));
+  const dataDir = join(directory, 'data');
+  const documents = new DocumentService({
+    fs: nodeFsAdapter,
+    dataDir,
+    codec: { read: readCodecPart, write: writePackage },
+  });
+  const handle = documents.newDoc('Agent package');
+  const changed: ChangedEvent[] = [];
+  documents.on('changed', (event) => changed.push(event));
+
+  const bridge = new AgentBridge({ dataDir, documents });
+  await bridge.start();
+
+  const events: AgentEventRecord[] = [];
+  const spawns: SpawnCall[] = [];
+  const manager = new AgentManager({
+    dataDir,
+    bridge,
+    cliMain: CLI,
+    profiles: [profile],
+    permissionTimeoutMs,
+    events: (event, params) => {
+      events.push({ event, params });
+    },
+    spawn: (command, args, options) => {
+      spawns.push({ command, args, options });
+      return spawn(command, args, options);
+    },
+  });
+
+  const harness: Harness = {
+    directory,
+    dataDir,
+    documents,
+    docId: handle.id,
+    bridge,
+    manager,
+    events,
+    spawns,
+    changed,
+  };
+  open.push(harness);
+  return harness;
+}
+
+afterEach(async () => {
+  while (open.length > 0) {
+    const harness = open.pop();
+    if (harness === undefined) {
+      continue;
+    }
+    await harness.manager.close();
+    await harness.bridge.close();
+    await harness.documents.close(harness.docId);
+    await rm(harness.directory, { recursive: true, force: true });
+  }
+});
+
+function scriptPrompt(steps: readonly string[]): acp.ContentBlock[] {
+  return [{ type: 'text', text: `#script:${JSON.stringify(steps)}` }];
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() > deadline) {
+      throw new Error('Timed out waiting for condition');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+function permissionEvents(harness: Harness): Array<{
+  sessionId: string;
+  requestId: string;
+}> {
+  return harness.events
+    .filter((record) => record.event === 'agent.permission')
+    .map((record) => record.params as { sessionId: string; requestId: string });
+}
+
+describe('AgentManager', () => {
+  it('applies a tool change as one closed agent group with the agent author', async () => {
+    const harness = await startHarness();
+    const methods = agentMethods(harness.manager);
+
+    const { sessionId } = await methods['agent.start']({
+      profileId: PROFILE_ID,
+      docId: harness.docId,
+    });
+    const result = await methods['agent.prompt']({
+      sessionId,
+      prompt: scriptPrompt([
+        'say Working',
+        'tool op_round_add {"name":"Round One"}',
+        'tool op_theme_add {"round":{"path":"r1"},"name":"Theme A"}',
+        'tool op_question_add {"theme":{"path":"r1.t1"},"text":"What is 2 + 2?","answers":["4"],"price":100}',
+        'end end_turn',
+      ]),
+    });
+
+    expect(result).toEqual({ stopReason: 'end_turn' });
+
+    const handle = harness.documents.get(harness.docId);
+    expect(handle?.doc.pkg.rounds[0]?.themes[0]?.questions[0]?.right).toEqual(['4']);
+
+    const entries = handle?.doc.entries() ?? [];
+    expect(entries).toHaveLength(3);
+    expect(new Set(entries.map((entry) => entry.group)).size).toBe(1);
+    expect(new Set(entries.map((entry) => entry.author))).toEqual(new Set([`agent:${sessionId}`]));
+    expect(harness.changed.at(-1)).toMatchObject({
+      docId: harness.docId,
+      author: `agent:${sessionId}`,
+    });
+
+    const updates = harness.events.filter((record) => record.event === 'agent.update');
+    expect(updates.length).toBeGreaterThan(0);
+    expect(updates[0]?.params).toMatchObject({ sessionId });
+
+    expect(harness.manager.list()).toEqual([
+      expect.objectContaining({ sessionId, docId: harness.docId, status: 'running' }),
+    ]);
+
+    const group = entries[0]?.group;
+    expect(group).toBeDefined();
+    await harness.documents.revertGroup(harness.docId, group ?? '');
+    expect(harness.documents.get(harness.docId)?.doc.pkg.rounds).toEqual([]);
+
+    await methods['agent.stop']({ sessionId });
+    expect(harness.manager.list()).toEqual([]);
+  });
+
+  it('keeps the applied part of a crashed turn as one group and leaves the document intact', async () => {
+    const harness = await startHarness();
+    const sessionId = await harness.manager.start(profile, harness.docId);
+
+    const failure = await harness.manager
+      .prompt(
+        sessionId,
+        scriptPrompt([
+          'tool op_round_add {"name":"Round One"}',
+          'tool op_theme_add {"round":{"path":"r1"},"name":"Theme A"}',
+          'say bye',
+          'crash',
+        ]),
+      )
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    await waitFor(() => harness.manager.list()[0]?.status === 'exited');
+
+    const handle = harness.documents.get(harness.docId);
+    expect(handle?.doc.pkg.rounds).toHaveLength(1);
+    expect(handle?.doc.pkg.rounds[0]?.themes[0]?.name).toBe('Theme A');
+
+    const entries = handle?.doc.entries() ?? [];
+    expect(entries).toHaveLength(2);
+    expect(new Set(entries.map((entry) => entry.group)).size).toBe(1);
+    expect(entries.every((entry) => entry.author === `agent:${sessionId}`)).toBe(true);
+  });
+
+  it('refuses a permission request that the UI does not answer in time', async () => {
+    const harness = await startHarness(50);
+    const sessionId = await harness.manager.start(profile, harness.docId);
+
+    const stopReason = await harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['permission Delete the question?', 'say unreachable', 'end end_turn']),
+    );
+
+    expect(stopReason).toBe('end_turn');
+    expect(permissionEvents(harness)).toHaveLength(1);
+    const said = harness.events
+      .filter((record) => record.event === 'agent.update')
+      .map((record) => record.params as { update: { sessionUpdate: string } })
+      .filter((record) => record.update.sessionUpdate === 'agent_message_chunk');
+    expect(said).toHaveLength(0);
+  });
+
+  it('continues the turn when the UI allows the permission request', async () => {
+    const harness = await startHarness();
+    const sessionId = await harness.manager.start(profile, harness.docId);
+
+    const pending = harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['permission Edit the question?', 'say approved', 'end end_turn']),
+    );
+    await waitFor(() => permissionEvents(harness).length === 1);
+    const request = permissionEvents(harness)[0];
+    expect(request).toBeDefined();
+
+    harness.manager.answerPermission(sessionId, request?.requestId ?? '', {
+      outcome: 'selected',
+      optionId: 'allow',
+    });
+
+    await expect(pending).resolves.toBe('end_turn');
+    const messages = harness.events
+      .filter((record) => record.event === 'agent.update')
+      .map((record) => record.params as { update: { sessionUpdate: string; content?: unknown } })
+      .filter((record) => record.update.sessionUpdate === 'agent_message_chunk');
+    expect(messages).toHaveLength(1);
+    expect(JSON.stringify(messages[0])).toContain('approved');
+  });
+
+  it('cancels a running turn', async () => {
+    const harness = await startHarness();
+    const sessionId = await harness.manager.start(profile, harness.docId);
+
+    const pending = harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['say working', 'sleep 5000', 'end end_turn']),
+    );
+    await waitFor(() => harness.events.some((record) => record.event === 'agent.update'));
+
+    await harness.manager.cancel(sessionId);
+
+    await expect(pending).resolves.toBe('cancelled');
+  });
+
+  it('spawns the agent in the session folder without the .siq path in its arguments', async () => {
+    const harness = await startHarness();
+
+    const sessionId = await harness.manager.start(profile, harness.docId);
+
+    const call = harness.spawns[0];
+    expect(call).toBeDefined();
+    expect(call?.command).toBe(profile.command);
+    expect(call?.args).toEqual(profile.args);
+    expect(call?.options.cwd).toBe(join(harness.dataDir, 'sessions', sessionId));
+    expect(call?.args.some((argument) => argument.endsWith('.siq'))).toBe(false);
+    expect(call?.options.env?.PATH).toBe(process.env.PATH);
+
+    const sessionDir = await stat(join(harness.dataDir, 'sessions', sessionId));
+    expect(sessionDir.isDirectory()).toBe(true);
+    expect(harness.manager.list()[0]).toMatchObject({
+      sessionId,
+      cwd: join(harness.dataDir, 'sessions', sessionId),
+    });
+  });
+});

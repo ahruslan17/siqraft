@@ -6,6 +6,7 @@ import type { DocStore } from '../store/store.js';
 import { selectedNode } from '../store/store.js';
 import { findQuestionContext, questionBreadcrumb } from './helpers.js';
 import { QuestionEditor } from './QuestionEditor.js';
+import { StructureEditor } from './StructureEditor.js';
 import styles from './EditorPane.module.css';
 
 interface LoadedQuestion {
@@ -18,9 +19,9 @@ export interface EditorPaneProps {
 }
 
 /**
- * The centre pane: a question editor for question nodes and a named placeholder
- * for rounds, themes and the package (D08). This is the only place App connects
- * the editor to the document store.
+ * The centre pane: the question editor for question nodes and the package,
+ * round and theme editors (D08) for structure nodes. This is the only place
+ * App connects the editor to the document store.
  */
 export function EditorPane({ store }: EditorPaneProps) {
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
@@ -57,7 +58,10 @@ export function EditorPane({ store }: EditorPaneProps) {
   }, [store, state.docId, state.selectedId, state.seq]);
 
   if (selected !== null && selected.kind !== 'question') {
-    return <NodeEditorPlaceholder node={selected} />;
+    if (state.snapshot === null) {
+      return <NodeEditorPlaceholder node={selected} />;
+    }
+    return <StructureEditor store={store} pkg={state.snapshot} selected={selected} />;
   }
 
   const question =

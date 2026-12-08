@@ -220,7 +220,7 @@ preload только для нативных диалогов и меню. Вс�
   профиль AppArmor или задокументированный обход.
 - AppImage требует FUSE (`libfuse2` / `libfuse2t64`).
 - Windows: агенты ставятся как `.cmd`-шимы → запуск через `cross-spawn`; local socket →
-  named pipe; длинные пути; `\r\n` не должен попасть в `content.xml`.
+  named pipe; длинные пути; перевод строки в `content.xml` не зависит от ОС (всегда `\r\n` в тексте, см. content-xml.md §13).
 
 ## Публикация
 

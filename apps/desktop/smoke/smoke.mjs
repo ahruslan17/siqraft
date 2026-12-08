@@ -9,6 +9,7 @@ const APP_ROOT = resolve(HERE, '..');
 const REPO_ROOT = resolve(APP_ROOT, '../..');
 const MAIN = join(APP_ROOT, 'dist/main.js');
 const FIXTURE = join(REPO_ROOT, 'fixtures/si/test.siq');
+const PACKAGE = resolve(process.env['SIQRAFT_SMOKE_PACKAGE'] ?? FIXTURE);
 const ARTIFACTS_DIR = join(process.env['HOME'] ?? '.', 'personal/siqraft/Artifacts/P01');
 const SANDBOX_HELPER = join(REPO_ROOT, 'node_modules/electron/dist/chrome-sandbox');
 
@@ -29,7 +30,7 @@ const extraArgs =
   process.env['SIQRAFT_SMOKE_NO_SANDBOX'] === '1' || !hasUsableSandbox() ? ['--no-sandbox'] : [];
 
 const app = await electron.launch({
-  args: [...extraArgs, MAIN, FIXTURE],
+  args: [...extraArgs, MAIN, PACKAGE],
   cwd: REPO_ROOT,
   env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
 });
@@ -39,7 +40,10 @@ try {
   await page.waitForLoadState('domcontentloaded');
   await page.getByTestId('editor-pane').waitFor({ state: 'visible', timeout: 30_000 });
   await page.getByTestId('tree-panel').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.getByText('1-й', { exact: false }).first().waitFor({ state: 'visible' });
+  await page
+    .locator('[data-kind="question"]')
+    .first()
+    .waitFor({ state: 'visible', timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 
   const bridge = await page.evaluate(() => ({

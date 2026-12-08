@@ -1,4 +1,11 @@
-import type { Issue, NodeGetResult, OpCall } from '@siqraft/core';
+import type {
+  Issue,
+  MediaListItem,
+  NodeGetResult,
+  OpCall,
+  SearchMatch,
+  TreeNode,
+} from '@siqraft/core';
 import type { MethodParams, MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { bytesToBase64 } from '../backend/base64.js';
@@ -13,6 +20,8 @@ export interface DocState {
   readonly snapshot: PackageJson | null;
   /** Absolute `.siq` path once the document has one (Desktop/Local modes). */
   readonly path: string | null;
+  /** The `tree` query result for the current snapshot (C12). */
+  readonly tree: TreeNode | null;
   readonly seq: number;
   readonly selectedId: string | null;
   readonly issues: readonly Issue[];
@@ -29,11 +38,14 @@ export interface DocStore {
   openPath(path: string): Promise<boolean>;
   openListed(): Promise<boolean>;
   newPackage(): Promise<boolean>;
-  select(id: string): void;
   apply(call: OpCall, group?: string): Promise<boolean>;
+  applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>>;
+  search(text: string): Promise<readonly SearchMatch[]>;
+  select(id: string): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
   nodeGet(id: string): Promise<NodeGetResult | null>;
+  mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
   save(): Promise<MethodResult<'doc.save'> | null>;
   saveTo(path: string, force?: boolean): Promise<MethodResult<'doc.save'> | null>;
@@ -44,6 +56,7 @@ const INITIAL: DocState = {
   docId: null,
   snapshot: null,
   path: null,
+  tree: null,
   seq: 0,
   selectedId: null,
   issues: [],
@@ -125,7 +138,8 @@ export class BackendDocStore implements DocStore {
       if (this.state.docId !== null) {
         return false;
       }
-      this.replaceDocument(entry.docId, snapshot, [], entry.dirty, entry.path ?? null);
+      const tree = await this.loadTree(backend, entry.docId);
+      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty, entry.path ?? null);
       return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
@@ -141,6 +155,27 @@ export class BackendDocStore implements DocStore {
       this.set({ dirty: true });
     }
     return opened;
+  }
+
+  /**
+   * Applies one operation and rethrows failures, so a caller can show a local
+   * message (the tree toast). The model is not patched locally: the
+   * `doc.changed` event refreshes the snapshot and tree.
+   */
+  async applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    return backend['doc.apply']({ docId, call, ...(group === undefined ? {} : { group }) });
+  }
+
+  async search(text: string): Promise<readonly SearchMatch[]> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    const result = await backend['doc.query']({
+      docId,
+      call: { query: 'search', params: { text, limit: 1000 } },
+    });
+    return result as readonly SearchMatch[];
   }
 
   select(id: string): void {
@@ -198,6 +233,17 @@ export class BackendDocStore implements DocStore {
     return result as NodeGetResult;
   }
 
+  /** Media files with sizes and usage, through the `media.list` query (C12). */
+  async mediaList(): Promise<readonly MediaListItem[]> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    const result = await backend['doc.query']({
+      docId,
+      call: { query: 'media.list', params: {} },
+    });
+    return result as readonly MediaListItem[];
+  }
+
   async validate(): Promise<void> {
     const backend = this.requireBackend();
     const docId = this.requireDocId();
@@ -252,7 +298,8 @@ export class BackendDocStore implements DocStore {
     this.set({ busy: true, error: null });
     try {
       const opened = await open();
-      this.replaceDocument(opened.docId, opened.snapshot, opened.warnings ?? [], false, path);
+      const tree = await this.loadTree(this.requireBackend(), opened.docId);
+      this.replaceDocument(opened.docId, opened.snapshot, tree, opened.warnings ?? [], false, path);
       this.set({ busy: false });
       return true;
     } catch (error) {
@@ -277,8 +324,10 @@ export class BackendDocStore implements DocStore {
         }
         const snapshot = await backend['doc.snapshot']({ docId });
         if (snapshot.package.id === this.state.snapshot?.id) {
+          const tree = await this.loadTree(backend, docId);
           this.set({
             snapshot: snapshot.package,
+            tree,
             seq: snapshot.seq,
             selectedId: this.reselect(snapshot.package, this.state.selectedId),
             dirty: true,
@@ -295,6 +344,7 @@ export class BackendDocStore implements DocStore {
   private replaceDocument(
     docId: string,
     snapshot: { seq: number; package: PackageJson },
+    tree: TreeNode | null,
     issues: readonly Issue[],
     dirty: boolean,
     path: string | null,
@@ -303,12 +353,27 @@ export class BackendDocStore implements DocStore {
       docId,
       snapshot: snapshot.package,
       path,
+      tree,
       seq: snapshot.seq,
       selectedId: this.reselect(snapshot.package, null),
       issues,
       dirty,
       error: null,
     });
+  }
+
+  /** Reads the C12 `tree` query; a failed query clears the panel data. */
+  private async loadTree(backend: UiBackend, docId: string): Promise<TreeNode | null> {
+    try {
+      const result = await backend['doc.query']({
+        docId,
+        call: { query: 'tree', params: { depth: 3 } },
+      });
+      // `doc.query` is intentionally untyped on the protocol level (C12).
+      return result as TreeNode;
+    } catch {
+      return null;
+    }
   }
 
   private reselect(pkg: PackageJson, current: string | null): string | null {

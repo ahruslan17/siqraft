@@ -1,0 +1,123 @@
+/* Structure editors (package, round, theme), screen 03 of the D00 mockup. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.chips button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  line-height: 1;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chips button:hover {
+  color: var(--danger);
+}
+
+.tagInput {
+  border: 1px dashed var(--border-strong);
+  border-radius: 20px;
+  background: transparent;
+  padding: 2px 8px;
+  height: 22px;
+  font-size: 11.5px;
+  color: var(--text);
+  width: 140px;
+  outline: 0;
+  font-family: inherit;
+}
+
+.tagInput:focus {
+  border-color: var(--accent);
+  background: var(--panel);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font-size: 12.5px;
+}
+
+button.row {
+  cursor: pointer;
+}
+
+button.row:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-2);
+}
+
+.rowPrice {
+  flex: none;
+  min-width: 32px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rowFinal {
+  flex: none;
+  min-width: 40px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--warn);
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowCount {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 2px;
+}
+
+.cardActions {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+  text-transform: none;
+  letter-spacing: 0;
+}

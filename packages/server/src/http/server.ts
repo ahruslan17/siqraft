@@ -14,6 +14,8 @@ import {
   type FsAdapter,
   type PackageCodec,
 } from '../documents/index.js';
+import { AgentBridge } from '../agent-bridge/index.js';
+import { AgentManager, AgentProfiles, agentMethods, agentProfileMethods } from '../agents/index.js';
 import { RPC_ERROR_CODES, createHandlers, dispatch, toRpcError } from './backend.js';
 import { serveStatic } from './static.js';
 
@@ -25,6 +27,7 @@ export const CLOSE_CODES = {
 
 const AUTH_TIMEOUT_MS = 10_000;
 const DEFAULT_STATIC_DIR = fileURLToPath(new URL('../../../../apps/web/dist', import.meta.url));
+const DEFAULT_CLI_MAIN = fileURLToPath(new URL('../../../cli/dist/main.js', import.meta.url));
 
 export interface ServerOptions {
   /**
@@ -40,6 +43,13 @@ export interface ServerOptions {
   readonly token?: string;
   /** Absolute path opened before the server is returned. */
   readonly openPath?: string;
+  /**
+   * Path to the CLI entry started as `siqraft mcp --live`. Defaults to
+   * `packages/cli/dist/main.js`; P02 supplies the packaged binary.
+   */
+  readonly cliMain?: string;
+  /** Node executable for the live MCP server; defaults to the current one. */
+  readonly nodeCommand?: string;
   /** Test seams. */
   readonly fs?: FsAdapter;
   readonly codec?: PackageCodec;
@@ -77,12 +87,29 @@ type ClientMessage = Record<string, unknown>;
 export async function createServer(opts: ServerOptions): Promise<RunningServer> {
   const token = opts.token ?? randomBytes(32).toString('base64url');
   const codec = opts.codec ?? coreCodec;
+  const dataDir = opts.dataDir ?? defaultDataDir();
   const service = new DocumentService({
     fs: opts.fs ?? nodeFsAdapter,
-    dataDir: opts.dataDir ?? defaultDataDir(),
+    dataDir,
     codec,
   });
-  const handlers = createHandlers({ service });
+
+  const profiles = new AgentProfiles({ dataDir });
+  const bridge = new AgentBridge({ dataDir, documents: service });
+  await bridge.start();
+  const manager = new AgentManager({
+    dataDir,
+    bridge,
+    cliMain: opts.cliMain ?? DEFAULT_CLI_MAIN,
+    ...(opts.nodeCommand === undefined ? {} : { nodeCommand: opts.nodeCommand }),
+    profiles: await profiles.all(),
+    events: (event, params) => broadcast(event, params),
+  });
+  const handlers = {
+    ...createHandlers({ service }),
+    ...agentMethods(manager),
+    ...agentProfileMethods(profiles, manager),
+  };
   const webDir = resolve(opts.webDir ?? DEFAULT_STATIC_DIR);
 
   let expectedOrigin = '';
@@ -206,6 +233,10 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
       }
       resolveListen();
     });
+  }).catch(async (error: unknown) => {
+    await manager.close();
+    await bridge.close();
+    throw error;
   });
 
   const address = server.address();
@@ -231,6 +262,8 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
       return;
     }
     closed = true;
+    await manager.close();
+    await bridge.close();
     for (const socket of wss.clients) {
       socket.terminate();
     }
