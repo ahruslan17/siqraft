@@ -9,6 +9,9 @@
  * - `plan <json>` — `plan` update with an array of plan entries;
  * - `tool <mcpTool> <jsonArgs>` — calls the tool on one of the session MCP
  *   servers and reports `tool_call` / `tool_call_update`;
+ * - `toolcall <json>` — reports `tool_call` / `tool_call_update` without an MCP
+ *   call; the JSON is `{ "name", "input"?, "output"? }`. Screenshot scenarios
+ *   use it for client-side tools such as `websearch`;
  * - `permission <title>` — `session/request_permission`; the step passes only
  *   when the client selects an `allow_*` option, otherwise the turn ends with
  *   `end_turn` (a `cancelled` outcome aborts the turn as cancelled). A JSON
@@ -47,6 +50,7 @@ type Step =
   | { kind: 'echo' }
   | { kind: 'plan'; entries: acp.PlanEntry[] }
   | { kind: 'tool'; tool: string; args: Record<string, unknown> }
+  | { kind: 'toolcall'; tool: string; input: unknown; output: unknown }
   | {
       kind: 'permission';
       title: string;
@@ -120,6 +124,18 @@ function parseStep(line: string): Step {
         throw new Error(`tool arguments must be a JSON object: ${line}`);
       }
       return { kind: 'tool', tool, args };
+    }
+    case 'toolcall': {
+      const parsed: unknown = JSON.parse(rest);
+      if (!isRecord(parsed) || typeof parsed['name'] !== 'string' || parsed['name'] === '') {
+        throw new Error(`toolcall expects {"name":"...", ...}: ${line}`);
+      }
+      return {
+        kind: 'toolcall',
+        tool: parsed['name'],
+        input: parsed['input'] ?? {},
+        output: parsed['output'] ?? {},
+      };
     }
     case 'permission': {
       const trimmed = rest.trim();
@@ -309,6 +325,25 @@ async function runSteps(
             rawOutput: { error: String(error) },
           });
         }
+        break;
+      }
+      case 'toolcall': {
+        const toolCallId = `call-${++toolCallIds.next}`;
+        await notifyUpdate(client, session.id, {
+          sessionUpdate: 'tool_call',
+          toolCallId,
+          title: step.tool,
+          name: step.tool,
+          kind: 'other',
+          status: 'in_progress',
+          rawInput: step.input,
+        });
+        await notifyUpdate(client, session.id, {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          status: 'completed',
+          rawOutput: step.output,
+        });
         break;
       }
       case 'permission': {

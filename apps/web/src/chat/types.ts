@@ -60,9 +60,12 @@ export interface ToolChatItem {
   readonly toolCallId: string;
   readonly name: string;
   readonly status: ToolStatus;
+  /** Node reference from the tool result (`created` or `changed[0]`). */
   readonly target: ChatNodeRef | null;
-  /** Raw input summary when no node reference describes the call. */
-  readonly input: string | null;
+  /** Raw ACP tool input; the card derives a query, URL or skill name from it. */
+  readonly rawInput: unknown;
+  /** Raw ACP tool result; the card derives node links and issue counts from it. */
+  readonly rawOutput: unknown;
 }
 
 export interface NoticeChatItem {

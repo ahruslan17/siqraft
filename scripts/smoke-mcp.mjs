@@ -38,17 +38,21 @@ const ROUND_PLAN = [
   {
     name: 'Первый раунд',
     themes: [
-      ['Изображение и типы', ['', 'stake', 'stakeAll', 'secret', 'secretPublicPrice'], 'Images'],
-      ['Секреты', ['', '', '', 'secretNoQuestion', ''], undefined],
-      ['Особые вопросы', ['noRisk', 'forAll', '', '', ''], undefined],
+      [
+        'Изображение и типы',
+        ['simple', 'stake', 'stake-all', 'secret', 'secret-public-price'],
+        'Images',
+      ],
+      ['Секреты', ['simple', 'simple', 'simple', 'secret-no-question', 'simple'], undefined],
+      ['Особые вопросы', ['no-risk', 'for-all', 'simple', 'simple', 'simple'], undefined],
     ],
   },
   {
     name: 'Второй раунд',
     themes: [
-      ['Звук', ['', '', '', '', ''], 'Audio'],
-      ['Видео', ['', '', '', '', ''], 'Video'],
-      ['Обычные вопросы', ['', '', '', '', ''], undefined],
+      ['Звук', ['simple', 'simple', 'simple', 'simple', 'simple'], 'Audio'],
+      ['Видео', ['simple', 'simple', 'simple', 'simple', 'simple'], 'Video'],
+      ['Обычные вопросы', ['simple', 'simple', 'simple', 'simple', 'simple'], undefined],
     ],
   },
 ];
@@ -57,22 +61,28 @@ const FINAL_THEMES = ['Финал: арифметика', 'Финал: слож�
 
 const TYPE_PARAMS = {
   stake: { stakeVisibility: 'visible' },
-  stakeAll: { stakeVisibility: 'hidden' },
+  'stake-all': { stakeVisibility: 'hidden' },
   secret: {
-    theme: 'Секретная тема',
-    price: { minimum: PRICE_MIN, maximum: PRICE_MIN * THEME_QUESTIONS, step: PRICE_STEP },
+    themeName: 'Секретная тема',
+    min: PRICE_MIN,
+    max: PRICE_MIN * THEME_QUESTIONS,
+    step: PRICE_STEP,
     selectionMode: 'exceptCurrent',
   },
-  secretPublicPrice: {
-    theme: 'Открытая цена',
-    price: { minimum: PRICE_MIN, maximum: PRICE_MIN * THEME_QUESTIONS, step: PRICE_STEP },
+  'secret-public-price': {
+    themeName: 'Открытая цена',
+    min: PRICE_MIN,
+    max: PRICE_MIN * THEME_QUESTIONS,
+    step: PRICE_STEP,
     selectionMode: 'any',
   },
-  secretNoQuestion: {
-    price: { minimum: PRICE_MIN, maximum: PRICE_MIN * THEME_QUESTIONS, step: PRICE_STEP },
+  'secret-no-question': {
+    min: PRICE_MIN,
+    max: PRICE_MIN * THEME_QUESTIONS,
+    step: PRICE_STEP,
     selectionMode: 'any',
   },
-  forAll: { completionMode: 'firstCorrect' },
+  'for-all': { completionMode: 'firstCorrect' },
 };
 
 function fail(message) {
@@ -358,37 +368,37 @@ function createdName(report) {
 }
 
 async function buildPackage(client, media) {
-  await callTool(client, 'op_package_setMeta', {
+  await callTool(client, 'package_set', {
     name: 'L05 — сценарный смоук',
     difficulty: 5,
     language: 'ru',
     tags: ['L05', 'smoke', 'all-types'],
   });
-  await callTool(client, 'op_package_setInfo', {
-    authors: ['L05 smoke generator'],
-    sources: ['scripts/smoke-mcp.mjs (generated fixture)'],
-    comments: 'Сценарий L05: все типы вопросов и медиа, собранные через MCP.',
+  await callTool(client, 'package_set_info', {
+    author: ['L05 smoke generator'],
+    source: ['scripts/smoke-mcp.mjs (generated fixture)'],
+    comment: 'Сценарий L05: все типы вопросов и медиа, собранные через MCP.',
   });
-  await callTool(client, 'op_package_setGlobal', {
-    authors: [
-      {
+  await callTool(client, 'package_set', {
+    globalAuthor: [
+      JSON.stringify({
         id: 'l05-author',
         name: 'L05',
         secondName: '',
         surname: 'Smoke',
         country: 'RU',
         city: 'Moscow',
-      },
+      }),
     ],
-    sources: [
-      {
+    globalSource: [
+      JSON.stringify({
         id: 'l05-source',
         author: 'L05 smoke generator',
         title: 'scripts/smoke-mcp.mjs',
         year: 2026,
         publish: '',
         city: '',
-      },
+      }),
     ],
   });
 
@@ -401,10 +411,10 @@ async function buildPackage(client, media) {
     if (item === undefined) {
       continue;
     }
-    const report = await callTool(client, 'op_media_add', {
+    const report = await callTool(client, 'media_add', {
       category,
       name: item.name,
-      path: item.path,
+      source: item.path,
     });
     mediaNames[category] = createdName(report);
     mediaFiles[category] = item;
@@ -414,12 +424,12 @@ async function buildPackage(client, media) {
   let questionCount = 0;
 
   for (const [roundIndex, roundPlan] of ROUND_PLAN.entries()) {
-    const round = await callTool(client, 'op_round_add', { name: roundPlan.name });
+    const round = await callTool(client, 'round_add', { name: roundPlan.name });
     const roundPath = createdPath(round);
 
     for (const [themeIndex, [themeName, types, mediaCategory]] of roundPlan.themes.entries()) {
-      const theme = await callTool(client, 'op_theme_add', {
-        round: { path: roundPath },
+      const theme = await callTool(client, 'theme_add', {
+        round: roundPath,
         name: themeName,
       });
       const themePath = createdPath(theme);
@@ -428,8 +438,8 @@ async function buildPackage(client, media) {
         questionNumber += 1;
         const price = PRICE_MIN + questionIndex * PRICE_STEP;
         const { text, answer } = arithmeticQuestion(questionNumber);
-        const added = await callTool(client, 'op_question_add', {
-          theme: { path: themePath },
+        const added = await callTool(client, 'question_add', {
+          theme: themePath,
           type,
           price,
           text,
@@ -440,16 +450,17 @@ async function buildPackage(client, media) {
 
         const params = TYPE_PARAMS[type];
         if (params !== undefined) {
-          await callTool(client, 'op_question_setTypeParams', {
-            question: { path: questionPath },
+          await callTool(client, 'question_set_type', {
+            ref: questionPath,
+            type,
             ...params,
           });
         }
 
-        await callTool(client, 'op_question_setInfo', {
-          node: { path: questionPath },
-          comments: typeComment(type, roundIndex + 1, themeIndex + 1, questionIndex + 1),
-          sources: ['scripts/smoke-mcp.mjs'],
+        await callTool(client, 'question_set_info', {
+          ref: questionPath,
+          comment: typeComment(type, roundIndex + 1, themeIndex + 1, questionIndex + 1),
+          source: ['scripts/smoke-mcp.mjs'],
         });
 
         if (
@@ -459,8 +470,8 @@ async function buildPackage(client, media) {
         ) {
           const mediaType =
             mediaCategory === 'Images' ? 'image' : mediaCategory === 'Audio' ? 'audio' : 'video';
-          await callTool(client, 'op_question_setContent', {
-            question: { path: questionPath },
+          await callTool(client, 'question_set_content', {
+            ref: questionPath,
             items: [
               { type: 'text', value: text },
               { type: mediaType, value: mediaNames[mediaCategory] },
@@ -471,34 +482,34 @@ async function buildPackage(client, media) {
     }
   }
 
-  const final = await callTool(client, 'op_round_add', { name: 'Финал', type: 'final' });
+  const final = await callTool(client, 'round_add', { name: 'Финал', final: true });
   const finalPath = createdPath(final);
   for (const [themeIndex, themeName] of FINAL_THEMES.entries()) {
-    const theme = await callTool(client, 'op_theme_add', {
-      round: { path: finalPath },
+    const theme = await callTool(client, 'theme_add', {
+      round: finalPath,
       name: themeName,
     });
     const themePath = createdPath(theme);
     questionNumber += 1;
     const { text, answer } = arithmeticQuestion(questionNumber);
-    const added = await callTool(client, 'op_question_add', {
-      theme: { path: themePath },
-      type: '',
+    const added = await callTool(client, 'question_add', {
+      theme: themePath,
+      type: 'simple',
       price: 0,
       text,
       answers: [answer],
     });
     const questionPath = createdPath(added);
     questionCount += 1;
-    await callTool(client, 'op_question_setInfo', {
-      node: { path: questionPath },
-      comments: `Финал, тема ${themeIndex + 1}: вопрос по умолчанию, играет правила финала.`,
-      sources: ['scripts/smoke-mcp.mjs'],
+    await callTool(client, 'question_set_info', {
+      ref: questionPath,
+      comment: `Финал, тема ${themeIndex + 1}: вопрос по умолчанию, играет правила финала.`,
+      source: ['scripts/smoke-mcp.mjs'],
     });
   }
 
-  const info = await callTool(client, 'get_package_info');
-  const stats = await callTool(client, 'get_stats');
+  const info = await callTool(client, 'info');
+  const stats = await callTool(client, 'stats');
   const counts = info.counts ?? {};
 
   return {
@@ -518,7 +529,7 @@ function arithmeticQuestion(number) {
 }
 
 function typeComment(type, round, theme, question) {
-  const label = type === '' ? 'обычный' : type;
+  const label = type === 'simple' ? 'обычный' : type;
   return `L05 smoke: раунд ${round}, тема ${theme}, вопрос ${question}, тип ${label}.`;
 }
 

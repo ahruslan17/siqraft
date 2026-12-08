@@ -78,10 +78,10 @@ export function nodeRefOf(value: unknown, depth = 0): ChatNodeRef | null {
   }
   const record = value as Record<string, unknown>;
   const id = optionalText(record['id']);
-  if (id !== null) {
-    return { id };
-  }
   const path = optionalText(record['path']);
+  if (id !== null) {
+    return path === null ? { id } : { id, path };
+  }
   if (path !== null) {
     return { path };
   }
@@ -94,16 +94,44 @@ export function nodeRefOf(value: unknown, depth = 0): ChatNodeRef | null {
   return null;
 }
 
-function inputSummary(rawInput: unknown, target: ChatNodeRef | null): string | null {
-  if (rawInput === undefined || rawInput === null || target !== null) {
+/**
+ * MCP replies carry the command output under `structuredContent`; an ACP
+ * agent may pass that object directly. Both shapes reach the same view.
+ */
+export function toolResultData(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
   }
-  try {
-    const text = JSON.stringify(rawInput);
-    return text.length > 120 ? `${text.slice(0, 117)}…` : text;
-  } catch {
+  const record = value as Record<string, unknown>;
+  const structured = record['structuredContent'];
+  if (typeof structured === 'object' && structured !== null && !Array.isArray(structured)) {
+    return structured as Record<string, unknown>;
+  }
+  return record;
+}
+
+export function toolResultNodeRef(value: unknown): ChatNodeRef | null {
+  const record = toolResultData(value);
+  if (record === null) {
     return null;
   }
+  const created = record['created'];
+  if (created !== undefined) {
+    const ref = nodeRefOf(created);
+    if (ref !== null) {
+      return ref;
+    }
+  }
+  const changed = record['changed'];
+  if (Array.isArray(changed)) {
+    for (const item of changed) {
+      const ref = nodeRefOf(item);
+      if (ref !== null) {
+        return ref;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -520,7 +548,7 @@ export class ChatStore {
       (item) => item.kind === 'tool' && item.toolCallId === toolCallId,
     );
     const rawInput = 'rawInput' in update ? update.rawInput : undefined;
-    const target = nodeRefOf(rawInput);
+    const target = null;
     const name =
       optionalText('name' in update ? update.name : null) ??
       optionalText('title' in update ? update.title : null) ??
@@ -535,11 +563,12 @@ export class ChatStore {
         name,
         status,
         target,
-        input: inputSummary(rawInput, target),
+        rawInput,
+        rawOutput: undefined,
       });
       return;
     }
-    this.mergeTool(index, { name, status, target, rawInput });
+    this.mergeTool(index, { name, status, target, rawInput, rawOutput: undefined });
   }
 
   private applyToolCallUpdate(update: AgentSessionUpdate): void {
@@ -559,8 +588,9 @@ export class ChatStore {
         optionalText('name' in update ? update.name : null) ??
         optionalText('title' in update ? update.title : null),
       status: toolStatus('status' in update ? update.status : null),
-      target: nodeRefOf(rawOutput) ?? nodeRefOf(rawInput),
+      target: toolResultNodeRef(rawOutput),
       rawInput,
+      rawOutput,
     });
   }
 
@@ -571,6 +601,7 @@ export class ChatStore {
       readonly status: ToolStatus | null;
       readonly target: ChatNodeRef | null;
       readonly rawInput: unknown;
+      readonly rawOutput: unknown;
     },
   ): void {
     const items = [...this.state.items];
@@ -578,15 +609,15 @@ export class ChatStore {
     if (existing === undefined || existing.kind !== 'tool') {
       return;
     }
-    const target = patch.target ?? existing.target;
     items[index] = {
       kind: 'tool',
       id: existing.id,
       toolCallId: existing.toolCallId,
       name: patch.name ?? existing.name,
       status: patch.status ?? existing.status,
-      target,
-      input: inputSummary(patch.rawInput, target) ?? existing.input,
+      target: patch.target ?? existing.target,
+      rawInput: patch.rawInput ?? existing.rawInput,
+      rawOutput: patch.rawOutput ?? existing.rawOutput,
     };
     this.set({ items });
   }

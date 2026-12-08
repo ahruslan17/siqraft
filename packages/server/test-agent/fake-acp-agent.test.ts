@@ -157,6 +157,34 @@ describe('fake ACP agent', () => {
     expect(JSON.stringify(finished)).toContain('echo:hi');
   });
 
+  it('reports a client-side tool call without an MCP server', async () => {
+    const harness = startAgent();
+    const sessionId = await openSession(harness);
+
+    const response = await prompt(
+      harness,
+      sessionId,
+      scriptPrompt([
+        `toolcall ${JSON.stringify({
+          name: 'websearch',
+          input: { query: 'Прага' },
+          output: { text: 'ok' },
+        })}`,
+        'end end_turn',
+      ]),
+    );
+
+    expect(response.stopReason).toBe('end_turn');
+    const started = harness.updates.find((update) => update.sessionUpdate === 'tool_call');
+    expect(started).toMatchObject({
+      name: 'websearch',
+      status: 'in_progress',
+      rawInput: { query: 'Прага' },
+    });
+    const finished = harness.updates.find((update) => update.sessionUpdate === 'tool_call_update');
+    expect(finished).toMatchObject({ status: 'completed', rawOutput: { text: 'ok' } });
+  });
+
   it('answers a cancelled prompt with stopReason cancelled', async () => {
     const harness = startAgent();
     const sessionId = await openSession(harness);

@@ -1,22 +1,30 @@
 /**
- * MCP operation tool names are the registry name with `.` replaced by `_` and
- * an `op_` prefix (`question.add` → `op_question_add`). The chat panel needs
- * the reverse direction so a tool card shows the operation the editor knows.
+ * The Siqraft MCP server exposes one tool per editor command (K07), named like
+ * `question_add` or `get_guide`. Clients that host several MCP servers put the
+ * server name in front of the tool name: OpenCode shows `siqraft_question_add`,
+ * other clients use the `mcp__siqraft__question_add` form.
  *
- * `@siqraft/mcp` builds the forward names in `tool-definitions.ts`; the browser
- * may depend on protocol only, so the shared wire rule lives here.
+ * The chat card shows the command itself, so the browser needs the reverse of
+ * that prefixing. There is no command list here: the web package may depend on
+ * protocol only (depcruise), and an unknown tool name is still useful as-is.
  */
-export const OP_TOOL_PREFIX = 'op_';
+const FLAT_SERVER_PREFIX = 'siqraft_';
+const MCP_SERVER_PREFIX = 'mcp__';
 
-/** Registry operation name → MCP tool name. */
-export function opToolName(opName: string): string {
-  return `${OP_TOOL_PREFIX}${opName.replaceAll('.', '_')}`;
-}
-
-/** MCP tool name → registry operation name; other tool names pass through. */
-export function opNameFromToolName(toolName: string): string {
-  if (!toolName.startsWith(OP_TOOL_PREFIX)) {
-    return toolName;
+/**
+ * Removes the hosting server prefix from a tool name:
+ * `siqraft_question_add` and `mcp__siqraft__question_add` both become
+ * `question_add`; names without a server prefix pass through.
+ */
+export function commandNameFromToolName(toolName: string): string {
+  if (toolName.startsWith(FLAT_SERVER_PREFIX)) {
+    return toolName.slice(FLAT_SERVER_PREFIX.length);
   }
-  return toolName.slice(OP_TOOL_PREFIX.length).replaceAll('_', '.');
+  if (toolName.startsWith(MCP_SERVER_PREFIX)) {
+    const separator = toolName.indexOf('__', MCP_SERVER_PREFIX.length);
+    if (separator !== -1) {
+      return toolName.slice(separator + 2);
+    }
+  }
+  return toolName;
 }

@@ -1,15 +1,16 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { TreeNode } from '@siqraft/core';
-import { opNameFromToolName, type MethodParams } from '@siqraft/protocol';
+import { commandNameFromToolName, type MethodParams } from '@siqraft/protocol';
 
-import { useT } from '../i18n/index.js';
+import { useT, type I18n, type Lang, type MessageKey } from '../i18n/index.js';
+import { plural } from '../i18n/lang.js';
 import { modelDisplayName } from '../lib/model-name.js';
 import type { SelectedNode } from '../store/nodes.js';
 import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
-import { useChatState, type ChatStore } from '../chat/chat-store.js';
+import { useChatState, toolResultData, type ChatStore } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
 import type {
@@ -58,7 +59,10 @@ function findRow(
     return undefined;
   }
   if (target.id !== undefined) {
-    return index.byId.get(target.id);
+    const byId = index.byId.get(target.id);
+    if (byId !== undefined) {
+      return byId;
+    }
   }
   return target.path === undefined ? undefined : index.byPath.get(target.path);
 }
@@ -148,6 +152,195 @@ function toolStatusIcon(status: ToolStatus): 'check' | 'alertCircle' | 'clock' {
   }
 }
 
+/**
+ * Human labels for the commands the agent calls most. Everything else keeps
+ * the bare command name (X10).
+ */
+const TOOL_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  apply: 'chatToolApply',
+  round_add: 'chatToolRoundAdd',
+  round_rename: 'chatToolRoundRename',
+  round_move: 'chatToolRoundMove',
+  round_remove: 'chatToolRoundRemove',
+  theme_add: 'chatToolThemeAdd',
+  theme_rename: 'chatToolThemeRename',
+  theme_move: 'chatToolThemeMove',
+  theme_remove: 'chatToolThemeRemove',
+  question_add: 'chatToolQuestionAdd',
+  question_duplicate: 'chatToolQuestionDuplicate',
+  question_move: 'chatToolQuestionMove',
+  question_remove: 'chatToolQuestionRemove',
+  question_set_price: 'chatToolQuestionSetPrice',
+  question_set_type: 'chatToolQuestionSetType',
+  question_set_text: 'chatToolQuestionSetText',
+  question_set_content: 'chatToolQuestionSetContent',
+  question_set_answers: 'chatToolQuestionSetAnswers',
+  question_set_info: 'chatToolQuestionSetInfo',
+  package_set: 'chatToolPackageSet',
+  media_add: 'chatToolMediaAdd',
+  media_remove: 'chatToolMediaRemove',
+  media_rename: 'chatToolMediaRename',
+  tree: 'chatToolTree',
+  show: 'chatToolShow',
+  search: 'chatToolSearch',
+  get_guide: 'chatToolGuide',
+  guide: 'chatToolGuide',
+  validate: 'chatToolValidate',
+  history: 'chatToolHistory',
+  undo: 'chatToolUndo',
+  redo: 'chatToolRedo',
+  revert: 'chatToolRevert',
+  save: 'chatToolSave',
+  websearch: 'chatToolWebsearch',
+  webfetch: 'chatToolWebfetch',
+  skill: 'chatToolSkill',
+};
+
+/** What the card shows after the arrow: a node link or plain result text. */
+interface ToolDetail {
+  readonly text: string;
+  readonly node: ChatNodeRef | null;
+}
+
+function recordOf(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function textValue(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function applySteps(output: unknown): number | null {
+  const steps = toolResultData(output)?.['steps'];
+  return Array.isArray(steps) ? steps.length : null;
+}
+
+/** The label for a recognized command; `null` means the bare name is shown. */
+function toolLabel(command: string, output: unknown, t: I18n['t'], lang: Lang): string | null {
+  const key = TOOL_LABEL_KEYS[command];
+  if (key === undefined) {
+    return null;
+  }
+  const steps = command === 'apply' ? applySteps(output) : null;
+  if (steps !== null) {
+    return plural(lang, steps, {
+      one: t('chatToolApplyOne', { count: steps }),
+      few: t('chatToolApplyFew', { count: steps }),
+      many: t('chatToolApplyMany', { count: steps }),
+    });
+  }
+  return t(key);
+}
+
+/** Counts errors and warnings in a `validate` result. */
+function issueCounts(
+  output: unknown,
+): { readonly errors: number; readonly warnings: number } | null {
+  const issues = toolResultData(output)?.['issues'];
+  if (!Array.isArray(issues)) {
+    return null;
+  }
+  let errors = 0;
+  let warnings = 0;
+  for (const issue of issues) {
+    const severity = recordOf(issue)?.['severity'];
+    if (severity === 'error') {
+      errors += 1;
+    } else if (severity === 'warning') {
+      warnings += 1;
+    }
+  }
+  return { errors, warnings };
+}
+
+/** First string the tool received under one of the given names. */
+function inputText(input: unknown, ...keys: readonly string[]): string | null {
+  const record = recordOf(input);
+  if (record === null) {
+    return null;
+  }
+  for (const key of keys) {
+    const text = textValue(record[key]);
+    if (text !== null) {
+      return text;
+    }
+  }
+  return null;
+}
+
+function domainOf(url: string | null): string | null {
+  if (url === null) {
+    return null;
+  }
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+function resultName(output: unknown): string | null {
+  return textValue(recordOf(toolResultData(output)?.['created'])?.['name']);
+}
+
+/**
+ * The result detail after the arrow (X10): a created/changed node, a media
+ * name, a validation summary, a search query, a fetched domain or a skill
+ * name. Never raw JSON; `null` leaves the arrow off.
+ */
+function toolDetail(
+  item: ToolChatItem,
+  index: ReturnType<typeof buildIndex>,
+  t: I18n['t'],
+  lang: Lang,
+): ToolDetail | null {
+  if (item.target !== null) {
+    const row = findRow(index, item.target);
+    const text = row === undefined ? (item.target.path ?? item.target.id) : nodeLabel(index, row);
+    if (text !== undefined && text !== '') {
+      return { text, node: item.target };
+    }
+  }
+
+  const name = resultName(item.rawOutput);
+  if (name !== null) {
+    return { text: name, node: null };
+  }
+
+  const command = commandNameFromToolName(item.name);
+  if (command === 'validate') {
+    const counts = issueCounts(item.rawOutput);
+    if (counts !== null) {
+      const errors = plural(lang, counts.errors, {
+        one: t('chatToolErrorOne'),
+        few: t('chatToolErrorFew'),
+        many: t('chatToolErrorMany'),
+      });
+      const warnings = plural(lang, counts.warnings, {
+        one: t('chatToolWarningOne'),
+        few: t('chatToolWarningFew'),
+        many: t('chatToolWarningMany'),
+      });
+      return { text: `${counts.errors} ${errors}, ${counts.warnings} ${warnings}`, node: null };
+    }
+  }
+  if (command === 'websearch') {
+    const query = inputText(item.rawInput, 'query', 'q');
+    return query === null ? null : { text: query, node: null };
+  }
+  if (command === 'webfetch') {
+    const domain = domainOf(inputText(item.rawInput, 'url'));
+    return domain === null ? null : { text: domain, node: null };
+  }
+  if (command === 'skill') {
+    const skill = inputText(item.rawInput, 'name', 'skill');
+    return skill === null ? null : { text: skill, node: null };
+  }
+  return null;
+}
+
 function PlanCard({ item }: { readonly item: PlanChatItem }) {
   const { t } = useT();
   return (
@@ -177,12 +370,12 @@ interface ToolCardProps {
 }
 
 function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
-  const { t } = useT();
-  const row = findRow(index, item.target);
-  const label =
-    row === undefined
-      ? (item.target?.path ?? item.target?.id ?? item.input)
-      : nodeLabel(index, row);
+  const { t, lang } = useT();
+  const command = commandNameFromToolName(item.name);
+  const toolLabelText = toolLabel(command, item.rawOutput, t, lang);
+  const detail = toolDetail(item, index, t, lang);
+  const detailRow =
+    detail === null || detail.node === null ? undefined : findRow(index, detail.node);
   const statusLabel = t(
     item.status === 'completed'
       ? 'chatToolDone'
@@ -194,21 +387,27 @@ function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
   );
 
   return (
-    <div className={`${styles.tool} ${toolStatusClass(item.status)}`}>
+    <div className={`${styles.tool} ${toolStatusClass(item.status)}`} data-testid="chat-tool-card">
       <span className={styles.toolIcon}>
         <Icon name="layers" size={12} />
       </span>
-      <span className={styles.toolName}>{opNameFromToolName(item.name)}</span>
-      {label === null ? null : row === undefined ? (
-        <span className={styles.toolArg}>→ {label}</span>
+      {toolLabelText === null ? (
+        <span className={styles.toolName}>{command}</span>
+      ) : (
+        <span className={styles.toolLabel}>{toolLabelText}</span>
+      )}
+      {detail === null ? null : detailRow === undefined ? (
+        <span className={styles.toolArg} title={detail.text}>
+          → {detail.text}
+        </span>
       ) : (
         <button
           type="button"
           className={styles.toolArgButton}
-          onClick={() => onSelectNode(row.node.id)}
+          onClick={() => onSelectNode(detailRow.node.id)}
           title={t('chatOpenNode')}
         >
-          → {label}
+          → {detail.text}
         </button>
       )}
       <span className={styles.toolStatus} title={statusLabel}>

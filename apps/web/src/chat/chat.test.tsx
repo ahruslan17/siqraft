@@ -318,7 +318,7 @@ describe('ChatPanel', () => {
         sessionUpdate: 'tool_call',
         toolCallId: 'call-1',
         title: 'question.add',
-        name: 'op_question_add',
+        name: 'siqraft_question_add',
         status: 'in_progress',
         rawInput: { theme: { path: 'r1.t1' }, price: 100 },
       });
@@ -330,9 +330,8 @@ describe('ChatPanel', () => {
     expect(screen.getByText('тему')).toBeTruthy();
     expect(screen.getByText('Прочитать пакет')).toBeTruthy();
     expect(screen.getByText('Добавить вопрос')).toBeTruthy();
-    expect(screen.getByText('question.add')).toBeTruthy();
-    expect(screen.queryByText('op_question_add')).toBeNull();
-    expect(screen.getByText('→ r1.t1')).toBeTruthy();
+    expect(screen.getByText('Добавил вопрос')).toBeTruthy();
+    expect(screen.queryByText('siqraft_question_add')).toBeNull();
     expect(screen.getByTitle('Выполняется')).toBeTruthy();
 
     act(() => {
@@ -349,7 +348,117 @@ describe('ChatPanel', () => {
     });
 
     expect(screen.getByTitle('Готово')).toBeTruthy();
+    expect(screen.getByText('→ r1.t1.q1')).toBeTruthy();
     expect(screen.getByText('Готово.')).toBeTruthy();
+
+    store.dispose();
+  });
+
+  it('shows only result details in tool cards, never raw JSON', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-apply',
+        name: 'siqraft_apply',
+        status: 'in_progress',
+        rawInput: {},
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-apply',
+        status: 'completed',
+        rawOutput: {
+          changed: [{ id: 't1', path: 'r1.t1' }],
+          steps: [{}, {}],
+        },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-rename',
+        name: 'siqraft_theme_rename',
+        status: 'in_progress',
+        rawInput: { ref: 'r1.t1', name: 'Прага и мосты' },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-rename',
+        status: 'completed',
+        rawOutput: { changed: [{ id: 't1', path: 'r1.t1' }] },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-validate',
+        name: 'siqraft_validate',
+        status: 'in_progress',
+        rawInput: {},
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-validate',
+        status: 'completed',
+        rawOutput: { issues: [{ severity: 'error' }, { severity: 'warning' }] },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-websearch',
+        name: 'websearch',
+        status: 'in_progress',
+        rawInput: { query: 'Прага мосты' },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-websearch',
+        status: 'completed',
+        rawOutput: { text: 'результаты поиска' },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-webfetch',
+        name: 'webfetch',
+        status: 'in_progress',
+        rawInput: { url: 'https://example.com/article' },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-webfetch',
+        status: 'completed',
+        rawOutput: { text: 'страница' },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-skill',
+        name: 'skill',
+        status: 'in_progress',
+        rawInput: { name: 'post' },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-skill',
+        status: 'completed',
+        rawOutput: { text: 'инструкции скилла' },
+      });
+    });
+
+    expect(screen.getByText('Применил 2 шага')).toBeTruthy();
+    expect(screen.getByText('Переименовал тему')).toBeTruthy();
+    expect(screen.getByText('Проверил пакет')).toBeTruthy();
+    expect(screen.getByText('→ 1 ошибка, 1 предупреждение')).toBeTruthy();
+    expect(screen.getByText('Нашёл в интернете')).toBeTruthy();
+    expect(screen.getByText('→ Прага мосты')).toBeTruthy();
+    expect(screen.getByText('Открыл страницу')).toBeTruthy();
+    expect(screen.getByText('→ example.com')).toBeTruthy();
+    expect(screen.getByText('Скилл')).toBeTruthy();
+    expect(screen.getByText('→ post')).toBeTruthy();
+
+    for (const card of screen.getAllByTestId('chat-tool-card')) {
+      expect(card.textContent).not.toContain('{');
+      expect(card.textContent).not.toContain('}');
+    }
 
     store.dispose();
   });

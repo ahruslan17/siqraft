@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { opNameFromToolName, opToolName, OP_TOOL_PREFIX } from './tool-names.js';
+import { commandNameFromToolName } from './tool-names.js';
 
-describe('MCP operation tool names', () => {
-  it('round-trips registry operation names', () => {
-    expect(opToolName('question.add')).toBe('op_question_add');
-    expect(opNameFromToolName('op_question_add')).toBe('question.add');
-    expect(opNameFromToolName(opToolName('media.add'))).toBe('media.add');
-    expect(OP_TOOL_PREFIX).toBe('op_');
+describe('MCP command tool names', () => {
+  it('removes the OpenCode server prefix', () => {
+    expect(commandNameFromToolName('siqraft_question_add')).toBe('question_add');
+    expect(commandNameFromToolName('siqraft_get_guide')).toBe('get_guide');
+    expect(commandNameFromToolName('siqraft_apply')).toBe('apply');
   });
 
-  it('leaves query tool names and plain names untouched', () => {
-    expect(opNameFromToolName('get_tree')).toBe('get_tree');
-    expect(opNameFromToolName('search')).toBe('search');
+  it('removes the mcp__server__ prefix', () => {
+    expect(commandNameFromToolName('mcp__siqraft__question_add')).toBe('question_add');
+    expect(commandNameFromToolName('mcp__siqraft__theme_rename')).toBe('theme_rename');
+  });
+
+  it('leaves unprefixed tool names untouched', () => {
+    expect(commandNameFromToolName('question_add')).toBe('question_add');
+    expect(commandNameFromToolName('get_tree')).toBe('get_tree');
+    expect(commandNameFromToolName('websearch')).toBe('websearch');
+    expect(commandNameFromToolName('mcp__')).toBe('mcp__');
   });
 });
