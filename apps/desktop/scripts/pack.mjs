@@ -29,6 +29,7 @@ const WORKSPACES = [
   'apps/desktop',
   'apps/web',
   'packages/core',
+  'packages/commands',
   'packages/protocol',
   'packages/server',
   'packages/mcp',

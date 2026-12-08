@@ -64,16 +64,24 @@ module.exports = {
       to: { path: '^(packages/cli/|apps/|tools/)' },
     },
     {
-      name: 'mcp-only-core',
+      name: 'commands-only-core',
       severity: 'error',
-      comment: 'packages/mcp may depend only on core.',
+      comment:
+        'packages/commands may depend only on core: it describes commands over ops and queries and owns no transport.',
+      from: { path: '^packages/commands/' },
+      to: { path: '^(packages/(?!core/|commands/)|apps/|tools/)' },
+    },
+    {
+      name: 'mcp-core-commands',
+      severity: 'error',
+      comment: 'packages/mcp may depend on core and commands only.',
       from: { path: '^packages/mcp/' },
       to: { path: '^(packages/(protocol|server|cli)/|apps/|tools/)' },
     },
     {
       name: 'cli-core-server-mcp',
       severity: 'error',
-      comment: 'packages/cli may depend on core, server and mcp only.',
+      comment: 'packages/cli may depend on core, commands, server and mcp only.',
       from: { path: '^packages/cli/' },
       to: { path: '^(packages/protocol/|apps/|tools/)' },
     },

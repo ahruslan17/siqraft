@@ -1,61 +1,34 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
-import {
-  coreQueries,
-  messagesEn,
-  messagesRu,
-  validate,
-  type MediaListItem,
-  type NodeGetResult,
-  type PackageInfoResult,
-  type SearchMatch,
-  type StatsResult,
-  type TreeDepth,
-  type TreeNode,
-} from '@siqraft/core';
+import { messagesEn, validate } from '@siqraft/core';
 import { Command, CommanderError } from 'commander';
+
+import { commandRegistry, type CommandRegistry } from '@siqraft/commands';
 
 import { CliError, errorInfo, type ExitCode } from './errors.js';
 import { packPackage, unpackPackage } from './folder.js';
-import {
-  formatInfo,
-  formatIssues,
-  formatMedia,
-  formatNodeGet,
-  formatSearch,
-  formatStats,
-  formatTree,
-} from './format.js';
+import { formatIssues } from './format.js';
 import { exportPackageJson, importPackageJson } from './json-package.js';
 import { readOpCalls } from './ops-input.js';
 import { formatOps, listOps } from './ops-list.js';
 import { applyOpCalls } from './ops-transport.js';
-import { createPackage, loadPackage, splitWarnings, writePackageFile } from './package-file.js';
+import { createPackage, loadPackage, writePackageFile } from './package-file.js';
+import { writeJson, writeText, type OutputOptions } from './output.js';
+import { addGlobalOptions, addRegistryCommands, rewriteLegacyArgv } from './registry-commands.js';
 import { createServeCommand } from './serve.js';
-
-interface OutputOptions {
-  readonly json?: boolean;
-  readonly debug?: boolean;
-}
-
-interface TreeOptions extends OutputOptions {
-  readonly depth?: string;
-}
-
-interface ValidateOptions extends OutputOptions {
-  readonly lang?: string;
-}
 
 interface NewOptions extends OutputOptions {
   readonly name?: string;
   readonly force?: boolean;
+  readonly overwrite?: boolean;
 }
 
 interface OpOptions extends OutputOptions {
   readonly ops: string;
   readonly out?: string;
   readonly force?: boolean;
+  readonly dryRun?: boolean;
 }
 
 interface ExportOptions extends OutputOptions {
@@ -69,29 +42,41 @@ interface McpOptions {
   readonly token?: string;
 }
 
-function writeText(text: string): void {
-  process.stdout.write(`${text}\n`);
-}
-
-function writeJson(value: unknown): void {
-  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
-}
-
-function handle(options: OutputOptions, run: () => ExitCode): void {
+async function handle(
+  options: OutputOptions,
+  run: () => ExitCode | Promise<ExitCode>,
+): Promise<void> {
   try {
-    process.exitCode = run();
+    process.exitCode = await run();
   } catch (error) {
-    const info = errorInfo(error);
-    if (options.json === true) {
-      writeJson({ ok: false, error: { code: info.code, message: info.message } });
-    } else {
-      process.stderr.write(`siqraft: ${info.message}\n`);
-    }
-    if (options.debug === true && error instanceof Error && error.stack !== undefined) {
-      process.stderr.write(`${error.stack}\n`);
-    }
-    process.exitCode = info.exitCode;
+    process.exitCode = reportError(error, options);
   }
+}
+
+function reportError(error: unknown, options: OutputOptions): ExitCode {
+  const info = errorInfo(error);
+  if (options.json === true) {
+    writeJson({
+      error: {
+        code: info.code,
+        message: info.message,
+        ...(info.hint === undefined ? {} : { hint: info.hint }),
+        ...(info.see === undefined ? {} : { see: info.see }),
+      },
+    });
+  } else {
+    process.stderr.write(`siqraft: ${info.message}\n`);
+    if (info.hint !== undefined) {
+      process.stderr.write(`hint: ${info.hint}\n`);
+    }
+    if (info.see !== undefined) {
+      process.stderr.write(`see: ${info.see}\n`);
+    }
+  }
+  if (options.debug === true && error instanceof Error && error.stack !== undefined) {
+    process.stderr.write(`${error.stack}\n`);
+  }
+  return info.exitCode;
 }
 
 function packageVersion(): string {
@@ -112,147 +97,16 @@ function packageVersion(): string {
   return '0.0.0';
 }
 
-function resolveLang(explicit: string | undefined): 'ru' | 'en' {
-  if (explicit === 'ru' || explicit === 'en') {
-    return explicit;
-  }
-  if (explicit !== undefined) {
-    throw new CliError('args.lang', `Unsupported language: ${explicit}`, 2);
-  }
-  return (process.env['LANG'] ?? '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
-}
-
 function addOutputOptions(command: Command): Command {
   return command
     .option('--json', 'print the raw query result as JSON')
     .option('--debug', 'print a stack trace on failure');
 }
 
-function cmdInfo(file: string, json: boolean): ExitCode {
-  const loaded = loadPackage(file);
-  const result = coreQueries.run(loaded.pkg, {
-    query: 'package.info',
-    params: {},
-  }) as PackageInfoResult;
-
-  if (json) {
-    writeJson(result);
-  } else {
-    writeText(formatInfo(result));
-  }
-  return 0;
-}
-
-function parseDepth(value: string | undefined): TreeDepth {
-  if (value === undefined) {
-    return 3;
-  }
-  const parsed = Number(value);
-  if (parsed !== 1 && parsed !== 2 && parsed !== 3) {
-    throw new CliError('args.depth', `Unsupported depth: ${value}`, 2);
-  }
-  return parsed;
-}
-
-function cmdTree(file: string, options: TreeOptions): ExitCode {
-  const loaded = loadPackage(file);
-  const tree = coreQueries.run(loaded.pkg, {
-    query: 'tree',
-    params: { depth: parseDepth(options.depth) },
-  }) as TreeNode;
-
-  if (options.json === true) {
-    writeJson(tree);
-  } else {
-    writeText(formatTree(tree));
-  }
-  return 0;
-}
-
-function cmdShow(file: string, path: string, json: boolean): ExitCode {
-  const loaded = loadPackage(file);
-  const result = coreQueries.run(loaded.pkg, {
-    query: 'node.get',
-    params: { node: { path } },
-  }) as NodeGetResult;
-
-  if (json) {
-    writeJson(result);
-  } else {
-    writeText(formatNodeGet(result));
-  }
-  return 0;
-}
-
-function cmdSearch(file: string, text: string, json: boolean): ExitCode {
-  const loaded = loadPackage(file);
-  const matches = coreQueries.run(loaded.pkg, {
-    query: 'search',
-    params: { text },
-  }) as SearchMatch[];
-
-  if (json) {
-    writeJson(matches);
-  } else {
-    writeText(formatSearch(matches));
-  }
-  return 0;
-}
-
-function cmdMedia(file: string, json: boolean): ExitCode {
-  const loaded = loadPackage(file);
-  const items = coreQueries.run(loaded.pkg, {
-    query: 'media.list',
-    params: {},
-  }) as MediaListItem[];
-
-  if (json) {
-    writeJson(items);
-  } else {
-    writeText(formatMedia(items));
-  }
-  return 0;
-}
-
-function cmdStats(file: string, json: boolean): ExitCode {
-  const loaded = loadPackage(file);
-  const stats = coreQueries.run(loaded.pkg, {
-    query: 'stats',
-    params: {},
-  }) as StatsResult;
-
-  if (json) {
-    writeJson(stats);
-  } else {
-    writeText(formatStats(stats));
-  }
-  return 0;
-}
-
-function cmdValidate(file: string, options: ValidateOptions): ExitCode {
-  const loaded = loadPackage(file);
-  const { containerWarnings, xmlWarnings } = splitWarnings(loaded.warnings);
-  const issues = validate(loaded.pkg, {
-    packageBytes: loaded.bytes.byteLength,
-    containerWarnings,
-    xmlWarnings,
-  });
-  const lang = resolveLang(options.lang);
-
-  if (options.json === true) {
-    writeJson(issues);
-  } else {
-    const messages = lang === 'ru' ? messagesRu : messagesEn;
-    writeText(formatIssues(issues, messages, lang));
-  }
-
-  return issues.some((issue) => issue.severity === 'error') ? 1 : 0;
-}
-
 function cmdNew(file: string, options: NewOptions): ExitCode {
   const defaultName = basename(file).replace(/\.siq$/iu, '') || 'package';
   const name = options.name ?? defaultName;
-  createPackage(file, name, { force: options.force === true });
+  createPackage(file, name, { force: options.force === true || options.overwrite === true });
 
   if (options.json === true) {
     writeJson({ ok: true, path: file, name });
@@ -269,9 +123,10 @@ function cmdOp(file: string, options: OpOptions): ExitCode {
   const issues = validate(applied.pkg, { packageBytes: loaded.bytes.byteLength });
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const blocked = hasErrors && options.force !== true;
+  const dryRun = options.dryRun === true;
   const output = options.out ?? file;
 
-  if (!blocked) {
+  if (!blocked && !dryRun) {
     writePackageFile(output, applied.pkg);
   }
 
@@ -281,7 +136,7 @@ function cmdOp(file: string, options: OpOptions): ExitCode {
     if (issues.length > 0) {
       writeText(formatIssues(issues, messagesEn, 'en'));
     }
-    writeText(blocked ? `Файл не изменён: ${output}` : `Сохранено: ${output}`);
+    writeText(blocked || dryRun ? `Файл не изменён: ${output}` : `Сохранено: ${output}`);
   }
 
   return blocked ? 1 : 0;
@@ -342,14 +197,19 @@ function cmdImport(jsonFile: string, file: string, options: OutputOptions): Exit
   return 0;
 }
 
-export function createProgram(): Command {
+export function createProgram(registry: CommandRegistry = commandRegistry): Command {
   const program = new Command();
 
   program
     .name('siqraft')
-    .description('Read and validate SIGame .siq packages')
+    .description('Read, validate and edit SIGame .siq packages')
     .version(packageVersion(), '-V, --version', 'print the version')
-    .showHelpAfterError(false);
+    .showHelpAfterError(false)
+    .addHelpCommand(false);
+
+  addGlobalOptions(program);
+
+  addRegistryCommands(program, registry);
 
   addOutputOptions(
     program
@@ -357,76 +217,11 @@ export function createProgram(): Command {
       .description('create a new empty package')
       .argument('<file>', 'output .siq path')
       .option('--name <name>', 'package name (defaults to the file name)')
-      .option('--force', 'overwrite an existing file'),
-  ).action((file: string, options: NewOptions) => {
-    handle(options, () => cmdNew(file, options));
-  });
-
-  addOutputOptions(
-    program
-      .command('info')
-      .description('show package metadata and counts')
-      .argument('<file>', 'input .siq path'),
-  ).action((file: string, options: OutputOptions) => {
-    handle(options, () => cmdInfo(file, options.json === true));
-  });
-
-  addOutputOptions(
-    program
-      .command('tree')
-      .description('print the package tree')
-      .argument('<file>', 'input .siq path')
-      .option('--depth <level>', 'tree depth: 1, 2 or 3'),
-  ).action((file: string, options: TreeOptions) => {
-    handle(options, () => cmdTree(file, options));
-  });
-
-  addOutputOptions(
-    program
-      .command('show')
-      .description('show one node by path')
-      .argument('<file>', 'input .siq path')
-      .argument('<path>', 'node path, for example r1.t2.q3'),
-  ).action((file: string, path: string, options: OutputOptions) => {
-    handle(options, () => cmdShow(file, path, options.json === true));
-  });
-
-  addOutputOptions(
-    program
-      .command('search')
-      .description('search question texts, answers, theme names and comments')
-      .argument('<file>', 'input .siq path')
-      .argument('<text>', 'text to search for'),
-  ).action((file: string, text: string, options: OutputOptions) => {
-    handle(options, () => cmdSearch(file, text, options.json === true));
-  });
-
-  addOutputOptions(
-    program
-      .command('media')
-      .description('list package media files')
-      .argument('<file>', 'input .siq path'),
-  ).action((file: string, options: OutputOptions) => {
-    handle(options, () => cmdMedia(file, options.json === true));
-  });
-
-  addOutputOptions(
-    program
-      .command('stats')
-      .description('show price, type, media and text statistics')
-      .argument('<file>', 'input .siq path'),
-  ).action((file: string, options: OutputOptions) => {
-    handle(options, () => cmdStats(file, options.json === true));
-  });
-
-  addOutputOptions(
-    program
-      .command('validate')
-      .description('validate a package')
-      .argument('<file>', 'input .siq path')
-      .option('--lang <lang>', 'message language: ru or en'),
-  ).action((file: string, options: ValidateOptions) => {
-    handle(options, () => cmdValidate(file, options));
+      .option('--overwrite', 'overwrite an existing file')
+      .option('--force', 'alias for --overwrite'),
+  ).action((file: string, _options: NewOptions, command: Command) => {
+    const options = command.optsWithGlobals<NewOptions>();
+    void handle(options, () => cmdNew(file, options));
   });
 
   program.addCommand(createServeCommand());
@@ -439,14 +234,16 @@ export function createProgram(): Command {
       .requiredOption('--ops <source>', 'JSON, @file or - for stdin')
       .option('--out <file>', 'output .siq path (defaults to the input file)')
       .option('--force', 'write even when validation finds errors'),
-  ).action((file: string, options: OpOptions) => {
-    handle(options, () => cmdOp(file, options));
+  ).action((file: string, _options: OpOptions, command: Command) => {
+    const options = command.optsWithGlobals<OpOptions>();
+    void handle(options, () => cmdOp(file, options));
   });
 
   addOutputOptions(
     program.command('ops').description('list operations with JSON Schema parameters'),
-  ).action((options: OutputOptions) => {
-    handle(options, () => cmdOps(options));
+  ).action((_options: OutputOptions, command: Command) => {
+    const options = command.optsWithGlobals<OutputOptions>();
+    void handle(options, () => cmdOps(options));
   });
 
   addOutputOptions(
@@ -455,8 +252,9 @@ export function createProgram(): Command {
       .description('build a package from an unpacked directory')
       .argument('<dir>', 'directory with content.xml and media folders')
       .argument('<out.siq>', 'output .siq path'),
-  ).action((directory: string, file: string, options: OutputOptions) => {
-    handle(options, () => cmdPack(directory, file, options));
+  ).action((directory: string, file: string, _options: OutputOptions, command: Command) => {
+    const options = command.optsWithGlobals<OutputOptions>();
+    void handle(options, () => cmdPack(directory, file, options));
   });
 
   addOutputOptions(
@@ -465,8 +263,9 @@ export function createProgram(): Command {
       .description('unpack every archive entry, including unknown ones')
       .argument('<file>', 'input .siq path')
       .argument('<dir>', 'target directory'),
-  ).action((file: string, directory: string, options: OutputOptions) => {
-    handle(options, () => cmdUnpack(file, directory, options));
+  ).action((file: string, directory: string, _options: OutputOptions, command: Command) => {
+    const options = command.optsWithGlobals<OutputOptions>();
+    void handle(options, () => cmdUnpack(file, directory, options));
   });
 
   addOutputOptions(
@@ -475,8 +274,9 @@ export function createProgram(): Command {
       .description('export the package model and media paths as JSON')
       .argument('<file>', 'input .siq path')
       .option('--out <file>', 'output JSON path'),
-  ).action((file: string, options: ExportOptions) => {
-    handle(options, () => cmdExport(file, options));
+  ).action((file: string, _options: ExportOptions, command: Command) => {
+    const options = command.optsWithGlobals<ExportOptions>();
+    void handle(options, () => cmdExport(file, options));
   });
 
   addOutputOptions(
@@ -485,8 +285,9 @@ export function createProgram(): Command {
       .description('import the JSON export into a package')
       .argument('<json>', 'input JSON path')
       .argument('<out.siq>', 'output .siq path'),
-  ).action((jsonFile: string, file: string, options: OutputOptions) => {
-    handle(options, () => cmdImport(jsonFile, file, options));
+  ).action((jsonFile: string, file: string, _options: OutputOptions, command: Command) => {
+    const options = command.optsWithGlobals<OutputOptions>();
+    void handle(options, () => cmdImport(jsonFile, file, options));
   });
 
   program
@@ -496,7 +297,8 @@ export function createProgram(): Command {
     .option('--create', 'create an empty package when the file is missing')
     .option('--live <endpoint>', 'attach to a running server through its local bridge')
     .option('--token <token>', 'one-time token issued by the server bridge')
-    .action(async (options: McpOptions) => {
+    .action(async (_options: McpOptions, command: Command) => {
+      const options = command.optsWithGlobals<McpOptions>();
       if (options.live !== undefined) {
         if (options.token === undefined) {
           throw new CliError('args.token', 'Missing required option --token with --live', 2);
@@ -524,21 +326,29 @@ export function createProgram(): Command {
   return program;
 }
 
+/** Applies exitOverride and silences stderr output on every subcommand. */
+function configureExit(command: Command): void {
+  command.exitOverride();
+  command.configureOutput({ writeErr: () => {} });
+  for (const child of command.commands) {
+    configureExit(child);
+  }
+}
+
 /** Runs the CLI and returns the INV-C1 exit code. */
-export async function runCli(argv: readonly string[]): Promise<ExitCode> {
-  const program = createProgram();
+export async function runCli(
+  argv: readonly string[],
+  registry: CommandRegistry = commandRegistry,
+): Promise<ExitCode> {
+  const program = createProgram(registry);
+  const normalized = rewriteLegacyArgv(argv, registry);
   const wantsJson = argv.includes('--json');
   const wantsDebug = argv.includes('--debug');
 
-  program.exitOverride();
-  program.configureOutput({ writeErr: () => {} });
-  for (const command of program.commands) {
-    command.exitOverride();
-    command.configureOutput({ writeErr: () => {} });
-  }
+  configureExit(program);
 
   try {
-    await program.parseAsync([...argv], { from: 'node' });
+    await program.parseAsync(normalized, { from: 'node' });
     return (process.exitCode as ExitCode | undefined) ?? 0;
   } catch (error) {
     if (error instanceof CommanderError) {
@@ -551,7 +361,7 @@ export async function runCli(argv: readonly string[]): Promise<ExitCode> {
       }
       const message = error.message.replace(/^error:\s*/u, '');
       if (wantsJson) {
-        writeJson({ ok: false, error: { code: `args.${error.code}`, message } });
+        writeJson({ error: { code: `args.${error.code}`, message } });
       } else {
         process.stderr.write(`siqraft: ${message}\n`);
       }
@@ -561,15 +371,6 @@ export async function runCli(argv: readonly string[]): Promise<ExitCode> {
       return 2;
     }
 
-    const info = errorInfo(error);
-    if (wantsJson) {
-      writeJson({ ok: false, error: { code: info.code, message: info.message } });
-    } else {
-      process.stderr.write(`siqraft: ${info.message}\n`);
-    }
-    if (wantsDebug && error instanceof Error && error.stack !== undefined) {
-      process.stderr.write(`${error.stack}\n`);
-    }
-    return info.exitCode;
+    return reportError(error, { json: wantsJson, debug: wantsDebug });
   }
 }

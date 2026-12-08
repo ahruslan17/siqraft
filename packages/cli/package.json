@@ -19,6 +19,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@siqraft/commands": "0.1.0",
     "@siqraft/core": "0.1.0",
     "@siqraft/mcp": "0.1.0",
     "@siqraft/server": "0.1.0",

@@ -1,3 +1,4 @@
+import { CommandError } from '@siqraft/commands';
 import { OpError, QueryError, SiqReadError } from '@siqraft/core';
 
 export type ExitCode = 0 | 1 | 2 | 3;
@@ -19,6 +20,8 @@ export interface ErrorInfo {
   readonly code: string;
   readonly message: string;
   readonly exitCode: ExitCode;
+  readonly hint?: string;
+  readonly see?: string;
 }
 
 function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
@@ -29,6 +32,16 @@ function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
 export function errorInfo(error: unknown): ErrorInfo {
   if (error instanceof CliError) {
     return { code: error.code, message: error.message, exitCode: error.exitCode };
+  }
+
+  if (error instanceof CommandError) {
+    return {
+      code: error.code,
+      message: error.message,
+      exitCode: error.exitCode,
+      hint: error.hint,
+      see: error.see,
+    };
   }
 
   if (error instanceof SiqReadError) {
