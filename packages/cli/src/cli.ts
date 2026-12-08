@@ -14,7 +14,7 @@ import {
   type TreeDepth,
   type TreeNode,
 } from '@siqraft/core';
-import { serveFileMcp } from '@siqraft/mcp';
+import { serveFileMcp, serveLiveMcp } from '@siqraft/mcp';
 import { Command, CommanderError } from 'commander';
 
 import { CliError, errorInfo, type ExitCode } from './errors.js';
@@ -65,6 +65,8 @@ interface ExportOptions extends OutputOptions {
 interface McpOptions {
   readonly file?: string;
   readonly create?: boolean;
+  readonly live?: string;
+  readonly token?: string;
 }
 
 function writeText(text: string): void {
@@ -488,11 +490,28 @@ export function createProgram(): Command {
   program
     .command('mcp')
     .description('run the MCP server over stdio')
-    .requiredOption('--file <path>', 'package to open')
+    .option('--file <path>', 'package to open')
     .option('--create', 'create an empty package when the file is missing')
+    .option('--live <endpoint>', 'attach to a running server through its local bridge')
+    .option('--token <token>', 'one-time token issued by the server bridge')
     .action(async (options: McpOptions) => {
+      if (options.live !== undefined) {
+        if (options.token === undefined) {
+          throw new CliError('args.token', 'Missing required option --token with --live', 2);
+        }
+        if (options.file !== undefined || options.create === true) {
+          throw new CliError(
+            'args.mode',
+            'Use either --file/--create or --live/--token, not both',
+            2,
+          );
+        }
+        await serveLiveMcp({ endpoint: options.live, token: options.token });
+        return;
+      }
+
       if (options.file === undefined) {
-        throw new CliError('args.file', 'Missing required option --file', 2);
+        throw new CliError('args.file', 'Missing required option --file or --live', 2);
       }
       await serveFileMcp({ file: options.file, create: options.create === true });
     });

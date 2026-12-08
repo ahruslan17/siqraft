@@ -114,9 +114,9 @@ function registerDefinition(
     server.registerTool(
       definition.name,
       { description: definition.description, inputSchema: definition.inputSchema },
-      (args) => {
+      async (args) => {
         try {
-          return applyResult(backend.apply({ op: definition.source, params: args }));
+          return applyResult(await backend.apply({ op: definition.source, params: args }));
         } catch (error) {
           return toolError(error);
         }
@@ -128,9 +128,9 @@ function registerDefinition(
   server.registerTool(
     definition.name,
     { description: definition.description, inputSchema: definition.inputSchema },
-    (args) => {
+    async (args) => {
       try {
-        const result = backend.query({ query: definition.source, params: args });
+        const result = await backend.query({ query: definition.source, params: args });
         return {
           content: [
             {
@@ -154,8 +154,8 @@ function registerValidate(server: McpServer, backend: McpBackend): void {
         'Validate the open package. Returns issues with stable codes, English messages and document paths. Errors block save.',
       inputSchema: z.strictObject({}),
     },
-    () => {
-      const issues = backend.validate();
+    async () => {
+      const issues = await backend.validate();
       return {
         content: [{ type: 'text' as const, text: issuesText(issues) }],
         structuredContent: { issues },
@@ -172,9 +172,9 @@ function registerSave(server: McpServer, save: NonNullable<McpBackend['save']>):
         'Write the open package to its .siq file. Validation errors stop the write unless `force` is true; they are returned as issues.',
       inputSchema: z.strictObject({ force: z.boolean().optional() }),
     },
-    (args) => {
+    async (args) => {
       try {
-        const report: SaveReport = save({
+        const report: SaveReport = await save({
           ...(args.force === undefined ? {} : { force: args.force }),
         });
         const text = report.saved
@@ -230,8 +230,8 @@ function registerResources(server: McpServer, backend: McpBackend): void {
       description: 'Current package tree with ids, canonical paths, prices and question types.',
       mimeType: 'application/json',
     },
-    (uri) => {
-      const tree = backend.query({ query: 'tree', params: { depth: 3 } });
+    async (uri) => {
+      const tree = await backend.query({ query: 'tree', params: { depth: 3 } });
       return {
         contents: [
           { uri: uri.href, mimeType: 'application/json', text: JSON.stringify(tree, null, 2) },
