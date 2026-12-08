@@ -18,6 +18,9 @@ import { startDemoServer, type DemoServer } from './test-utils/serve.js';
  */
 const OUT_DIR = decodeURIComponent(new URL('../../../docs/itch', import.meta.url).pathname);
 
+/** Neutral demo name: public screenshots must not expose internal test names. */
+const AGENT_NAME = 'Демо-агент';
+
 const SCENARIO = [
   'say Сейчас посмотрю пакет и добавлю вопрос.',
   `plan ${JSON.stringify([
@@ -117,7 +120,7 @@ test.describe('chat with the agent', () => {
   let server: DemoServer;
 
   test.beforeAll(async () => {
-    server = await startDemoServer(SCENARIO);
+    server = await startDemoServer(SCENARIO, AGENT_NAME);
   });
 
   test.afterAll(async () => {
@@ -131,8 +134,8 @@ test.describe('chat with the agent', () => {
     await page.getByTestId('tree-question-r1.t1.q3').click();
 
     const agent = page.getByLabel('Агент', { exact: true });
-    await expect(agent.locator('option', { hasText: 'Fake ACP' })).toHaveCount(1);
-    await agent.selectOption({ label: 'Fake ACP' });
+    await expect(agent.locator('option', { hasText: AGENT_NAME })).toHaveCount(1);
+    await agent.selectOption({ label: AGENT_NAME });
     await page.getByRole('button', { name: 'Новый чат' }).click();
 
     const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');

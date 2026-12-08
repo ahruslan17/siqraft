@@ -26,7 +26,15 @@ export interface DemoServer {
   stop(): Promise<void>;
 }
 
-export async function startDemoServer(scenario: readonly string[]): Promise<DemoServer> {
+/**
+ * Starts the demo server with a fake ACP profile. `agentName` is the profile
+ * title shown in the UI and the ACP display name reported by the fake agent;
+ * screenshot runs pass a neutral demo name instead of the internal one.
+ */
+export async function startDemoServer(
+  scenario: readonly string[],
+  agentName = 'Fake ACP',
+): Promise<DemoServer> {
   const dataDir = await mkdtemp(join(tmpdir(), 'siqraft-itch-'));
   const packageFile = join(dataDir, 'prague.siq');
   await writeFile(packageFile, demoPackageBytes());
@@ -41,7 +49,7 @@ export async function startDemoServer(scenario: readonly string[]): Promise<Demo
     `${JSON.stringify(
       [
         {
-          name: 'Fake ACP',
+          name: agentName,
           command: process.execPath,
           args: ['--experimental-strip-types', FAKE_AGENT],
         },
@@ -59,6 +67,7 @@ export async function startDemoServer(scenario: readonly string[]): Promise<Demo
       // `siqraft serve` reads custom profiles from `<XDG_DATA_HOME>/siqraft`.
       XDG_DATA_HOME: dataDir,
       FAKE_AGENT_SCRIPT: scenarioFile,
+      FAKE_AGENT_NAME: agentName,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
