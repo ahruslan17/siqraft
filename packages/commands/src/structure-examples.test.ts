@@ -145,6 +145,17 @@ function paramsFromExample(
     if (token.startsWith('--')) {
       const option = options.find((candidate) => longFlag(candidate.flags) === token);
       if (option !== undefined) {
+        if (option.ordered === true) {
+          const value = tokens[index + 1];
+          expect(value, `${token} value`).toBeDefined();
+          index += 2;
+          const entries = Array.isArray(params[option.key])
+            ? (params[option.key] as { flag: string; value: string }[])
+            : [];
+          entries.push({ flag: token, value: value! });
+          params[option.key] = entries;
+          continue;
+        }
         const schema = fieldSchema(definition, option.key);
         expect(schema, `${definition.name.join(' ')} ${option.key}`).toBeDefined();
         if (!takesValue(option.flags)) {

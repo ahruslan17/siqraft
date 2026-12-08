@@ -13,7 +13,7 @@ import {
 } from '@siqraft/core';
 import { z } from 'zod';
 
-import type { CommandName } from './command.js';
+import type { CommandName, OrderedFlagValue } from './command.js';
 import { defineCommand } from './command.js';
 import { CommandError } from './errors.js';
 import {
@@ -382,25 +382,22 @@ function parseItemsFile(source: string): ContentItemInput[] {
 interface ContentFlagParams {
   readonly items?: ContentItemInput[] | undefined;
   readonly itemsFile?: string | undefined;
-  readonly text?: readonly string[] | undefined;
-  readonly image?: readonly string[] | undefined;
-  readonly audio?: readonly string[] | undefined;
-  readonly video?: readonly string[] | undefined;
-  readonly html?: readonly string[] | undefined;
+  readonly order?: readonly OrderedFlagValue[] | undefined;
 }
 
+const TYPE_BY_FLAG: Readonly<Record<string, string>> = {
+  '--text': 'text',
+  '--image': 'image',
+  '--audio': 'audio',
+  '--video': 'video',
+  '--html': 'html',
+};
+
 function contentItems(params: ContentFlagParams): ContentItemInput[] {
-  const kinds: readonly (readonly [string, readonly string[] | undefined])[] = [
-    ['text', params.text],
-    ['image', params.image],
-    ['audio', params.audio],
-    ['video', params.video],
-    ['html', params.html],
-  ];
-  const hasFlags = kinds.some(([, values]) => values !== undefined);
+  const hasOrder = params.order !== undefined;
 
   if (params.itemsFile !== undefined) {
-    if (hasFlags || params.items !== undefined) {
+    if (hasOrder || params.items !== undefined) {
       throw helpFor(
         'question set-content',
         '`--items` cannot be combined with the per-type content flags or `items`.',
@@ -409,7 +406,7 @@ function contentItems(params: ContentFlagParams): ContentItemInput[] {
     return parseItemsFile(params.itemsFile);
   }
   if (params.items !== undefined) {
-    if (hasFlags) {
+    if (hasOrder) {
       throw helpFor(
         'question set-content',
         '`items` cannot be combined with the per-type content flags.',
@@ -417,30 +414,47 @@ function contentItems(params: ContentFlagParams): ContentItemInput[] {
     }
     return [...params.items];
   }
-  return kinds.flatMap(([type, values]) => (values ?? []).map((value) => flagItem(type, value)));
+
+  return (params.order ?? []).map(({ flag, value }) => {
+    const type = TYPE_BY_FLAG[flag];
+    if (type === undefined) {
+      throw helpFor('question set-content', `Unknown content flag: ${flag}.`);
+    }
+    return flagItem(type, value);
+  });
 }
 
 const contentOptions = [
-  { key: 'text', flags: '--text <text>', description: 'text item; repeatable', repeatable: true },
   {
-    key: 'image',
+    key: 'order',
+    flags: '--text <text>',
+    description: 'text element; repeatable, keeps argv order',
+    ordered: true,
+  },
+  {
+    key: 'order',
     flags: '--image <media|url>',
-    description: 'image; repeatable',
-    repeatable: true,
+    description: 'image element; repeatable, keeps argv order',
+    ordered: true,
   },
   {
-    key: 'audio',
+    key: 'order',
     flags: '--audio <media|url>',
-    description: 'audio; repeatable',
-    repeatable: true,
+    description: 'audio element; repeatable, keeps argv order',
+    ordered: true,
   },
   {
-    key: 'video',
+    key: 'order',
     flags: '--video <media|url>',
-    description: 'video; repeatable',
-    repeatable: true,
+    description: 'video element; repeatable, keeps argv order',
+    ordered: true,
   },
-  { key: 'html', flags: '--html <media|url>', description: 'html; repeatable', repeatable: true },
+  {
+    key: 'order',
+    flags: '--html <media|url>',
+    description: 'html element; repeatable, keeps argv order',
+    ordered: true,
+  },
   {
     key: 'itemsFile',
     flags: '--items <source>',
@@ -450,13 +464,9 @@ const contentOptions = [
 
 const contentParams = z.strictObject({
   ref: z.string().min(1),
+  order: z.array(z.strictObject({ flag: z.string(), value: z.string() })).optional(),
   items: z.array(ContentItemParams).optional(),
   itemsFile: z.string().optional(),
-  text: z.array(z.string()).optional(),
-  image: z.array(z.string()).optional(),
-  audio: z.array(z.string()).optional(),
-  video: z.array(z.string()).optional(),
-  html: z.array(z.string()).optional(),
 });
 
 function contentCommand(name: CommandName, answerPart: boolean) {
@@ -466,9 +476,10 @@ function contentCommand(name: CommandName, answerPart: boolean) {
   return defineCommand({
     name,
     summary:
-      `Replace the ${body} content. Elements follow the flag order text, image, audio, ` +
-      'video, html; use `--items` for explicit order. `http(s)` links become external ' +
-      'items; media names must exist. An empty list removes the content.',
+      `Replace the ${body} content. Flag order equals element order ` +
+      '(`--text A --image x.png --text B` gives A, image, B); `--items` keeps an explicit ' +
+      'JSON order. `http(s)` links become external items; media names must exist. ' +
+      'An empty list removes the content.',
     params: contentParams,
     examples: [
       {

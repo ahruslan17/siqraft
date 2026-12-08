@@ -18,6 +18,7 @@ export {
   type CommandPositional,
   type CommandResult,
   type CommandRunContext,
+  type OrderedFlagValue,
 } from './command.js';
 export {
   CommandError,

@@ -142,24 +142,28 @@ describe('question set-text', () => {
 });
 
 describe('question set-content', () => {
-  it('adds content in canonical order and turns URLs into external items', async () => {
+  it('keeps argv order across mixed repeated flags and externalises URLs', async () => {
     const file = workspace();
     await mutate(file, 'question set-content', {
       ref: 'r1.t1.q1',
-      text: ['Подпись'],
-      image: ['https://example.com/pic.png'],
+      order: [
+        { flag: '--text', value: 'Первый' },
+        { flag: '--image', value: 'https://example.com/pic.png' },
+        { flag: '--text', value: 'Второй' },
+      ],
     });
 
     const param = question(file, 'q1')?.params.find((candidate) => candidate.name === 'question');
     expect(param).toMatchObject({
       kind: 'content',
       items: [
-        expect.objectContaining({ type: 'text', value: 'Подпись' }),
+        expect.objectContaining({ type: 'text', value: 'Первый' }),
         expect.objectContaining({
           type: 'image',
           isRef: false,
           value: 'https://example.com/pic.png',
         }),
+        expect.objectContaining({ type: 'text', value: 'Второй' }),
       ],
     });
   });
@@ -182,7 +186,7 @@ describe('question set-content', () => {
     const file = workspace();
     const error = await failure(file, 'question set-content', {
       ref: 'r1.t1.q1',
-      audio: ['missing.mp3'],
+      order: [{ flag: '--audio', value: 'missing.mp3' }],
     });
     expect(error).toMatchObject({ code: 'media.notFound' });
     expect(error.hint).toContain('media add');
@@ -192,7 +196,7 @@ describe('question set-content', () => {
     const file = workspace();
     await mutate(file, 'question set-answer-content', {
       ref: 'r1.t1.q1',
-      text: ['Ответный текст'],
+      order: [{ flag: '--text', value: 'Ответный текст' }],
     });
     expect(
       question(file, 'q1')?.params.find((candidate) => candidate.name === 'answer'),
@@ -337,8 +341,10 @@ describe('question scenario', () => {
     });
     await mutate(file, 'question set-content', {
       ref: 'r1.t1.q4',
-      image: ['https://example.com/scene.png'],
-      audio: ['tone.mp3'],
+      order: [
+        { flag: '--image', value: 'https://example.com/scene.png' },
+        { flag: '--audio', value: 'tone.mp3' },
+      ],
     });
 
     const validate = commandRegistry.get('validate');

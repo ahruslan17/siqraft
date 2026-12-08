@@ -1,6 +1,16 @@
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createCommandRegistry, defineCommand, toAnyCommand } from '@siqraft/commands';
+import {
+  commandRegistry,
+  createCommandRegistry,
+  defineCommand,
+  FileBackend,
+  toAnyCommand,
+  type CommandRegistry,
+} from '@siqraft/commands';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -15,6 +25,7 @@ const demoCommand = defineCommand({
     name: z.string().min(1),
     count: z.number().int().optional(),
     tags: z.array(z.string()).optional(),
+    parts: z.array(z.strictObject({ flag: z.string(), value: z.string() })).optional(),
   }),
   examples: [{ cli: 'siqraft demo do x', description: 'Demo.' }],
   mutates: false,
@@ -23,6 +34,8 @@ const demoCommand = defineCommand({
     options: [
       { key: 'count', flags: '--count <n>', description: 'a number' },
       { key: 'tags', flags: '--tag <value>', description: 'repeatable tag', repeatable: true },
+      { key: 'parts', flags: '--part-a <value>', description: 'ordered a', ordered: true },
+      { key: 'parts', flags: '--part-b <value>', description: 'ordered b', ordered: true },
     ],
   },
   run(_backend, params) {
@@ -32,12 +45,25 @@ const demoCommand = defineCommand({
 
 const demoRegistry = createCommandRegistry([toAnyCommand(demoCommand)]);
 
+const directories: string[] = [];
+
+function workspace(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'siqraft-cli-order-'));
+  directories.push(directory);
+  const file = join(directory, 'pack.siq');
+  copyFileSync(FIXTURE, file);
+  return file;
+}
+
 interface Captured {
   readonly code: number;
   readonly stdout: string;
 }
 
-async function run(argv: readonly string[]): Promise<Captured> {
+async function run(
+  argv: readonly string[],
+  registry: CommandRegistry = demoRegistry,
+): Promise<Captured> {
   const chunks: string[] = [];
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     chunks.push(String(chunk));
@@ -45,7 +71,7 @@ async function run(argv: readonly string[]): Promise<Captured> {
   });
   process.exitCode = 0;
   try {
-    const code = await runCli(['node', 'siqraft', ...argv], demoRegistry);
+    const code = await runCli(['node', 'siqraft', ...argv], registry);
     return { code, stdout: chunks.join('') };
   } finally {
     spy.mockRestore();
@@ -54,6 +80,12 @@ async function run(argv: readonly string[]): Promise<Captured> {
 
 afterEach(() => {
   process.exitCode = 0;
+  while (directories.length > 0) {
+    const directory = directories.pop();
+    if (directory !== undefined) {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
 });
 
 describe('generic registry CLI builder', () => {
@@ -100,5 +132,66 @@ describe('generic registry CLI builder', () => {
     expect(body.error.code).toBe('args.count');
     expect(body.error.hint).toContain('siqraft help demo do');
     expect(body.error.see).toBe('siqraft help demo do');
+  });
+
+  it('collects ordered flags into one argv-ordered array', async () => {
+    const result = await run([
+      'demo',
+      'do',
+      'alpha',
+      '--part-b',
+      'x',
+      '--part-a',
+      'y',
+      '--part-b',
+      'z',
+      '--file',
+      FIXTURE,
+      '--json',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      name: 'alpha',
+      parts: [
+        { flag: '--part-b', value: 'x' },
+        { flag: '--part-a', value: 'y' },
+        { flag: '--part-b', value: 'z' },
+      ],
+    });
+  });
+
+  it('keeps mixed question content flags in argv order', async () => {
+    const file = workspace();
+    const result = await run(
+      [
+        'question',
+        'set-content',
+        'r1.t1.q1',
+        '--text',
+        'Первый',
+        '--image',
+        'https://example.com/pic.png',
+        '--text',
+        'Второй',
+        '--file',
+        file,
+        '--json',
+      ],
+      commandRegistry,
+    );
+
+    expect(result.code).toBe(0);
+    const param = FileBackend.open({ file }).pkg.rounds[0]?.themes[0]?.questions[0]?.params.find(
+      (candidate) => candidate.name === 'question',
+    );
+    expect(param).toMatchObject({
+      kind: 'content',
+      items: [
+        expect.objectContaining({ type: 'text', value: 'Первый' }),
+        expect.objectContaining({ type: 'image', value: 'https://example.com/pic.png' }),
+        expect.objectContaining({ type: 'text', value: 'Второй' }),
+      ],
+    });
   });
 });
