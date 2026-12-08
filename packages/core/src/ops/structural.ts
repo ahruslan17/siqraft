@@ -11,7 +11,15 @@ import {
 } from '../model/types.js';
 import { OpError } from './errors.js';
 import { defineOp } from './types.js';
-import { insertAt, moveItem, removeAt, replaceAt, withRound, withTheme } from './mutate.js';
+import {
+  insertAt,
+  insertQuestion,
+  moveItem,
+  removeAt,
+  replaceAt,
+  withRound,
+  withTheme,
+} from './mutate.js';
 import { existingIndex, insertionIndex, nodeIndex, nodeRef, requireNode } from './refs.js';
 
 const IndexSchema = z.number().int().min(0);
@@ -370,6 +378,46 @@ export const questionAddOp = defineOp({
   },
 });
 
+const QuestionDuplicateParams = z.strictObject({
+  question: NodeRefSchema,
+  toTheme: NodeRefSchema.optional(),
+  index: IndexSchema.optional(),
+});
+
+export const questionDuplicateOp = defineOp({
+  name: 'question.duplicate',
+  description:
+    'Copy a question with all its content into the same or another theme. `index` is a ' +
+    '0-based insertion position; the default appends. The copy gets a new id.',
+  params: QuestionDuplicateParams,
+  apply(pkg, params, ctx) {
+    const question = requireNode(pkg, params.question, 'question');
+    const sourceRoundIndex = nodeIndex(question, 0);
+    const sourceThemeIndex = nodeIndex(question, 1);
+    const requestedTarget =
+      params.toTheme === undefined ? undefined : requireNode(pkg, params.toTheme, 'theme');
+    const targetRoundIndex =
+      requestedTarget === undefined ? sourceRoundIndex : nodeIndex(requestedTarget, 0);
+    const targetThemeIndex =
+      requestedTarget === undefined ? sourceThemeIndex : nodeIndex(requestedTarget, 1);
+    const targetTheme = pkg.rounds[targetRoundIndex]?.themes[targetThemeIndex];
+    if (targetTheme === undefined) {
+      throw new OpError('node.notFound', 'Resolved node disappeared during the operation');
+    }
+    const index = insertionIndex(
+      params.index ?? targetTheme.questions.length,
+      targetTheme.questions.length,
+    );
+    const copy: Question = { ...question.node, id: ctx.newId() };
+    return {
+      pkg: insertQuestion(pkg, targetRoundIndex, targetThemeIndex, index, copy),
+      inverse: { op: 'question.remove', params: { question: nodeRef(copy) } },
+      changed: [nodeRef(copy)],
+      created: nodeRef(copy),
+    };
+  },
+});
+
 export const questionRemoveOp = defineOp({
   name: 'question.remove',
   description: 'Remove a question. Reversible through an internal op.',
@@ -488,6 +536,7 @@ export const structuralOps = [
   themeMoveOp,
   themeRenameOp,
   questionAddOp,
+  questionDuplicateOp,
   questionRemoveOp,
   questionMoveOp,
 ];

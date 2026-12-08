@@ -8,6 +8,8 @@ import { z } from 'zod';
 
 import { FileBackend } from './backend.js';
 import type { CommandCli, CommandDefinition } from './command.js';
+import { packageCommandDefinitions } from './package.js';
+import { questionCommandDefinitions } from './question.js';
 import { commandRegistry } from './registry.js';
 import { structureCommandDefinitions } from './structure.js';
 
@@ -184,13 +186,19 @@ function paramsFromExample(
 }
 
 describe('command examples', () => {
-  for (const definition of structureCommandDefinitions) {
+  const definitions = [
+    ...structureCommandDefinitions,
+    ...questionCommandDefinitions,
+    ...packageCommandDefinitions,
+  ] as unknown as readonly CommandDefinition<unknown>[];
+
+  for (const definition of definitions) {
     const command = definition.name.join(' ');
 
     for (const example of definition.examples) {
       it(`${command}: ${example.cli}`, async () => {
         const file = fixtureCopy();
-        const params = paramsFromExample(definition as CommandDefinition<unknown>, example.cli);
+        const params = paramsFromExample(definition, example.cli);
         const registered = commandRegistry.get(command);
         expect(registered, command).toBeDefined();
 
