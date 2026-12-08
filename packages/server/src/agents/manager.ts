@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 
 import * as acp from '@agentclientprotocol/sdk';
+import type { NodeRef, TreeNode } from '@siqraft/core';
 import type { EventParams } from '@siqraft/protocol';
 import spawn from 'cross-spawn';
 
@@ -50,6 +51,15 @@ export interface PromptOutcome {
   readonly group: string;
 }
 
+/** Nodes the user points the agent at; A08 sends them with `agent.prompt`. */
+export interface PromptContext {
+  readonly selected?: NodeRef;
+  readonly mentions?: readonly NodeRef[];
+}
+
+/** Read-only package tree used to describe the prompt context. */
+export type PackageTreeProvider = (docId: string) => TreeNode | null;
+
 export interface AgentManagerOptions {
   /** Application data directory; session folders live in `<dataDir>/sessions`. */
   readonly dataDir: string;
@@ -65,6 +75,8 @@ export interface AgentManagerOptions {
   readonly cliArgs?: readonly string[];
   /** Profiles resolvable by `agent.start`; A04 supplies the built-in and custom list. */
   readonly profiles?: readonly AgentProfile[];
+  /** Supplies the package tree for the prompt context block (A08). */
+  readonly packageTree?: PackageTreeProvider;
   readonly events?: AgentEventEmitter;
   readonly permissionTimeoutMs?: number;
   /** Test seam: defaults to `cross-spawn`. */
@@ -119,6 +131,152 @@ function promptLabel(prompt: readonly acp.ContentBlock[]): string | undefined {
   return text === '' ? undefined : text.slice(0, 120);
 }
 
+interface TreeEntry {
+  readonly node: TreeNode;
+  readonly parent: TreeEntry | null;
+}
+
+interface TreeIndex {
+  readonly byId: ReadonlyMap<string, TreeEntry>;
+  readonly byPath: ReadonlyMap<string, TreeEntry>;
+}
+
+function indexTree(root: TreeNode): TreeIndex {
+  const byId = new Map<string, TreeEntry>();
+  const byPath = new Map<string, TreeEntry>();
+
+  const walk = (node: TreeNode, parent: TreeEntry | null): void => {
+    const entry: TreeEntry = { node, parent };
+    byId.set(node.id, entry);
+    byPath.set(node.path, entry);
+    for (const child of node.children) {
+      walk(child, entry);
+    }
+  };
+
+  walk(root, null);
+  return { byId, byPath };
+}
+
+function treeEntry(index: TreeIndex, ref: NodeRef): TreeEntry | undefined {
+  return 'id' in ref ? index.byId.get(ref.id) : index.byPath.get(ref.path);
+}
+
+/** Last path segment number: `r1.t2.q3` + `q` → `3`. */
+function pathNumber(path: string, prefix: string): string {
+  const segment = path.slice(path.lastIndexOf('.') + 1);
+  return segment.startsWith(prefix) ? segment.slice(1) : segment;
+}
+
+/** Breadcrumb words; a question contributes no text content. */
+function nodeWord(node: TreeNode, path: string): string {
+  switch (node.kind) {
+    case 'package':
+      return `пакет «${node.title}»`;
+    case 'round':
+      return `раунд ${pathNumber(path, 'r')} «${node.title}»`;
+    case 'theme':
+      return `тема ${pathNumber(path, 't')} «${node.title}»`;
+    case 'question':
+      return `вопрос ${pathNumber(path, 'q')}`;
+  }
+}
+
+function breadcrumb(entry: TreeEntry): string {
+  const parts: string[] = [];
+  let current: TreeEntry | null = entry;
+  while (current !== null) {
+    parts.unshift(nodeWord(current.node, current.node.path));
+    current = current.parent;
+  }
+  return parts.join(' / ');
+}
+
+function nodeDescription(entry: TreeEntry): string {
+  const path = entry.node.path === '' ? 'pkg' : entry.node.path;
+  const price =
+    entry.node.kind === 'question' && entry.node.price !== undefined
+      ? `, цена ${String(entry.node.price)}`
+      : '';
+  return `${breadcrumb(entry)} — путь ${path}, id ${entry.node.id}${price}`;
+}
+
+function nodeRefLine(label: string, entry: TreeEntry): string {
+  return `${label}: ${nodeDescription(entry)}`;
+}
+
+function treeSummary(root: TreeNode): string[] {
+  const lines = [`Пакет «${root.title}»: раундов ${String(root.children.length)}.`];
+  for (const round of root.children) {
+    const questions = round.children.reduce((sum, theme) => sum + theme.children.length, 0);
+    lines.push(
+      `- ${nodeWord(round, round.path)} (${round.path}): тем ${String(round.children.length)}, вопросов ${String(questions)}.`,
+    );
+    for (const theme of round.children) {
+      lines.push(
+        `  - ${nodeWord(theme, theme.path)} (${theme.path}): вопросов ${String(theme.children.length)}.`,
+      );
+    }
+  }
+  return lines;
+}
+
+/** Text of the `resource` block: paths, ids and a tree without question text. */
+export function promptContextText(root: TreeNode, context: PromptContext): string {
+  const index = indexTree(root);
+  const lines = ['Контекст siqraft'];
+
+  if (context.selected !== undefined) {
+    const selected = treeEntry(index, context.selected);
+    lines.push(
+      selected === undefined
+        ? 'Выбранный узел: не найден в текущем пакете.'
+        : nodeRefLine('Выбранный узел', selected),
+    );
+  }
+
+  const mentions = context.mentions ?? [];
+  if (mentions.length > 0) {
+    lines.push('Упомянутые узлы:');
+    for (const mention of mentions) {
+      const entry = treeEntry(index, mention);
+      lines.push(`- ${entry === undefined ? 'узел не найден' : nodeDescription(entry)}`);
+    }
+  }
+
+  lines.push('Дерево пакета:', ...treeSummary(root));
+  return lines.join('\n');
+}
+
+/** Caps the resource text at 2 KB, as A08 requires. */
+function limitBytes(text: string, maxBytes = 2048): string {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) {
+    return text;
+  }
+  let end = text.length;
+  while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > maxBytes - 1) {
+    end -= 1;
+  }
+  return `${text.slice(0, end)}…`;
+}
+
+function promptContextBlock(
+  tree: TreeNode | null,
+  context: PromptContext,
+): acp.ContentBlock | null {
+  if (tree === null) {
+    return null;
+  }
+  return {
+    type: 'resource',
+    resource: {
+      uri: 'siqraft://context',
+      mimeType: 'text/markdown',
+      text: limitBytes(promptContextText(tree, context)),
+    },
+  };
+}
+
 /**
  * Refuses a permission request: picks a `reject_*` option when the agent offers
  * one, otherwise cancels the request (INV-A7).
@@ -149,6 +307,7 @@ export class AgentManager {
   private readonly cliMain: string;
   private readonly nodeCommand: string;
   private readonly cliArgs: readonly string[];
+  private readonly packageTree: PackageTreeProvider | undefined;
   private readonly events: AgentEventEmitter | undefined;
   private readonly permissionTimeoutMs: number;
   private readonly spawn: SpawnAgent;
@@ -161,6 +320,7 @@ export class AgentManager {
     this.cliMain = options.cliMain;
     this.nodeCommand = options.nodeCommand ?? process.execPath;
     this.cliArgs = options.cliArgs ?? [];
+    this.packageTree = options.packageTree;
     this.events = options.events;
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
     this.spawn = options.spawn ?? spawn;
@@ -324,19 +484,29 @@ export class AgentManager {
   }
 
   /** Sends one prompt as a single closed bridge group. */
-  async prompt(sessionId: string, prompt: readonly acp.ContentBlock[]): Promise<PromptOutcome> {
+  async prompt(
+    sessionId: string,
+    prompt: readonly acp.ContentBlock[],
+    context?: PromptContext,
+  ): Promise<PromptOutcome> {
     const session = this.requireRunning(sessionId);
     if (session.turnGroup !== undefined) {
       throw new Error(`Agent session already has a turn in progress: ${sessionId}`);
     }
 
+    const contextBlock =
+      context === undefined || this.packageTree === undefined
+        ? null
+        : promptContextBlock(this.packageTree(session.docId), context);
+    const requestPrompt = contextBlock === null ? [...prompt] : [...prompt, contextBlock];
+
     const group = `turn-${session.turns + 1}-${randomBytes(4).toString('hex')}`;
     session.turnGroup = group;
-    this.bridge.beginTurn(sessionId, group, promptLabel(prompt));
+    this.bridge.beginTurn(sessionId, group, promptLabel(requestPrompt));
     try {
       const response = await session.connection.agent.request(acp.methods.agent.session.prompt, {
         sessionId: session.acpSessionId,
-        prompt: prompt as acp.ContentBlock[],
+        prompt: requestPrompt,
       });
       return { stopReason: response.stopReason, group };
     } catch (error) {

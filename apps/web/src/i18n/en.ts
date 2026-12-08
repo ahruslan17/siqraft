@@ -199,8 +199,13 @@ export const en: Record<MessageKey, string> = {
   qtTheme: 'Generate a theme',
   qtFacts: 'Check facts',
   qtDupes: 'Find duplicates',
+  qtBalance: 'Balance difficulty',
+  qtImport: 'Import from text',
   composerPlaceholder: 'Task for the agent. @ — mention a node',
   mention: 'Node in prompt',
+  chatMentionList: 'Mention a node',
+  chatMentionRemove: 'Remove mention',
+  chatMentionSelected: 'Selected node',
   send: 'Send',
 
   editorTitle: 'Node editor',

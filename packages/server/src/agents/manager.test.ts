@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { SpawnOptions } from 'node:child_process';
 import type * as acp from '@agentclientprotocol/sdk';
-import { writePackage } from '@siqraft/core';
+import { coreQueries, writePackage, type TreeNode } from '@siqraft/core';
 import spawn from 'cross-spawn';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -76,6 +76,12 @@ async function startHarness(permissionTimeoutMs = 5_000): Promise<Harness> {
     bridge,
     cliMain: CLI,
     profiles: [profile],
+    packageTree: (docId) => {
+      const handle = documents.get(docId);
+      return handle === undefined
+        ? null
+        : (coreQueries.run(handle.doc.pkg, { query: 'tree', params: { depth: 3 } }) as TreeNode);
+    },
     permissionTimeoutMs,
     events: (event, params) => {
       events.push({ event, params });
@@ -198,6 +204,67 @@ describe('AgentManager', () => {
 
     await methods['agent.stop']({ sessionId });
     expect(harness.manager.list()).toEqual([]);
+  });
+
+  it('adds selected nodes and a brief package tree as one resource block', async () => {
+    const harness = await startHarness();
+    await harness.documents.apply(
+      harness.docId,
+      { op: 'round.add', params: { name: 'Round One' } },
+      { author: 'user' },
+    );
+    await harness.documents.apply(
+      harness.docId,
+      { op: 'theme.add', params: { round: { path: 'r1' }, name: 'Theme A' } },
+      { author: 'user' },
+    );
+    await harness.documents.apply(
+      harness.docId,
+      {
+        op: 'question.add',
+        params: {
+          theme: { path: 'r1.t1' },
+          text: 'What is 2 + 2?',
+          answers: ['4'],
+          price: 100,
+        },
+      },
+      { author: 'user' },
+    );
+
+    const sessionId = await harness.manager.start(profile, harness.docId);
+    const result = await harness.manager.prompt(sessionId, scriptPrompt(['echo', 'end end_turn']), {
+      selected: { path: 'r1.t1.q1' },
+      mentions: [{ path: 'r1.t1' }],
+    });
+    expect(result.stopReason).toBe('end_turn');
+
+    const echoed = harness.events
+      .filter((record) => record.event === 'agent.update')
+      .map((record) => record.params as { update?: { content?: { text?: unknown } } })
+      .flatMap((params) =>
+        typeof params.update?.content?.text === 'string' ? [params.update.content.text] : [],
+      )
+      .find((text) => text.startsWith('['));
+    expect(echoed).toBeDefined();
+
+    const blocks = JSON.parse(echoed ?? '[]') as acp.ContentBlock[];
+    const resource = blocks.find((block) => block.type === 'resource');
+    expect(resource).toBeDefined();
+    if (resource === undefined || resource.type !== 'resource' || !('text' in resource.resource)) {
+      throw new Error('Expected a text resource block');
+    }
+    expect(resource.resource.uri).toBe('siqraft://context');
+    expect(resource.resource.mimeType).toBe('text/markdown');
+
+    const text = resource.resource.text;
+    expect(text).toContain('Контекст siqraft');
+    expect(text).toContain('r1.t1.q1');
+    expect(text).toContain('вопрос 1');
+    expect(text).toContain('Round One');
+    expect(text).toContain('Theme A');
+    expect(text).not.toContain('What is 2 + 2?');
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(2048);
   });
 
   it('keeps the applied part of a crashed turn as one group and leaves the document intact', async () => {

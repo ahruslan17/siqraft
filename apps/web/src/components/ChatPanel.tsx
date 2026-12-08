@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { TreeNode } from '@siqraft/core';
-import { opNameFromToolName } from '@siqraft/protocol';
+import { opNameFromToolName, type MethodParams } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
 import type { SelectedNode } from '../store/nodes.js';
@@ -10,6 +10,7 @@ import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
 import { useChatState, type ChatStore } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
+import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
 import type {
   ChatItem,
   ChatNodeRef,
@@ -58,6 +59,44 @@ function findRow(
     return index.byId.get(target.id);
   }
   return target.path === undefined ? undefined : index.byPath.get(target.path);
+}
+
+interface MentionView {
+  readonly path: string;
+  readonly label: string;
+}
+
+interface MentionQuery {
+  readonly start: number;
+  readonly query: string;
+}
+
+/** The `@word` the caret sits in, or `null` when it is not a mention. */
+function mentionAt(value: string, caret: number): MentionQuery | null {
+  const before = value.slice(0, caret);
+  const match = /(?:^|\s)@([^@\s]*)$/u.exec(before);
+  if (match === null) {
+    return null;
+  }
+  const query = match[1] ?? '';
+  return { start: caret - query.length - 1, query };
+}
+
+/** Mention chip text mirrors the mockup: breadcrumb plus a question price. */
+function mentionLabel(index: ReturnType<typeof buildIndex>, row: TreeRow): string {
+  if (row.node.kind !== 'question') {
+    return nodeLabel(index, row);
+  }
+  const parent = row.parentId === null ? undefined : index.byId.get(row.parentId);
+  const base = parent === undefined ? row.node.path : nodeLabel(index, parent);
+  return row.node.price === undefined ? base : `${base} · ${row.node.price}`;
+}
+
+function selectedLabel(node: SelectedNode): string {
+  if (node.title === '') {
+    return node.path === '' ? node.id : node.path;
+  }
+  return node.price === undefined ? node.title : `${node.title} · ${node.price}`;
 }
 
 function planIcon(status: PlanStatus): 'check' | 'clock' | 'x' | 'list' {
@@ -235,11 +274,38 @@ export function ChatPanel({
   const { t, lang } = useT();
   const state = useChatState(store);
   const [draft, setDraft] = useState('');
+  const [mentions, setMentions] = useState<readonly MentionView[]>([]);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  const [activeMention, setActiveMention] = useState(0);
   const [reverting, setReverting] = useState<string | null>(null);
   const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
   const index = useMemo(() => buildIndex(tree), [tree]);
   const profile = state.profiles.find((candidate) => candidate.id === state.selectedProfileId);
   const canStart = docId !== null && profile !== undefined && profile.installed;
+  const mentionMatches = useMemo(() => {
+    if (mention === null) {
+      return [];
+    }
+    const query = mention.query.trim().toLowerCase();
+    return index.rows
+      .filter((row) => {
+        if (query === '') {
+          return true;
+        }
+        return (
+          nodeLabel(index, row).toLowerCase().includes(query) ||
+          row.node.path.toLowerCase().includes(query)
+        );
+      })
+      .slice(0, 8);
+  }, [mention, index]);
+  const selectedRow = node === null ? undefined : index.byPath.get(node.path);
+  const selectedChip =
+    node === null
+      ? null
+      : selectedRow === undefined
+        ? selectedLabel(node)
+        : mentionLabel(index, selectedRow);
   const turnEnds = useMemo(() => {
     const ends = new Map<number, string>();
     state.items.forEach((item, start) => {
@@ -275,11 +341,38 @@ export function ChatPanel({
     void store.loadProfiles();
   }, [store]);
 
+  const chooseMention = (row: TreeRow): void => {
+    const current = mention ?? mentionAt(draft, draft.length);
+    if (current !== null) {
+      const next = `${draft.slice(0, current.start)}${draft.slice(
+        current.start + current.query.length + 1,
+      )}`;
+      setDraft(next.replace(/[ \t]{2,}/gu, ' ').trimStart());
+    }
+    setMentions((existing) =>
+      existing.some((candidate) => candidate.path === row.node.path)
+        ? existing
+        : [...existing, { path: row.node.path, label: mentionLabel(index, row) }],
+    );
+    setMention(null);
+    setActiveMention(0);
+  };
+
+  const removeMention = (path: string): void => {
+    setMentions((existing) => existing.filter((candidate) => candidate.path !== path));
+  };
+
   const submit = useCallback((): void => {
     const text = draft;
+    const context: NonNullable<MethodParams<'agent.prompt'>['context']> = {
+      ...(node === null ? {} : { selected: { path: node.path } }),
+      ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ path: m.path })) }),
+    };
     setDraft('');
-    void store.send(text);
-  }, [draft, store]);
+    setMention(null);
+    setMentions([]);
+    void store.send(text, node === null && mentions.length === 0 ? undefined : context);
+  }, [draft, mentions, node, store]);
 
   useEffect(() => {
     if (!open) {
@@ -486,33 +579,48 @@ export function ChatPanel({
 
       <div className={styles.foot}>
         <div className={styles.tasks} aria-label={t('quickTasks')}>
-          <button
-            type="button"
-            className={ui.chip}
-            disabled={state.sessionId === null || state.status === 'thinking'}
-            onClick={() => setDraft(t('qtTheme'))}
-          >
-            {t('qtTheme')}
-          </button>
-          <button
-            type="button"
-            className={ui.chip}
-            disabled={state.sessionId === null || state.status === 'thinking'}
-            onClick={() => setDraft(t('qtFacts'))}
-          >
-            {t('qtFacts')}
-          </button>
-          <button
-            type="button"
-            className={`${ui.chip} ${styles.multiTask}`}
-            disabled={state.sessionId === null || state.status === 'thinking'}
-            onClick={() => setDraft(t('qtDupes'))}
-          >
-            {t('qtDupes')}
-          </button>
+          {QUICK_TASKS.map((task) => (
+            <button
+              key={task.id}
+              type="button"
+              className={ui.chip}
+              disabled={state.sessionId === null || state.status === 'thinking'}
+              onClick={() => setDraft(quickTaskText(task.id, lang, node))}
+            >
+              {t(task.labelKey)}
+            </button>
+          ))}
         </div>
 
         <div className={styles.composer}>
+          {mention !== null && mentionMatches.length > 0 ? (
+            <div
+              className={styles.mentionMenu}
+              role="listbox"
+              aria-label={t('chatMentionList')}
+              data-testid="chat-mention-menu"
+            >
+              {mentionMatches.map((row, position) => (
+                <button
+                  key={row.node.id}
+                  type="button"
+                  role="option"
+                  aria-selected={position === activeMention}
+                  className={`${styles.mentionOption} ${
+                    position === activeMention ? styles.mentionOptionActive : ''
+                  }`}
+                  // Keep the textarea focused while the option is picked.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseMention(row)}
+                >
+                  <span className={styles.mentionOptionLabel}>{nodeLabel(index, row)}</span>
+                  <span className={styles.mentionOptionPath}>
+                    {row.node.path === '' ? 'pkg' : row.node.path}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className={styles.composerRow}>
             <textarea
               value={draft}
@@ -520,8 +628,40 @@ export function ChatPanel({
               disabled={
                 state.unavailable || state.sessionId === null || state.status === 'thinking'
               }
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDraft(value);
+                setMention(mentionAt(value, event.target.selectionStart));
+                setActiveMention(0);
+              }}
               onKeyDown={(event) => {
+                if (mention !== null && mentionMatches.length > 0) {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setActiveMention((current) => (current + 1) % mentionMatches.length);
+                    return;
+                  }
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setActiveMention(
+                      (current) => (current - 1 + mentionMatches.length) % mentionMatches.length,
+                    );
+                    return;
+                  }
+                  if (event.key === 'Enter' || event.key === 'Tab') {
+                    const row = mentionMatches[activeMention] ?? mentionMatches[0];
+                    if (row !== undefined) {
+                      event.preventDefault();
+                      chooseMention(row);
+                      return;
+                    }
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setMention(null);
+                    return;
+                  }
+                }
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
                   submit();
@@ -546,10 +686,33 @@ export function ChatPanel({
             </button>
           </div>
           <div className={styles.composerTools}>
-            <span className={`${ui.chipAccent} ${styles.mention}`}>
-              <Icon name="list" size={10} />@
-              {node === null || node.title === '' ? t('chat') : node.title}
-            </span>
+            {selectedChip === null ? null : (
+              <span
+                className={`${ui.chipAccent} ${styles.mention}`}
+                data-testid="chat-selected-node"
+                title={t('chatMentionSelected')}
+              >
+                <Icon name="list" size={10} />@{selectedChip}
+              </span>
+            )}
+            {mentions.map((item) => (
+              <span
+                key={item.path}
+                className={`${ui.chipAccent} ${styles.mention}`}
+                data-testid="chat-mention-chip"
+              >
+                <Icon name="list" size={10} />@{item.label}
+                <button
+                  type="button"
+                  className={styles.mentionRemove}
+                  onClick={() => removeMention(item.path)}
+                  title={t('chatMentionRemove')}
+                  aria-label={t('chatMentionRemove')}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
             <span className={styles.mentionHint}>{t('mention')} · @</span>
           </div>
         </div>

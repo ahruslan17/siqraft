@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 
+import { coreQueries, type TreeNode } from '@siqraft/core';
 import { METHODS, type EventName, type EventParams, type MethodName } from '@siqraft/protocol';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 
@@ -113,6 +114,15 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     ...(opts.nodeCommand === undefined ? {} : { nodeCommand: opts.nodeCommand }),
     ...(opts.cliArgs === undefined ? {} : { cliArgs: opts.cliArgs }),
     profiles: await profiles.all(),
+    packageTree: (docId) => {
+      const handle = service.get(docId);
+      return handle === undefined
+        ? null
+        : (coreQueries.run(handle.doc.pkg, {
+            query: 'tree',
+            params: { depth: 3 },
+          }) as TreeNode);
+    },
     events: (event, params) => broadcast(event, params),
   });
   const handlers = {

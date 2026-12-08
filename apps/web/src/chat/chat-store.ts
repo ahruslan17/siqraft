@@ -247,7 +247,7 @@ export class ChatStore {
     }
   }
 
-  async send(text: string): Promise<void> {
+  async send(text: string, context?: MethodParams<'agent.prompt'>['context']): Promise<void> {
     const prompt = text.trim();
     if (prompt === '' || this.state.unavailable) {
       return;
@@ -271,6 +271,7 @@ export class ChatStore {
       const { stopReason, group } = await this.backend['agent.prompt']({
         sessionId,
         prompt: blocks,
+        ...(context === undefined ? {} : { context }),
       });
       this.setUserGroup(promptId, group);
       if (stopReason === 'cancelled') {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { TreeNode } from '@siqraft/core';
 import type { EventHandlers, EventParams, MethodParams, MethodResult } from '@siqraft/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -147,20 +148,71 @@ function permissionEvent(patch: Partial<PermissionEvent> = {}): PermissionEvent 
   };
 }
 
+const TREE: TreeNode = {
+  id: 'pkg',
+  path: '',
+  kind: 'package',
+  title: 'Пакет',
+  flags: [],
+  children: [
+    {
+      id: 'r1',
+      path: 'r1',
+      kind: 'round',
+      title: 'Раунд 1',
+      flags: [],
+      children: [
+        {
+          id: 't1',
+          path: 'r1.t1',
+          kind: 'theme',
+          title: 'Прага',
+          flags: [],
+          children: [
+            {
+              id: 'q1',
+              path: 'r1.t1.q1',
+              kind: 'question',
+              title: 'Какой мост украшают статуи?',
+              price: 300,
+              flags: [],
+              children: [],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const SELECTED_THEME = {
+  id: 't1',
+  path: 'r1.t1',
+  kind: 'theme' as const,
+  title: 'Прага',
+  flags: [],
+};
+
+interface RenderOptions {
+  readonly node?: typeof SELECTED_THEME | null;
+  readonly tree?: TreeNode | null;
+}
+
 function renderPanel(
   backend: FakeChatBackend,
   onRevertTurn: (group: string) => Promise<boolean> = () => Promise.resolve(true),
+  options: RenderOptions = {},
 ): ChatStore {
   const store = new ChatStore(backend);
   render(
     <I18nProvider>
       <ChatPanel
         open
-        node={null}
+        node={options.node ?? null}
         onToggle={() => {}}
         store={store}
         docId="doc-1"
-        tree={null}
+        tree={options.tree ?? null}
         onSelectNode={() => {}}
         onRevertTurn={onRevertTurn}
       />
@@ -255,6 +307,69 @@ describe('ChatPanel', () => {
 
     expect(screen.getByTitle('Готово')).toBeTruthy();
     expect(screen.getByText('Готово.')).toBeTruthy();
+
+    store.dispose();
+  });
+
+  it('fills the composer with every quick task without sending it', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend, undefined, {
+      node: SELECTED_THEME,
+      tree: TREE,
+    });
+    await startChat(user);
+
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+    for (const label of [
+      'Сгенерировать тему',
+      'Проверить факты',
+      'Найти дубли',
+      'Выровнять сложность',
+      'Импорт из текста',
+    ]) {
+      await user.click(screen.getByRole('button', { name: label }));
+      expect(composer.value).toContain('«Прага» (r1.t1)');
+    }
+
+    expect(backend.prompts).toHaveLength(0);
+    store.dispose();
+  });
+
+  it('adds an @ mention and sends selected-node context', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend, undefined, {
+      node: SELECTED_THEME,
+      tree: TREE,
+    });
+    await startChat(user);
+
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+    await user.type(composer, 'Сделай тему @Праг');
+    const menu = await screen.findByTestId('chat-mention-menu');
+    const option = within(menu).getAllByRole('option')[0];
+    if (option === undefined) {
+      throw new Error('Expected a node suggestion');
+    }
+    await user.click(option);
+
+    expect(screen.getByTestId('chat-mention-chip').textContent).toContain('@Раунд 1 / Прага');
+    expect(composer.value).not.toContain('@Праг');
+
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(backend.prompts).toHaveLength(1);
+    });
+    expect(backend.prompts[0]?.context).toEqual({
+      selected: { path: 'r1.t1' },
+      mentions: [{ path: 'r1.t1' }],
+    });
+    expect(screen.queryByTestId('chat-mention-chip')).toBeNull();
 
     store.dispose();
   });
