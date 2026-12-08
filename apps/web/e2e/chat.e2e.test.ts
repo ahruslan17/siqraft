@@ -7,15 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
  * A05 end-to-end: the real `siqraft serve` with a custom profile that launches
  * the scriptable fake ACP agent from A01. The agent adds one question through
  * the live MCP bridge, so the screenshot shows a real turn, not a mocked event
- * stream.
+ * stream. Review shots are only written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A05`;
-const PERMISSION_ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A06`;
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const CLI = fileURLToPath(new URL('../../../packages/cli/dist/main.js', import.meta.url));
 const FAKE_AGENT = fileURLToPath(
@@ -135,7 +134,6 @@ async function prepare(page: Page, theme: 'light' | 'dark'): Promise<void> {
 }
 
 async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
-  await mkdir(ARTIFACTS_DIR, { recursive: true });
   await prepare(page, theme);
   await page.goto(baseUrl);
   await expect(page.getByTestId('editor-pane')).toBeVisible();
@@ -157,14 +155,10 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/07-chat-${theme}.png`,
-    animations: 'disabled',
-  });
+  await capture(page, 'A05', `07-chat-${theme}.png`);
 }
 
 async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void> {
-  await mkdir(PERMISSION_ARTIFACTS_DIR, { recursive: true });
   await prepare(page, theme);
   await page.goto(baseUrl);
   await expect(page.getByTestId('editor-pane')).toBeVisible();
@@ -186,10 +180,7 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
   await expect(dialog).toContainText('Добавить вопрос в тему «Прага» — так вы просили в задании.');
 
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({
-    path: `${PERMISSION_ARTIFACTS_DIR}/08-permission-${theme}.png`,
-    animations: 'disabled',
-  });
+  await capture(page, 'A06', `08-permission-${theme}.png`);
 
   await page.getByRole('button', { name: 'Разрешить один раз' }).click();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();

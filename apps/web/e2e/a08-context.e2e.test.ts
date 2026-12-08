@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
- * A08 review screenshot: the quick tasks, the filled composer and an
- * `@`-mention with the selected-node chip. The server runs the scriptable fake
- * ACP agent so the chat panel is real.
+ * A08: the quick tasks, the filled composer and an `@`-mention with the
+ * selected-node chip. The server runs the scriptable fake ACP agent so the chat
+ * panel is real. Review shots are only written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A08`;
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const CLI = fileURLToPath(new URL('../../../packages/cli/dist/main.js', import.meta.url));
 const FAKE_AGENT = fileURLToPath(
@@ -123,7 +123,6 @@ test.afterEach(async () => {
 });
 
 test('chat context and quick tasks, light theme', async ({ page }) => {
-  await mkdir(ARTIFACTS_DIR, { recursive: true });
   await openChat(page);
 
   await page.getByRole('button', { name: 'Сгенерировать тему' }).click();
@@ -136,17 +135,11 @@ test('chat context and quick tasks, light theme', async ({ page }) => {
   await expect(page.locator('[class*="mentionOptionActive"]')).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
 
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/chat-context-mention-menu-light.png`,
-    animations: 'disabled',
-  });
+  await capture(page, 'A08', 'chat-context-mention-menu-light.png');
 
   await page.getByTestId('chat-mention-menu').getByRole('option').nth(2).click();
   await expect(page.getByTestId('chat-mention-chip')).toContainText('Раунд 1 / Прага');
   await page.evaluate(() => document.fonts.ready);
 
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/chat-context-chip-light.png`,
-    animations: 'disabled',
-  });
+  await capture(page, 'A08', 'chat-context-chip-light.png');
 });

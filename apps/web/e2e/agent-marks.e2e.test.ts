@@ -1,14 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
- * A07 review screenshots: the agent badge in the tree, the "changed by the
- * agent" banner in the question editor and the labelled turn in history.
- * Paths come from `HOME` to keep this file free of `node:*` imports.
+ * A07: the agent badge in the tree, the "changed by the agent" banner in the
+ * question editor and the labelled turn in history. Review shots are only
+ * written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A07`;
-
 const TURN_LABEL = 'Сделай тему про Прагу на 5 вопросов';
 
 async function prepare(page: Page, theme: 'light' | 'dark' = 'light'): Promise<void> {
@@ -149,7 +148,7 @@ async function blur(page: Page): Promise<void> {
 
 async function screenshot(page: Page, name: string): Promise<void> {
   await blur(page);
-  await page.screenshot({ path: `${ARTIFACTS_DIR}/${name}`, animations: 'disabled' });
+  await capture(page, 'A07', name);
 }
 
 test('agent tree badge and editor banner, light theme', async ({ page }) => {

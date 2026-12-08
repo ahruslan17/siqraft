@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { artifactDir, writeShot } from './test-utils/artifacts.js';
+
 /**
- * D01 review screenshots: the empty state and the main screen with a test
+ * D01 README/itch generators: the empty state and the main screen with a test
  * package, each in the light and dark theme. The mockup D00 is 1440×900, so the
- * viewport and the file names follow it.
- *
- * Paths are built from `import.meta.url` and `HOME` so this file stays free of
- * `node:*` imports: dependency-cruiser treats everything under `apps/web/` as
- * browser code (INV-M6).
+ * viewport and the file names follow it. This file lives in the `screenshots`
+ * project and always writes its shots (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/D01`;
 const FIXTURE = decodeURIComponent(
   new URL('../../../fixtures/si/test.siq', import.meta.url).pathname,
 );
@@ -29,10 +27,7 @@ async function openTestPackage(page: Page): Promise<void> {
 }
 
 async function screenshot(page: Page, name: string): Promise<void> {
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/${name}`,
-    animations: 'disabled',
-  });
+  await writeShot(page, artifactDir('D01'), name);
 }
 
 test('empty state, light theme', async ({ page }) => {

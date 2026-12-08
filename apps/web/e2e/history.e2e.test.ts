@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
- * D06 review screenshots: undo/redo through hotkeys and the history panel
- * against mockup screen 06. Paths follow the D00 screenshot conventions; the
- * mockup is 1440×900.
- *
- * Paths come from `HOME` to keep this file free of `node:*` imports.
+ * D06: undo/redo through hotkeys and the history panel against mockup screen
+ * 06. Paths follow the D00 screenshot conventions; the mockup is 1440×900.
+ * Review shots are only written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/D06`;
 
 async function prepare(page: Page, theme: 'light' | 'dark' = 'light'): Promise<void> {
   await page.addInitScript((mode: string) => {
@@ -157,7 +155,7 @@ async function blur(page: Page): Promise<void> {
 
 async function screenshot(page: Page, name: string): Promise<void> {
   await blur(page);
-  await page.screenshot({ path: `${ARTIFACTS_DIR}/${name}`, animations: 'disabled' });
+  await capture(page, 'D06', name);
 }
 
 /** Three user edits, undo×2 and redo, plus one agent turn, then opens history. */

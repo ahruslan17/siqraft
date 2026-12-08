@@ -1,16 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageWithIssuesBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
- * D07 review screenshots: the validation panel with errors and warnings and the
- * save confirmation dialog, against mockup screen 05. The demo package gets two
- * extra issues for the capture.
- *
- * Paths come from `HOME` to keep this file free of `node:*` imports
- * (dependency-cruiser treats apps/web as browser code).
+ * D07: the validation panel with errors and warnings and the save confirmation
+ * dialog, against mockup screen 05. The demo package gets two extra issues for
+ * the capture. Review shots are only written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/D07`;
 
 async function prepare(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -34,10 +31,7 @@ async function openPackageWithIssues(page: Page): Promise<void> {
 
 async function screenshot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/${name}`,
-    animations: 'disabled',
-  });
+  await capture(page, 'D07', name);
 }
 
 test('validation panel with errors and warnings', async ({ page }) => {

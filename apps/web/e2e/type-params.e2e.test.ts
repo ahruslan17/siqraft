@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
- * D09 review screenshots: the type-parameters card for a secret, a stake and a
- * `forAll` question, built from the shared demo package (D02).
- *
- * Paths are built from `HOME` so this file stays free of `node:*` imports
- * (INV-M6); `Buffer` is a Node global.
+ * D09: the type-parameters card for a secret, a stake and a `forAll` question,
+ * built from the shared demo package (D02). Review shots are only written with
+ * `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/D09`;
 
 async function openDemoQuestion(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -36,10 +34,7 @@ async function fillAndBlur(page: Page, testId: string, value: string): Promise<v
 }
 
 async function screenshot(page: Page, name: string): Promise<void> {
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/${name}`,
-    animations: 'disabled',
-  });
+  await capture(page, 'D09', name);
 }
 
 test('secret question parameters', async ({ page }) => {
