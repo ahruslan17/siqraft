@@ -11,8 +11,10 @@
    с предупреждением, остальной релиз собирается.
 2. Переменная репозитория `ITCH_TARGET` — проект itch в виде `<user>/<game>`
    (то, что стоит в URL страницы проекта).
-3. Канал `linux` на странице проекта itch создаётся автоматически первым
-   `butler push`; при необходимости задайте его настройки в itch.io.
+3. Каналы `linux` и `windows` на странице проекта itch создаются автоматически
+   первым `butler push`; при необходимости задайте их настройки в itch.io.
+   Публикация обоих каналов включается одной парой `BUTLER_API_KEY` +
+   `ITCH_TARGET`.
 
 ## Выпуск версии
 
@@ -35,21 +37,42 @@
 
 ## Что делает workflow
 
-Job `linux` (ubuntu-22.04) по порядку: `npm ci` → `make check` →
-`make oracle-test` → `npm run dist:linux` → `make e2e-desktop` →
-`SHA256SUMS` → черновик GitHub Release с `.deb`, AppImage и `SHA256SUMS` →
-`butler push dist/Siqraft-*.AppImage <ITCH_TARGET>:linux --userversion <версия>`,
-если заданы `BUTLER_API_KEY` и `ITCH_TARGET`.
+Сборка идёт в двух job'ах параллельно, публикация — в третьем.
+
+Job `linux` (ubuntu-22.04): `npm ci` → `make check` → `make oracle-test` →
+`npm run dist:linux` → `make e2e-desktop` → загрузка `.deb` и AppImage в
+артефакты workflow.
+
+Job `windows` (windows-latest): `npm ci` → `npm run check` (`make` на
+windows-раннере нет) → `npm run dist:win` → смоук упакованного
+`dist/win-unpacked/Siqraft.exe --smoke fixtures/si/test.siq` (verdict пишется в
+файл `SIQRAFT_SMOKE_OUT`, потому что у GUI-процесса на Windows нет stdout) →
+загрузка `Siqraft-Setup-<версия>.exe` в артефакты workflow.
+
+Job `release` (после обоих): скачивает артефакты обеих платформ, считает
+`SHA256SUMS` по всем файлам, создаёт **один** черновик GitHub Release с `.deb`,
+AppImage, установщиком Windows и `SHA256SUMS`. Затем, если заданы
+`BUTLER_API_KEY` и `ITCH_TARGET`, ставит butler и публикует:
+`butler push dist/Siqraft-*.AppImage <ITCH_TARGET>:linux` и
+`butler push dist/Siqraft-Setup-*.exe <ITCH_TARGET>:windows`, обе с
+`--userversion <версия>`.
+
+Черновик релиза на тег один: оба job'а только собирают пакеты, а публикует их
+общий шаг, поэтому `SHA256SUMS` всегда покрывает обе платформы.
 
 ## Проверка черновика
 
 1. Откройте черновик релиза в GitHub Releases. В нём есть
-   `siqraft_<версия>_amd64.deb`, `Siqraft-<версия>.AppImage` и `SHA256SUMS`.
+   `siqraft_<версия>_amd64.deb`, `Siqraft-<версия>.AppImage`,
+   `Siqraft-Setup-<версия>.exe` и `SHA256SUMS` — контрольные суммы по файлам
+   обеих платформ.
 2. Скачайте файлы и сверьте контрольные суммы:
 
    ```sh
    sha256sum -c SHA256SUMS
    ```
+
+   На Windows: `Get-FileHash .\Siqraft-Setup-<версия>.exe -Algorithm SHA256`.
 
 3. Проверьте, что в черновике правильные тег и версия в именах файлов.
 
@@ -60,13 +83,23 @@ Job `linux` (ubuntu-22.04) по порядку: `npm ci` → `make check` →
    `siqraft` доступен.
 2. AppImage: `chmod +x Siqraft-<версия>.AppImage && ./Siqraft-<версия>.AppImage`
    (на Ubuntu 24.04 при необходимости — профиль AppArmor из README).
-3. Откройте тестовый `.siq` в приложении и в SIGame/SIGame Online: пакет
+3. Windows 10/11: запустите `Siqraft-Setup-<версия>.exe`, пройдите SmartScreen
+   («Подробнее» → «Выполнить в любом случае»: подписи нет), установите без прав
+   администратора. Проверьте ярлыки, ассоциацию `.siq` (двойной щёлчок открывает
+   пакет) и обёртку `%LOCALAPPDATA%\Programs\Siqraft\resources\bin\siqraft.cmd`
+   (см. README, «CLI и MCP на Windows»).
+4. Откройте тестовый `.siq` в приложении и в SIGame/SIGame Online: пакет
    открывается и играется без ошибок.
+
+Автоматический смоук упакованного приложения на Windows гоняет CI
+(`dist/win-unpacked/Siqraft.exe --smoke fixtures/si/test.siq`, ждёт
+`SMOKE OK <url>`); он не заменяет проверку установщика и ассоциации вручную.
 
 ## Публикация
 
 1. Опубликуйте черновик релиза (Release → Publish release).
-2. Проверьте страницу проекта itch: сборка в канале `linux`, версия совпадает
-   с тегом, скачивание и установка работают.
-3. Если релиз нужно отозвать — удалите GitHub Release и тег, а версию на itch
-   откатите через `butler status`/повторный `butler push` предыдущей сборки.
+2. Проверьте страницу проекта itch: сборки в каналах `linux` и `windows`,
+   версия совпадает с тегом, скачивание и установка работают.
+3. Если релиз нужно отозвать — удалите GitHub Release и тег, а версии на itch
+   откатите через `butler status`/повторный `butler push` предыдущей сборки в
+   оба канала.
