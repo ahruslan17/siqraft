@@ -45,12 +45,14 @@ export interface ServerOptions {
   readonly openPath?: string;
   /**
    * Path to the CLI entry started as `siqraft mcp --live`. Defaults to
-   * `packages/cli/dist/main.js`; P02 supplies the packaged `resources/bin/siqraft`
-   * wrapper together with `nodeCommand: '/bin/sh'`.
+   * `packages/cli/dist/main.js`; P02/W02 supply the packaged
+   * `resources/bin/siqraft[.cmd]` wrapper together with its launcher.
    */
   readonly cliMain?: string;
-  /** Shell or Node executable for the live MCP server; defaults to the current one. */
+  /** Launcher for the live MCP server; defaults to the current Node executable. */
   readonly nodeCommand?: string;
+  /** Arguments before `cliMain`, e.g. `['/c']` for the Windows `.cmd` shim. */
+  readonly cliArgs?: readonly string[];
   /** Test seams. */
   readonly fs?: FsAdapter;
   readonly codec?: PackageCodec;
@@ -109,6 +111,7 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     bridge,
     cliMain: opts.cliMain ?? DEFAULT_CLI_MAIN,
     ...(opts.nodeCommand === undefined ? {} : { nodeCommand: opts.nodeCommand }),
+    ...(opts.cliArgs === undefined ? {} : { cliArgs: opts.cliArgs }),
     profiles: await profiles.all(),
     events: (event, params) => broadcast(event, params),
   });

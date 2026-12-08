@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { packagedCli } from './packaging.js';
@@ -7,6 +9,7 @@ describe('packagedCli', () => {
     expect(packagedCli('/opt/Siqraft/resources', 'linux')).toEqual({
       cliMain: '/opt/Siqraft/resources/bin/siqraft',
       nodeCommand: '/bin/sh',
+      cliArgs: [],
     });
   });
 
@@ -14,7 +17,13 @@ describe('packagedCli', () => {
     expect(packagedCli('/tmp/.mount/resources', 'darwin')?.nodeCommand).toBe('/bin/sh');
   });
 
-  it('has no packaged wrapper for Windows yet (P07)', () => {
-    expect(packagedCli('C:\\Siqraft\\resources', 'win32')).toBeUndefined();
+  it('runs the Windows .cmd shim through cmd.exe /c', () => {
+    const resources = 'C:\\Users\\user\\AppData\\Local\\Programs\\Siqraft\\resources';
+
+    expect(packagedCli(resources, 'win32')).toEqual({
+      cliMain: join(resources, 'bin', 'siqraft.cmd'),
+      nodeCommand: 'cmd.exe',
+      cliArgs: ['/c'],
+    });
   });
 });

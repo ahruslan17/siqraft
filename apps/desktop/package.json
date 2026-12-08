@@ -12,7 +12,8 @@
     "smoke": "npm run build && xvfb-run -a node smoke/smoke.mjs",
     "icons": "node scripts/icons.mjs",
     "pack:app": "node scripts/pack.mjs",
-    "dist:linux": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs"
+    "dist:linux": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --linux",
+    "dist:win": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --win"
   },
   "dependencies": {
     "@siqraft/server": "0.0.0"

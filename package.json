@@ -20,6 +20,7 @@
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
     "dist:linux": "tsc -b && npm run dist:linux -w @siqraft/desktop",
+    "dist:win": "tsc -b && npm run dist:win -w @siqraft/desktop",
     "siqraft": "tsc -b packages/cli && node packages/cli/dist/main.js"
   },
   "devDependencies": {

@@ -1,7 +1,8 @@
-# electron-builder configuration for Linux packages (P02).
+# electron-builder configuration for the desktop packages (P02, W02).
 #
-# `npm run dist:linux` (repository root) builds `@siqraft/desktop`, generates the
-# icons, assembles `build/app` and runs electron-builder with this file.
+# `npm run dist:linux` / `npm run dist:win` (repository root) build
+# `@siqraft/desktop`, generate the icons, assemble `build/app` and run
+# electron-builder with this file.
 #
 # `build/app` is a flat `node_modules` tree produced by `scripts/pack.mjs`:
 # electron-builder cannot follow npm workspace symlinks, so every workspace
@@ -67,3 +68,25 @@ appImage:
   # No `--no-sandbox` in the desktop entry: the generated AppRun already adds it
   # only when the kernel has no unprivileged user namespaces (P02 sandbox rule).
   executableArgs: []
+
+win:
+  target:
+    - nsis
+  executableName: Siqraft
+  # Multi-size `.ico` rendered from design/icon.svg by scripts/icons.mjs.
+  icon: icons/icon.ico
+  extraResources:
+    # `.cmd` shim for `siqraft mcp --live`; see apps/desktop/src/packaging.ts.
+    - from: build/win/siqraft.cmd
+      to: bin/siqraft.cmd
+
+nsis:
+  # Per-user install under %LOCALAPPDATA%\Programs\Siqraft: no administrator
+  # rights and no UAC prompt. The assisted wizard lets the user pick the folder.
+  perMachine: false
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Siqraft
+  artifactName: Siqraft-Setup-${version}.${ext}
