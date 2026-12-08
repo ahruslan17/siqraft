@@ -3,6 +3,7 @@ import { commandCliName } from './command.js';
 import type { CommandBackend } from './backend.js';
 import { CommandError } from './errors.js';
 import { readCommandDefinitions } from './read.js';
+import { structureCommandDefinitions } from './structure.js';
 
 /**
  * Widens one concrete definition to the type-erased registry shape. The cast
@@ -98,7 +99,7 @@ export function createCommandRegistry(
 /** The shared registry made from every command definition in this package. */
 export const commandRegistry: CommandRegistry = createCommandRegistry(
   // Each definition has its own params type; the registry works type-erased.
-  readCommandDefinitions.map((definition) =>
+  [...readCommandDefinitions, ...structureCommandDefinitions].map((definition) =>
     toAnyCommand(definition as unknown as CommandDefinition<unknown>),
   ),
 );

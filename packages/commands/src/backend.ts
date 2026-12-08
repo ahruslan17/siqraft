@@ -166,6 +166,10 @@ export class FileBackend implements CommandBackend {
       applied = applyOpCalls(pkgBefore, calls, { baseDir: this.baseDir });
     } catch (error) {
       if (error instanceof OpError) {
+        if (error.code === 'node.notFound' && error.path !== undefined) {
+          // Expand the op's bare reference into the INV-K3 error with nearby paths.
+          throw nodeNotFound(pkgBefore, error.path);
+        }
         throw new CommandError(error.code, error.message, {
           hint: 'Run `siqraft ops` to inspect the operation parameters.',
           see: 'siqraft help',

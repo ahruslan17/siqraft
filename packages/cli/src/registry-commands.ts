@@ -255,14 +255,15 @@ function buildParams(
   return params;
 }
 
-/** Commander stores a value under its long flag name, not the schema key. */
+/** Commander stores a value under its camelCase long flag name, not the schema key. */
 function optionName(flags: string): string {
   const long = flags
     .split(',')
     .map((part) => part.trim())
     .find((part) => part.startsWith('--'));
   const token = long ?? flags.trim();
-  return token.replace(/^--/u, '').split(/[\s<[]/u)[0] ?? '';
+  const name = token.replace(/^--/u, '').split(/[\s<[]/u)[0] ?? '';
+  return name.replace(/-([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
 }
 
 /** Schema field backing a CLI parameter, used only for value coercion. */

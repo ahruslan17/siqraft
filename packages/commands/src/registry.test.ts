@@ -18,6 +18,19 @@ describe('command registry', () => {
       'validate',
       'guide',
       'help',
+      'round add',
+      'round rename',
+      'round move',
+      'round remove',
+      'round set-type',
+      'theme add',
+      'theme rename',
+      'theme move',
+      'theme remove',
+      'question add',
+      'question duplicate',
+      'question move',
+      'question remove',
     ]);
 
     for (const definition of commands) {
