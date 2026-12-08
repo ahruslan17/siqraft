@@ -24,7 +24,13 @@ import {
   textContent,
   type XmlNode,
 } from './tree.js';
-import { V4_QUESTION_TYPES, V4_ROUND_TYPES, upgradeV4Question } from './v4.js';
+import {
+  upgradeV4Question,
+  upgradeV4RoundType,
+  V4_QUESTION_TYPES,
+  type V4Atom,
+  type V4TypeParam,
+} from './v4.js';
 import type { XmlWarning } from './types.js';
 
 interface ConvertState {
@@ -373,6 +379,39 @@ function readRightAndWrong(node: XmlNode): { right: string[]; wrong: string[] } 
   return { right, wrong };
 }
 
+/**
+ * v4 `<type>`/`<param>` collection (Question.cs:118-177): parameters belong to
+ * the preceding `<type>` element, direct `<param>` children included.
+ */
+function readV4TypeParams(node: XmlNode): V4TypeParam[] {
+  const params: V4TypeParam[] = [];
+  let seenType = false;
+  for (const child of elementChildren(node)) {
+    if (child.name === 'type') {
+      seenType = true;
+      for (const param of childElements(child, 'param')) {
+        params.push({ name: stringAttribute(param, 'name'), value: textContent(param) });
+      }
+    } else if (child.name === 'param' && seenType) {
+      params.push({ name: stringAttribute(child, 'name'), value: textContent(child) });
+    }
+  }
+  return params;
+}
+
+/** v4 `<scenario>/<atom>` (Question.cs:153-175). */
+function readV4Atoms(node: XmlNode | undefined, state: ConvertState, path: string): V4Atom[] {
+  if (node === undefined) {
+    return [];
+  }
+  return childElements(node, 'atom').map((atom, index) => ({
+    // Atom.cs:14 and Atom.cs:17: `text` and 0 are the defaults.
+    type: stringAttribute(atom, 'type', 'text'),
+    timeSeconds: intAttribute(atom, 'time', 0, state, path, `scenario.atoms[${index}]`),
+    text: textContent(atom),
+  }));
+}
+
 function readQuestion(
   node: XmlNode,
   state: ConvertState,
@@ -380,23 +419,46 @@ function readQuestion(
   path: string,
 ): Question {
   const rawType = stringAttribute(node, 'type');
+  const typeNodes = childElements(node, 'type');
+  const scenarioNode = firstChild(node, 'scenario');
   const hasV4Elements =
-    firstChild(node, 'type') !== undefined ||
-    firstChild(node, 'scenario') !== undefined ||
-    childElements(node, 'param').length > 0;
-  if (upgradeMode || V4_QUESTION_TYPES.has(rawType) || hasV4Elements) {
-    upgradeV4Question(node.path);
-  }
-
+    typeNodes.length > 0 || scenarioNode !== undefined || childElements(node, 'param').length > 0;
+  const price = intAttribute(node, 'price', 0, state, path, '');
   const scriptNode = firstChild(node, 'script');
   const paramsNode = firstChild(node, 'params');
+  let type = rawType;
+  let params = paramsNode === undefined ? [] : readParams(paramsNode, state, path, 'params.');
+
+  if (upgradeMode || V4_QUESTION_TYPES.has(rawType) || hasV4Elements) {
+    // Question.cs:118-177 reads `<type name>` separately from `question@type`;
+    // v4 stores the type in the element, so an absent element means `simple`.
+    const lastTypeNode = typeNodes[typeNodes.length - 1];
+    const typeName =
+      lastTypeNode !== undefined
+        ? stringAttribute(lastTypeNode, 'name')
+        : V4_QUESTION_TYPES.has(rawType)
+          ? rawType
+          : 'simple';
+    const upgraded = upgradeV4Question(
+      {
+        price,
+        typeName,
+        typeParams: readV4TypeParams(node),
+        atoms: readV4Atoms(scenarioNode, state, path),
+      },
+      params,
+    );
+    type = upgraded.type;
+    params = [...upgraded.params];
+  }
+
   return {
     id: state.newId(),
-    price: intAttribute(node, 'price', 0, state, path, ''),
-    type: rawType,
+    price,
+    type,
     info: readInfo(firstChild(node, 'info')),
     script: scriptNode === undefined ? null : readScript(scriptNode, state, path),
-    params: paramsNode === undefined ? [] : readParams(paramsNode, state, path, 'params.'),
+    params,
     ...readRightAndWrong(node),
   };
 }
@@ -418,18 +480,15 @@ function readTheme(node: XmlNode, state: ConvertState, upgradeMode: boolean, pat
 }
 
 function readRound(node: XmlNode, state: ConvertState, upgradeMode: boolean, path: string): Round {
-  const rawType = stringAttribute(node, 'type', 'standart');
-  if (V4_ROUND_TYPES.has(rawType)) {
-    // Round.cs:102-107 maps `table`/`themeList`; C03 owns that upgrade.
-    throw xmlError('siq.v4NotImplemented', `v4 round at ${node.path} requires the C03 upgrade`);
-  }
+  // Round.cs:102-107 converts legacy types in every file, not only in v4.
+  const type = upgradeV4RoundType(stringAttribute(node, 'type', 'standart'));
   const themesNode = firstChild(node, 'themes');
   const themeNodes =
     themesNode === undefined ? childElements(node, 'theme') : childElements(themesNode, 'theme');
   return {
     id: state.newId(),
     name: stringAttribute(node, 'name'),
-    type: rawType,
+    type,
     info: readInfo(firstChild(node, 'info')),
     themes: themeNodes.map((theme, index) =>
       readTheme(theme, state, upgradeMode, `${path}.t${index + 1}`),
