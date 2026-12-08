@@ -9,7 +9,7 @@ import {
 import { Command } from 'commander';
 import { z } from 'zod';
 
-import type { GlobalOptions } from './output.js';
+import { writeJson, writeText, type GlobalOptions } from './output.js';
 import { missingArgument, outputResult } from './registry-output.js';
 
 interface GlobalOptionValues {
@@ -75,6 +75,17 @@ async function execute(
   const options = optionsOf(command);
   const backend = definition.requiresTarget === false ? undefined : openBackend(command);
   const result = await registry.run(definition, backend, params);
+  if (result.kind === 'text' && result.bytes !== undefined) {
+    // Binary results must reach stdout untouched; `formatMutation`/`writeText`
+    // would append a newline and corrupt the file.
+    if (options.json === true) {
+      writeJson(result.data ?? null);
+    } else {
+      process.stdout.write(Buffer.from(result.bytes));
+    }
+    process.exitCode = 0;
+    return;
+  }
   const outputOptions: GlobalOptions = {
     json: options.json === true,
     debug: options.debug === true,
@@ -84,6 +95,9 @@ async function execute(
     ...(options.strict === true ? { strict: true } : {}),
   };
   process.exitCode = outputResult(definition, result, outputOptions);
+  if (options.json !== true && result.kind === 'mutation' && result.hint !== undefined) {
+    writeText(`Hint: ${result.hint}`);
+  }
 }
 
 function findChild(parent: Command, name: string): Command | undefined {
@@ -185,11 +199,32 @@ export function rewriteLegacyArgv(
     return args;
   }
 
-  // A noun with exactly one verb also accepts the legacy bare form:
-  // `media file.siq` → `media list --file file.siq`. No per-command code.
+  // A noun may declare the verb used when it is typed alone (`media` ->
+  // `media list`). This is registry data, so no per-command code lives here.
   const nounCommands = registry
     .list()
     .filter((candidate) => candidate.name.length === 2 && candidate.name[0] === command);
+  const defaultVerb = nounCommands.find(
+    (candidate) => candidate.defaultVerb !== undefined,
+  )?.defaultVerb;
+  if (defaultVerb !== undefined) {
+    const next = args[3];
+    if (next !== undefined && nounCommands.some((candidate) => candidate.name[1] === next)) {
+      return args;
+    }
+    if (next === undefined || next.startsWith('-')) {
+      args.splice(3, 0, defaultVerb);
+      return args;
+    }
+    if (isPackageFile(next)) {
+      args.splice(3, 1);
+      args.splice(3, 0, defaultVerb, '--file', next);
+    }
+    return args;
+  }
+
+  // A noun with exactly one verb also accepts the legacy bare form:
+  // `media file.siq` → `media list --file file.siq`. No per-command code.
   if (nounCommands.length === 1) {
     const verb = nounCommands[0]?.name[1];
     if (verb === undefined) {

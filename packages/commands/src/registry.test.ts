@@ -43,6 +43,10 @@ describe('command registry', () => {
       'round set-info',
       'package set',
       'package set-info',
+      'media add',
+      'media rename',
+      'media remove',
+      'media get',
     ]);
 
     for (const definition of commands) {

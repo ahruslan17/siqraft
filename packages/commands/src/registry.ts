@@ -2,6 +2,7 @@ import type { CommandResult, CommandRunContext, CommandDefinition } from './comm
 import { commandCliName } from './command.js';
 import type { CommandBackend } from './backend.js';
 import { CommandError } from './errors.js';
+import { mediaCommandDefinitions } from './media.js';
 import { packageCommandDefinitions } from './package.js';
 import { questionCommandDefinitions } from './question.js';
 import { readCommandDefinitions } from './read.js';
@@ -20,6 +21,7 @@ export function toAnyCommand<P>(definition: CommandDefinition<P>): CommandDefini
     examples: definition.examples,
     mutates: definition.mutates,
     requiresTarget: definition.requiresTarget,
+    defaultVerb: definition.defaultVerb,
     liveOnly: definition.liveOnly,
     fileOnly: definition.fileOnly,
     cli: definition.cli,
@@ -74,7 +76,15 @@ export function createCommandRegistry(
       const matches = definitions.filter((definition) =>
         normalizeName(commandCliName(definition)).startsWith(`${normalized} `),
       );
-      return matches.length === 1 ? matches[0] : undefined;
+      if (matches.length === 1) {
+        return matches[0];
+      }
+      // A bare noun still resolves to its declared default verb (`media` ->
+      // `media list`), even when the noun has several verbs.
+      return matches.find(
+        (definition) =>
+          definition.defaultVerb !== undefined && definition.name[1] === definition.defaultVerb,
+      );
     },
 
     async run(definition, backend, rawParams) {
@@ -106,5 +116,6 @@ export const commandRegistry: CommandRegistry = createCommandRegistry(
     ...structureCommandDefinitions,
     ...questionCommandDefinitions,
     ...packageCommandDefinitions,
+    ...mediaCommandDefinitions,
   ].map((definition) => toAnyCommand(definition as unknown as CommandDefinition<unknown>)),
 );
