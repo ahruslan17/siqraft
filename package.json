@@ -20,6 +20,7 @@
     "fmt:check": "prettier --check ."
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "dependency-cruiser": "18.9.0",
     "eslint": "10.16.0",
     "fast-check": "4.11.0",

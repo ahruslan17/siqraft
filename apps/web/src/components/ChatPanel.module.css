@@ -1,0 +1,208 @@
+.chat {
+  width: 344px;
+  flex: none;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.chatCollapsed {
+  width: 42px;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  height: 100%;
+}
+
+.railLabel {
+  writing-mode: vertical-rl;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.agent svg {
+  color: var(--agent);
+  flex: none;
+}
+
+.agentSelect {
+  height: 26px;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  padding-left: 2px;
+  color: var(--text);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: var(--panel-2);
+}
+
+.placeholder {
+  max-width: 290px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.placeholderLogo {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--agent-soft);
+  color: var(--agent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.placeholderTitle {
+  font-weight: 650;
+}
+
+.placeholderText {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.foot {
+  flex: none;
+  border-top: 1px solid var(--border);
+  padding: 8px;
+  background: var(--panel);
+}
+
+.tasks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.composer {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composerRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  resize: none;
+  height: 38px;
+  font-size: 12.5px;
+  padding: 2px;
+  line-height: 1.4;
+}
+
+.composer textarea:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+
+.send {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.send:disabled {
+  opacity: 0.55;
+}
+
+.composerTools {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.mention {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentionHint {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 1280px) {
+  .chat {
+    width: 300px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .chat {
+    width: 258px;
+  }
+  .multiTask {
+    display: none;
+  }
+}

@@ -1,7 +1,10 @@
 node_modules/
 dist/
+dist-types/
 coverage/
 Artifacts/
+test-results/
+playwright-report/
 *.tsbuildinfo
 tools/oracle/bin/
 tools/oracle/obj/

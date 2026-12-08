@@ -1,0 +1,56 @@
+/* Design tokens from design/mockup/styles.css (D00). */
+:root {
+  --font:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+    sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+
+  --bg: #eceef1;
+  --panel: #ffffff;
+  --panel-2: #f4f6f8;
+  --panel-3: #e9edf1;
+  --border: #d5dae0;
+  --border-strong: #bcc4cd;
+  --text: #1b1f24;
+  --text-dim: #5d6673;
+  --muted: #7b8492;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #e6eefc;
+  --accent-text: #ffffff;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --warn: #9a5b06;
+  --warn-soft: #fdf3e3;
+  --ok: #177245;
+  --ok-soft: #e7f4ec;
+  --agent: #6d28d9;
+  --agent-soft: #f0e9fd;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.08);
+  --radius: 8px;
+}
+
+:root[data-theme='dark'] {
+  --bg: #131518;
+  --panel: #1c1f24;
+  --panel-2: #23272d;
+  --panel-3: #2b3037;
+  --border: #343b44;
+  --border-strong: #46505b;
+  --text: #e5e8eb;
+  --text-dim: #a9b2bd;
+  --muted: #8b95a1;
+  --accent: #6ea2ff;
+  --accent-hover: #8ab6ff;
+  --accent-soft: #1d2b44;
+  --accent-text: #0d1220;
+  --danger: #ff8f80;
+  --danger-soft: #3a2320;
+  --warn: #f0b45f;
+  --warn-soft: #3a2f1d;
+  --ok: #6fd0a0;
+  --ok-soft: #1c3028;
+  --agent: #c4a5ff;
+  --agent-soft: #2a2340;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
