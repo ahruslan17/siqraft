@@ -49,6 +49,11 @@
   font-size: 12.5px;
 }
 
+.nodePackage {
+  font-weight: 650;
+  font-size: 12.5px;
+}
+
 .nodeTheme {
   padding-left: 20px;
 }
