@@ -22,7 +22,7 @@
 | --- | --- | --- | --- | --- | --- |
 | R1 | Формат `content.xml` по исходникам SIPackages: модель v5, все типы вопросов и параметры, сериализация, апгрейд v4→v5 | — | R2, R3, R4, T01 | `docs/format/content-xml.md` со ссылками «файл:строка @ SHA» | spec |
 | R2 | Контейнер ZIP по исходникам SIPackages/SIQuester: имена записей и экранирование, папки медиа, сжатие, служебные файлы, хеши/маркеры, лимиты, что пишет vs что читает | — | R1, R3, R4, T01 | `docs/format/container.md` | spec |
-| R3 | Агенты: ACP-протокол и SDK, какие CLI говорят ACP и как запускаются (Claude Code, OpenCode, Gemini, Codex), `mcpServers` в `session/new`, разрешения, авторизация подпиской; MCP SDK | — | R1, R2, R4, T01 | `docs/research/agents.md` | spec |
+| R3 | Агенты: ACP-протокол и SDK, какие CLI говорят ACP и как запускаются (Claude Code, OpenCode, Gemini, Codex), `mcpServers` в `session/new`, разрешения, авторизация подпиской; MCP SDK | — | R1, R2, R4, T01 | `docs/research/agents.md` | done |
 | R4 | Prior art: SIQuesterPlus, SIPacker, SIGameMaker и др. — существуют ли, лицензии, что взять; тестовые пакеты в репозитории SI и их лицензии | — | R1, R2, R3, T01 | `docs/research/prior-art.md` | spec |
 | R5 | Игра, а не только формат: как SIGame играет пакет (SIEngine в репозитории SI) — можно ли прогнать пакет движком без UI и сети; ограничения игры: поддерживаемые форматы и размеры медиа, лимиты SIGame Online, обязательные поля, правила спецвопросов и финала | — | R1–R4, T01 | `docs/format/game-rules.md` + способ запуска движка для `oracle play` | spec |
 | T01 | Каркас монорепо: npm workspaces, TS strict, vitest, eslint, prettier, dependency-cruiser, `make check`, пустые пакеты по architecture.md | — | R1–R4 | `make check` зелёный | spec |
