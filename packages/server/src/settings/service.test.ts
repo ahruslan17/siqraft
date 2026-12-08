@@ -192,6 +192,20 @@ describe('SettingsService', () => {
     expect((await service.get()).websearch).toEqual({ enabled: false });
   });
 
+  it('sets and persists the custom default model', async () => {
+    const dataDir = await tempRoot();
+    const server = await catalogue({ customModels: ['m1', 'm2'] });
+    const { service } = serviceFor(dataDir, server);
+    await service.setCustom({ baseURL: server.url, apiKey: 'k' });
+
+    const updated = await service.setDefaultModel({ model: 'm2' });
+    expect(updated.settings.custom.selectedModel).toBe('m2');
+    expect((await service.get()).custom.selectedModel).toBe('m2');
+    await expect(service.setDefaultModel({ model: 'missing' })).rejects.toMatchObject({
+      code: 'settings.modelNotFound',
+    });
+  });
+
   it('refreshes custom models and keeps the selection when it still exists', async () => {
     const dataDir = await tempRoot();
     const server = await catalogue({ customModels: ['m1', 'm2'] });

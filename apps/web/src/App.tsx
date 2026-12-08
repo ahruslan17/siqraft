@@ -324,6 +324,7 @@ export function App() {
         <SettingsDialog
           open={settingsOpen}
           backend={backend}
+          onChanged={() => void chatStore.loadSettings(true)}
           onClose={() => {
             setSettingsOpen(false);
             void chatStore.loadSettings(true);

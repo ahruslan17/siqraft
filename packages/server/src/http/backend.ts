@@ -208,6 +208,7 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
     'settings.get': () => notAvailable(),
     'settings.setOpenCode': () => notAvailable(),
     'settings.setCustom': () => notAvailable(),
+    'settings.setDefaultModel': () => notAvailable(),
     'settings.setWebsearch': () => notAvailable(),
     'settings.refreshModels': () => notAvailable(),
   };

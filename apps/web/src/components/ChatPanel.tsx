@@ -3,6 +3,7 @@ import type { TreeNode } from '@siqraft/core';
 import { opNameFromToolName, type MethodParams } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
+import { modelDisplayName } from '../lib/model-name.js';
 import type { SelectedNode } from '../store/nodes.js';
 import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
@@ -435,7 +436,7 @@ export function ChatPanel({
   const modelGroups = state.models;
   const currentModelName =
     modelGroups.flatMap((group) => group.models).find((model) => model.id === state.selectedModel)
-      ?.name ?? defaultModel;
+      ?.name ?? (defaultModel === null ? undefined : modelDisplayName(defaultModel));
 
   return (
     <aside className={`${ui.pane} ${styles.chat}`}>

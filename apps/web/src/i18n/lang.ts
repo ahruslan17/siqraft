@@ -46,3 +46,18 @@ export function countKey(lang: Lang, kind: CountKind, n: number): MessageKey {
   }
   return `${kind}${ruForm(n)}` as MessageKey;
 }
+
+export interface PluralForms {
+  readonly one: string;
+  readonly few: string;
+  readonly many: string;
+}
+
+/** Picks the RU/EN plural form for `n`; EN ignores `few`. */
+export function plural(lang: Lang, n: number, forms: PluralForms): string {
+  if (lang === 'en') {
+    return n === 1 ? forms.one : forms.many;
+  }
+  const form = ruForm(n);
+  return form === 'One' ? forms.one : form === 'Few' ? forms.few : forms.many;
+}

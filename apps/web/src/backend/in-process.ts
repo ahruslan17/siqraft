@@ -276,6 +276,10 @@ export class InProcessBackend implements UiBackend {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 
+  async 'settings.setDefaultModel'(): Promise<MethodResult<'settings.setDefaultModel'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
   async 'settings.setWebsearch'(): Promise<MethodResult<'settings.setWebsearch'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }

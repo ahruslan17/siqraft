@@ -184,6 +184,8 @@ test('H04 model connection shots', async ({ page }) => {
   await page.getByLabel('Base URL').fill(`${models?.url ?? ''}/custom/v1`);
   await page.getByRole('button', { name: 'Проверить и сохранить' }).click();
   await expect(page.getByLabel('Модель по умолчанию')).toBeVisible();
+  // The chat header refreshes right after settings.set*.
+  await expect(page.getByTestId('chat-model')).toContainText('Qwen Local');
   await shot(page, '03-settings-connected.png');
 
   // 04: a rejected custom key.
@@ -191,6 +193,7 @@ test('H04 model connection shots', async ({ page }) => {
   await page.getByLabel('Ключ API').fill('bad');
   await page.getByRole('button', { name: 'Проверить и сохранить' }).click();
   await expect(page.getByRole('alert').last()).toContainText('Сервис отклонил ключ');
+  await expect(page.getByText('Подключено (прежние настройки)')).toBeVisible();
   await shot(page, '04-settings-error.png');
 
   await page.getByRole('button', { name: 'Закрыть' }).click();
@@ -218,5 +221,6 @@ test('H04 model connection shots', async ({ page }) => {
   await page.reload();
   await page.getByTestId('settings-open').click();
   await expect(page.getByRole('dialog', { name: 'Model connection' })).toBeVisible();
+  await expect(page.getByText('OpenCode subscription')).toBeVisible();
   await shot(page, '07-settings-en.png');
 });

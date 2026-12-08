@@ -35,6 +35,7 @@ function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
       Promise.resolve({ settings: CONNECTED, models: ['qwen-local', 'qwen-big'] }),
     ),
     'settings.setWebsearch': vi.fn(() => Promise.resolve({ settings: EMPTY })),
+    'settings.setDefaultModel': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
     'settings.refreshModels': vi.fn(() => Promise.resolve({ custom: [] })),
     on: vi.fn(() => () => {}),
     dispose: vi.fn(),
@@ -89,6 +90,20 @@ describe('SettingsDialog', () => {
     expect(
       screen.getByText('Ключ хранится до закрытия приложения: в системе нет хранилища ключей.'),
     ).toBeTruthy();
+  });
+
+  it('saves the custom default model through settings.setDefaultModel', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    await user.type(await screen.findByLabelText('Base URL'), 'http://127.0.0.1:8080/v1');
+    await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
+    await screen.findByLabelText('Модель по умолчанию');
+    await user.selectOptions(screen.getByLabelText('Модель по умолчанию'), 'qwen-big');
+    await waitFor(() => {
+      expect(backend['settings.setDefaultModel']).toHaveBeenCalledWith({ model: 'qwen-big' });
+    });
   });
 
   it('shows the prepared RU text of a failed key check under the field', async () => {

@@ -564,6 +564,11 @@
   margin-bottom: 6px;
 }
 
+.tasks button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .composer {
   position: relative;
   border: 1px solid var(--border);
@@ -646,8 +651,9 @@
 }
 
 .composer textarea:disabled {
-  opacity: 1;
+  opacity: 0.55;
   color: var(--muted);
+  cursor: not-allowed;
 }
 
 .send {
@@ -664,7 +670,8 @@
 }
 
 .send:disabled {
-  opacity: 0.55;
+  opacity: 0.35;
+  filter: grayscale(0.4);
 }
 
 .composerTools {

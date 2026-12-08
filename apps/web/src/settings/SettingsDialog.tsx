@@ -4,7 +4,9 @@ import type { OpenCodeModels, SettingsView } from '@siqraft/protocol';
 import { BackendError, type UiBackend } from '../backend/types.js';
 import { Icon } from '../components/Icon.js';
 import { useT } from '../i18n/index.js';
+import { plural } from '../i18n/lang.js';
 import type { MessageKey } from '../i18n/ru.js';
+import { modelDisplayName } from '../lib/model-name.js';
 import ui from '../styles/ui.module.css';
 import styles from './SettingsDialog.module.css';
 
@@ -14,6 +16,8 @@ export interface SettingsDialogProps {
   readonly open: boolean;
   readonly backend: UiBackend;
   readonly onClose: () => void;
+  /** Called after a successful `settings.set*`, so the chat refreshes. */
+  readonly onChanged?: () => void;
 }
 
 type Busy = 'opencode' | 'custom' | 'websearch' | null;
@@ -28,13 +32,23 @@ function errorText(error: unknown, lang: 'ru' | 'en', fallback: string): string 
   return fallback;
 }
 
-/** «OpenCode Go», «OpenCode», «Свой API» groups after a key check. */
-function opencodeSummary(groups: OpenCodeModels['groups'], t: (key: MessageKey) => string): string {
-  const parts = groups.map((group) => {
-    const name = group.id === 'go' ? 'OpenCode Go' : 'OpenCode';
-    return `${name} — ${String(group.modelCount)} ${t('settingsModelCount')}`;
-  });
-  return parts.join(', ');
+/** «OpenCode Go», «OpenCode» groups after a key check. */
+function opencodeSummary(
+  groups: OpenCodeModels['groups'],
+  lang: 'ru' | 'en',
+  t: (key: MessageKey) => string,
+): string {
+  return groups
+    .map((group) => {
+      const name = group.id === 'go' ? 'OpenCode Go' : 'OpenCode';
+      const noun = plural(lang, group.modelCount, {
+        one: t('settingsModelOne'),
+        few: t('settingsModelFew'),
+        many: t('settingsModelMany'),
+      });
+      return `${name} — ${String(group.modelCount)} ${noun}`;
+    })
+    .join(', ');
 }
 
 /**
@@ -42,7 +56,7 @@ function opencodeSummary(groups: OpenCodeModels['groups'], t: (key: MessageKey) 
  * OpenAI-compatible API, and the web-search switch. Keys never come back from
  * the server; only `hasKey`/`persisted` describe them (INV-A1).
  */
-export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDialogProps) {
   const { t, lang } = useT();
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -56,6 +70,7 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
   const [customVisible, setCustomVisible] = useState(false);
   const [customBusy, setCustomBusy] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
+  const [defaultModelError, setDefaultModelError] = useState<string | null>(null);
   const [websearchBusy, setWebsearchBusy] = useState(false);
   const [websearchError, setWebsearchError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
@@ -81,6 +96,7 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
       setCustomKey('');
       setOpenCodeError(null);
       setCustomError(null);
+      setDefaultModelError(null);
       setWebsearchError(null);
       setOpenCodeGroups(null);
       return;
@@ -113,6 +129,7 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
       setSettings(result.settings);
       setOpenCodeGroups(result.opencode?.groups ?? null);
       setOpencodeKey('');
+      onChanged?.();
     } catch (error) {
       setOpenCodeError(errorText(error, lang, t('settingsSaveError')));
     } finally {
@@ -132,10 +149,25 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
       });
       setSettings(result.settings);
       setCustomKey('');
+      onChanged?.();
     } catch (error) {
       setCustomError(errorText(error, lang, t('settingsSaveError')));
     } finally {
       setCustomBusy(false);
+      setBusy(null);
+    }
+  };
+
+  const saveDefaultModel = async (model: string): Promise<void> => {
+    setBusy('custom');
+    setDefaultModelError(null);
+    try {
+      const result = await backend['settings.setDefaultModel']({ model });
+      setSettings(result.settings);
+      onChanged?.();
+    } catch (error) {
+      setDefaultModelError(errorText(error, lang, t('settingsSaveError')));
+    } finally {
       setBusy(null);
     }
   };
@@ -147,6 +179,7 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
     try {
       const result = await backend['settings.setWebsearch']({ enabled });
       setSettings(result.settings);
+      onChanged?.();
     } catch (error) {
       setWebsearchError(errorText(error, lang, t('settingsSaveError')));
     } finally {
@@ -195,6 +228,13 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
             </div>
           )}
 
+          {settings === null && loadError === null ? (
+            <div className={styles.note} role="status">
+              <span className={styles.spinner} />
+              {t('settingsLoading')}
+            </div>
+          ) : null}
+
           {settings === null ? null : (
             <>
               <section className={styles.card} data-testid="settings-opencode">
@@ -206,7 +246,9 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
                   {settings.opencode.hasKey ? (
                     <span className={styles.connected}>
                       <span className={styles.dot} />
-                      {t('settingsConnected')}
+                      {openCodeError === null
+                        ? t('settingsConnected')
+                        : t('settingsConnectedStale')}
                     </span>
                   ) : null}
                 </div>
@@ -215,7 +257,9 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
                   <>
                     <div className={styles.connectedText}>
                       {t('settingsOpenCodeConnected')}
-                      {openCodeGroups === null ? '' : `: ${opencodeSummary(openCodeGroups, t)}`}
+                      {openCodeGroups === null
+                        ? ''
+                        : `: ${opencodeSummary(openCodeGroups, lang, t)}`}
                     </div>
                     <div className={styles.row}>
                       <button
@@ -284,9 +328,11 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
                     <div className={styles.cardHint}>{t('settingsCustomHint')}</div>
                   </div>
                   {settings.custom.hasKey || settings.custom.models.length > 0 ? (
-                    <span className={styles.connected}>
+                    <span
+                      className={`${styles.connected} ${customError === null ? '' : styles.stale}`}
+                    >
                       <span className={styles.dot} />
-                      {t('settingsConnected')}
+                      {customError === null ? t('settingsConnected') : t('settingsConnectedStale')}
                     </span>
                   ) : null}
                 </div>
@@ -321,6 +367,14 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
                     </button>
                   </div>
                 </label>
+                {customError === null ? null : (
+                  <div className={styles.fieldError} role="alert">
+                    {customError}
+                    {settings.custom.hasKey || settings.custom.models.length > 0
+                      ? ` ${t('settingsConnectedStaleHint')}`
+                      : ''}
+                  </div>
+                )}
                 <div className={styles.rowBetween}>
                   <button
                     type="button"
@@ -348,24 +402,21 @@ export function SettingsDialog({ open, backend, onClose }: SettingsDialogProps) 
                     <select
                       className={styles.input}
                       value={settings.custom.selectedModel ?? settings.custom.models[0] ?? ''}
-                      onChange={() => {
-                        // The settings RPC keeps the chosen model when the same
-                        // base URL is checked again; no extra round trip needed.
-                        void saveCustom();
-                      }}
+                      disabled={busy !== null}
+                      onChange={(event) => void saveDefaultModel(event.target.value)}
                       aria-label={t('settingsDefaultModel')}
                     >
                       {settings.custom.models.map((model) => (
                         <option key={model} value={model}>
-                          {model}
+                          {modelDisplayName(model)}
                         </option>
                       ))}
                     </select>
                   </label>
                 ) : null}
-                {customError === null ? null : (
+                {defaultModelError === null ? null : (
                   <div className={styles.fieldError} role="alert">
-                    {customError}
+                    {defaultModelError}
                   </div>
                 )}
               </section>

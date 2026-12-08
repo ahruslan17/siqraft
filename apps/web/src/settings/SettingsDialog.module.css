@@ -83,6 +83,14 @@
   color: var(--accent);
 }
 
+.connected.stale {
+  color: var(--danger);
+}
+
+.connected.stale .dot {
+  background: var(--danger);
+}
+
 .dot {
   width: 7px;
   height: 7px;
@@ -112,6 +120,8 @@
   flex: 1;
   min-width: 0;
   height: 32px;
+  min-height: 32px;
+  box-sizing: border-box;
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -119,6 +129,14 @@
   color: var(--text);
   font: inherit;
   font-size: 12.5px;
+  line-height: 30px;
+}
+
+select.input {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 7px;
+  line-height: normal;
 }
 
 .label {
@@ -173,4 +191,21 @@
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--text-dim);
+}
+
+.spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

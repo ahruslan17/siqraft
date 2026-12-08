@@ -162,6 +162,10 @@ export const METHODS = {
       models: z.array(z.string()),
     }),
   },
+  'settings.setDefaultModel': {
+    params: z.strictObject({ model: z.string().min(1) }),
+    result: z.strictObject({ settings: SettingsViewSchema }),
+  },
   'settings.setWebsearch': {
     params: z.strictObject({ enabled: z.boolean() }),
     result: z.strictObject({ settings: SettingsViewSchema }),

@@ -161,6 +161,20 @@ export class SettingsService {
     return { settings: await this.get() };
   }
 
+  /** Sets the custom provider default model; it feeds `model` in the agent config. */
+  async setDefaultModel(input: { readonly model: string }): Promise<SetWebsearchResult> {
+    const current = await this.store.load();
+    const custom = current.custom;
+    if (custom === undefined || !custom.models.includes(input.model)) {
+      throw new SettingsError('settings.modelNotFound');
+    }
+    await this.store.save({
+      ...current,
+      custom: { ...custom, selectedModel: input.model },
+    });
+    return { settings: await this.get() };
+  }
+
   async refreshModels(): Promise<RefreshModelsResult> {
     const current = await this.store.load();
     const [opencodeKey, providerKey] = await Promise.all([

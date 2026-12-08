@@ -215,6 +215,12 @@ export class RemoteBackend implements UiBackend {
     return this.call('settings.setCustom', params);
   }
 
+  async 'settings.setDefaultModel'(
+    params: MethodParams<'settings.setDefaultModel'>,
+  ): Promise<MethodResult<'settings.setDefaultModel'>> {
+    return this.call('settings.setDefaultModel', params);
+  }
+
   async 'settings.setWebsearch'(
     params: MethodParams<'settings.setWebsearch'>,
   ): Promise<MethodResult<'settings.setWebsearch'>> {

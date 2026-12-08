@@ -21,6 +21,7 @@ export type SettingsMethodName =
   | 'settings.get'
   | 'settings.setOpenCode'
   | 'settings.setCustom'
+  | 'settings.setDefaultModel'
   | 'settings.setWebsearch'
   | 'settings.refreshModels';
 
