@@ -96,4 +96,30 @@ export const setRoundTypeOp = defineOp({
   },
 });
 
-export const internalOps = [insertRoundOp, insertThemeOp, insertQuestionOp, setRoundTypeOp];
+/**
+ * Raw logo assignment, used as the inverse of `package.setMeta`: a model may
+ * legitimately hold a logo that points at a missing Images file
+ * (`media.remove --force`, or a package read from disk), and undo must restore
+ * it verbatim instead of re-running the public logo validation.
+ */
+export const setLogoOp = defineOp({
+  name: '_package.setLogo',
+  description: 'Internal: set the package logo without validating media references.',
+  internal: true,
+  params: z.strictObject({ logo: z.string() }),
+  apply(pkg, params) {
+    return {
+      pkg: { ...pkg, logo: params.logo },
+      inverse: { op: '_package.setLogo', params: { logo: pkg.logo } },
+      changed: [nodeRef(pkg)],
+    };
+  },
+});
+
+export const internalOps = [
+  insertRoundOp,
+  insertThemeOp,
+  insertQuestionOp,
+  setRoundTypeOp,
+  setLogoOp,
+];

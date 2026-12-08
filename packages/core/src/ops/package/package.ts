@@ -4,7 +4,7 @@ import { GlobalAuthorSchema, GlobalSourceSchema } from '../../model/schemas.js';
 import type { Package } from '../../model/types.js';
 import { OpError } from '../errors.js';
 import { nodeRef } from '../refs.js';
-import { defineOp } from '../types.js';
+import { defineOp, type OpCall } from '../types.js';
 
 const SetMetaParams = z.strictObject({
   name: z.string().optional(),
@@ -82,11 +82,23 @@ export const packageSetMetaOp = defineOp({
     if (params.tags !== undefined) {
       inverse.tags = [...pkg.tags];
     }
-    if (params.logo !== undefined) {
-      inverse.logo = pkg.logo === '' ? null : pkg.logo;
-    }
+    // `logo` is restored through `_package.setLogo`: the previous value may
+    // point at a missing Images file (`media.remove --force` or a package read
+    // from disk), which the public logo validation would reject.
 
     const logo = params.logo === undefined ? pkg.logo : resolveLogo(pkg, params.logo);
+
+    /** Restores the logo verbatim, without validating the media reference. */
+    const logoInverse: OpCall = { op: '_package.setLogo', params: { logo: pkg.logo } };
+    const inverseCall: OpCall =
+      params.logo === undefined
+        ? { op: 'package.setMeta', params: inverse }
+        : Object.keys(inverse).length === 0
+          ? logoInverse
+          : {
+              op: 'batch',
+              params: { ops: [{ op: 'package.setMeta', params: inverse }, logoInverse] },
+            };
 
     return {
       pkg: {
@@ -102,7 +114,7 @@ export const packageSetMetaOp = defineOp({
         ...(params.tags === undefined ? {} : { tags: params.tags }),
         logo,
       },
-      inverse: { op: 'package.setMeta', params: inverse },
+      inverse: inverseCall,
       changed: [nodeRef(pkg)],
     };
   },
