@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@siqraft/core": "0.0.0",
+    "@siqraft/mcp": "0.0.0",
     "@siqraft/protocol": "0.0.0",
     "ws": "^8.23.1"
   },

@@ -14,10 +14,11 @@ import {
   type TreeDepth,
   type TreeNode,
 } from '@siqraft/core';
-import { serveFileMcp } from '@siqraft/mcp';
+import { serveFileMcp, serveLiveMcp } from '@siqraft/mcp';
 import { Command, CommanderError } from 'commander';
 
 import { CliError, errorInfo, type ExitCode } from './errors.js';
+import { packPackage, unpackPackage } from './folder.js';
 import {
   formatInfo,
   formatIssues,
@@ -27,8 +28,11 @@ import {
   formatStats,
   formatTree,
 } from './format.js';
-import { createPackage } from './new-package.js';
-import { loadPackage, splitWarnings } from './package-file.js';
+import { exportPackageJson, importPackageJson } from './json-package.js';
+import { readOpCalls } from './ops-input.js';
+import { formatOps, listOps } from './ops-list.js';
+import { applyOpCalls } from './ops-transport.js';
+import { createPackage, loadPackage, splitWarnings, writePackageFile } from './package-file.js';
 import { createServeCommand } from './serve.js';
 
 interface OutputOptions {
@@ -49,9 +53,21 @@ interface NewOptions extends OutputOptions {
   readonly force?: boolean;
 }
 
+interface OpOptions extends OutputOptions {
+  readonly ops: string;
+  readonly out?: string;
+  readonly force?: boolean;
+}
+
+interface ExportOptions extends OutputOptions {
+  readonly out?: string;
+}
+
 interface McpOptions {
   readonly file?: string;
   readonly create?: boolean;
+  readonly live?: string;
+  readonly token?: string;
 }
 
 function writeText(text: string): void {
@@ -247,6 +263,86 @@ function cmdNew(file: string, options: NewOptions): ExitCode {
   return 0;
 }
 
+function cmdOp(file: string, options: OpOptions): ExitCode {
+  const loaded = loadPackage(file);
+  const calls = readOpCalls(options.ops);
+  const applied = applyOpCalls(loaded.pkg, calls, { baseDir: process.cwd() });
+  const issues = validate(applied.pkg, { packageBytes: loaded.bytes.byteLength });
+  const hasErrors = issues.some((issue) => issue.severity === 'error');
+  const blocked = hasErrors && options.force !== true;
+  const output = options.out ?? file;
+
+  if (!blocked) {
+    writePackageFile(output, applied.pkg);
+  }
+
+  if (options.json === true) {
+    writeJson({ ok: !blocked, results: applied.results, issues });
+  } else {
+    if (issues.length > 0) {
+      writeText(formatIssues(issues, messagesEn, 'en'));
+    }
+    writeText(blocked ? `Файл не изменён: ${output}` : `Сохранено: ${output}`);
+  }
+
+  return blocked ? 1 : 0;
+}
+
+function cmdOps(options: OutputOptions): ExitCode {
+  const ops = listOps();
+  if (options.json === true) {
+    writeJson(ops);
+  } else {
+    writeText(formatOps(ops));
+  }
+  return 0;
+}
+
+function cmdPack(directory: string, file: string, options: OutputOptions): ExitCode {
+  const result = packPackage(directory, file);
+  if (options.json === true) {
+    writeJson({ ok: true, path: file, entries: result.entries });
+  } else {
+    writeText(`Собран пакет ${file}`);
+  }
+  return 0;
+}
+
+function cmdUnpack(file: string, directory: string, options: OutputOptions): ExitCode {
+  const result = unpackPackage(file, directory);
+  if (options.json === true) {
+    writeJson({ ok: true, path: directory, entries: result.entries });
+  } else {
+    writeText(`Распакован ${file} в ${directory}`);
+  }
+  return 0;
+}
+
+function defaultJsonPath(file: string): string {
+  return `${file.replace(/\.siq$/iu, '')}.json`;
+}
+
+function cmdExport(file: string, options: ExportOptions): ExitCode {
+  const jsonFile = options.out ?? defaultJsonPath(file);
+  const result = exportPackageJson(file, jsonFile);
+  if (options.json === true) {
+    writeJson({ ok: true, path: jsonFile, media: result.media });
+  } else {
+    writeText(`Экспортирован ${file} в ${jsonFile}`);
+  }
+  return 0;
+}
+
+function cmdImport(jsonFile: string, file: string, options: OutputOptions): ExitCode {
+  const result = importPackageJson(jsonFile, file);
+  if (options.json === true) {
+    writeJson({ ok: true, path: file, name: result.name, media: result.media });
+  } else {
+    writeText(`Импортирован ${jsonFile} в ${file}`);
+  }
+  return 0;
+}
+
 export function createProgram(): Command {
   const program = new Command();
 
@@ -336,14 +432,89 @@ export function createProgram(): Command {
 
   program.addCommand(createServeCommand());
 
+  addOutputOptions(
+    program
+      .command('op')
+      .description('apply one operation or an atomic array of operations')
+      .argument('<file>', 'input .siq path')
+      .requiredOption('--ops <source>', 'JSON, @file or - for stdin')
+      .option('--out <file>', 'output .siq path (defaults to the input file)')
+      .option('--force', 'write even when validation finds errors'),
+  ).action((file: string, options: OpOptions) => {
+    handle(options, () => cmdOp(file, options));
+  });
+
+  addOutputOptions(
+    program.command('ops').description('list operations with JSON Schema parameters'),
+  ).action((options: OutputOptions) => {
+    handle(options, () => cmdOps(options));
+  });
+
+  addOutputOptions(
+    program
+      .command('pack')
+      .description('build a package from an unpacked directory')
+      .argument('<dir>', 'directory with content.xml and media folders')
+      .argument('<out.siq>', 'output .siq path'),
+  ).action((directory: string, file: string, options: OutputOptions) => {
+    handle(options, () => cmdPack(directory, file, options));
+  });
+
+  addOutputOptions(
+    program
+      .command('unpack')
+      .description('unpack every archive entry, including unknown ones')
+      .argument('<file>', 'input .siq path')
+      .argument('<dir>', 'target directory'),
+  ).action((file: string, directory: string, options: OutputOptions) => {
+    handle(options, () => cmdUnpack(file, directory, options));
+  });
+
+  addOutputOptions(
+    program
+      .command('export-json')
+      .description('export the package model and media paths as JSON')
+      .argument('<file>', 'input .siq path')
+      .option('--out <file>', 'output JSON path'),
+  ).action((file: string, options: ExportOptions) => {
+    handle(options, () => cmdExport(file, options));
+  });
+
+  addOutputOptions(
+    program
+      .command('import-json')
+      .description('import the JSON export into a package')
+      .argument('<json>', 'input JSON path')
+      .argument('<out.siq>', 'output .siq path'),
+  ).action((jsonFile: string, file: string, options: OutputOptions) => {
+    handle(options, () => cmdImport(jsonFile, file, options));
+  });
+
   program
     .command('mcp')
     .description('run the MCP server over stdio')
-    .requiredOption('--file <path>', 'package to open')
+    .option('--file <path>', 'package to open')
     .option('--create', 'create an empty package when the file is missing')
+    .option('--live <endpoint>', 'attach to a running server through its local bridge')
+    .option('--token <token>', 'one-time token issued by the server bridge')
     .action(async (options: McpOptions) => {
+      if (options.live !== undefined) {
+        if (options.token === undefined) {
+          throw new CliError('args.token', 'Missing required option --token with --live', 2);
+        }
+        if (options.file !== undefined || options.create === true) {
+          throw new CliError(
+            'args.mode',
+            'Use either --file/--create or --live/--token, not both',
+            2,
+          );
+        }
+        await serveLiveMcp({ endpoint: options.live, token: options.token });
+        return;
+      }
+
       if (options.file === undefined) {
-        throw new CliError('args.file', 'Missing required option --file', 2);
+        throw new CliError('args.file', 'Missing required option --file or --live', 2);
       }
       await serveFileMcp({ file: options.file, create: options.create === true });
     });

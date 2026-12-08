@@ -7,9 +7,9 @@ import { AppHeader } from './components/AppHeader.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import { EmptyState } from './components/EmptyState.js';
 import { Icon } from './components/Icon.js';
-import { NodeEditorPlaceholder } from './components/NodeEditorPlaceholder.js';
 import { TreePanel } from './components/TreePanel.js';
 import styles from './components/App.module.css';
+import { EditorPane } from './editor/EditorPane.js';
 import { useT } from './i18n/index.js';
 import { downloadBase64 } from './lib/download.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
@@ -105,7 +105,7 @@ export function App() {
               onSelect={(id) => docStore.select(id)}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
-              <NodeEditorPlaceholder node={node} />
+              <EditorPane store={docStore} />
             </div>
             <ChatPanel open={chatOpen} node={node} onToggle={() => setChatOpen((open) => !open)} />
           </div>

@@ -45,15 +45,18 @@ export interface SnapshotInfo {
   readonly dirty: boolean;
 }
 
+/** File backends answer synchronously; the live backend awaits the bridge. */
+export type MaybePromise<T> = T | Promise<T>;
+
 /**
  * Everything the MCP tools need from a document, independent of where it
  * lives. `save` is absent when the transport cannot write (`INV-A6`, A02).
  */
 export interface McpBackend {
-  apply(call: OpCall): ApplyReport;
-  query(call: QueryCall): unknown;
-  validate(): IssueView[];
-  save?(options: { readonly force?: boolean }): SaveReport;
+  apply(call: OpCall): MaybePromise<ApplyReport>;
+  query(call: QueryCall): MaybePromise<unknown>;
+  validate(): MaybePromise<IssueView[]>;
+  save?(options: { readonly force?: boolean }): MaybePromise<SaveReport>;
   snapshotInfo(): SnapshotInfo;
 }
 

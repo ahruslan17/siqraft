@@ -152,10 +152,12 @@ export function writePackage(pkg: Package): Uint8Array {
 
   const totalSize = zipSize(entries);
   const totalSourceSize = entries.reduce((sum, entry) => sum + entry.size, 0);
-  if (entries.length > MAX_ENTRIES || totalSize > MAX_UINT32 || totalSourceSize > MAX_UINT32) {
+  // The reader treats an EOCD entry count of 0xffff as a ZIP64 marker
+  // (container/zip.ts), so 0xffff entries are already unreadable.
+  if (entries.length >= MAX_ENTRIES || totalSize > MAX_UINT32 || totalSourceSize > MAX_UINT32) {
     throw new SiqWriteError(
       'siq.tooLargeForZip',
-      'Package exceeds ZIP32 limits (65535 entries or 4 GiB)',
+      'Package exceeds ZIP32 limits (must stay below 65535 entries and 4 GiB)',
     );
   }
 

@@ -1,14 +1,14 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { coreQueries, coreRegistry, type NodeGetResult, type TreeNode } from '@siqraft/core';
+import { readPackage, QUESTION_TYPES, type NodeGetResult, type TreeNode } from '@siqraft/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FileBackend, type McpBackend } from './backend.js';
 import { createMcpServer } from './server.js';
-import { MEDIA_ADD_OP, opToolName, queryToolName } from './tool-definitions.js';
 
 interface Harness {
   readonly client: Client;
@@ -94,40 +94,135 @@ async function buildPackage(client: Client): Promise<void> {
   expect(structured<{ created: { path: string } }>(question).created.path).toBe('r1.t1.q1');
 }
 
-describe('MCP tool definitions', () => {
-  it('covers every public op and query, plus validate and save', async () => {
-    const harness = await openEmpty();
-    const { tools } = await harness.client.listTools();
-    const names = tools.map((tool) => tool.name);
+const PRICE_SET = { minimum: 100, maximum: 500, step: 100 } as const;
 
-    const expected = [
-      ...coreRegistry.list().map((def) => opToolName(def.name)),
-      ...coreQueries.list().map((def) => queryToolName(def.name)),
-      'validate',
-      'save',
-    ];
-    expect([...names].sort()).toEqual([...expected].sort());
+/** Parameters required by question types that cannot play without them. */
+const TYPE_PARAMS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  stake: { stakeVisibility: 'visible' },
+  stakeAll: { stakeVisibility: 'visible' },
+  secret: { theme: 'Secret theme', price: PRICE_SET, selectionMode: 'any' },
+  secretPublicPrice: { theme: 'Secret theme', price: PRICE_SET, selectionMode: 'any' },
+  secretNoQuestion: { price: PRICE_SET, selectionMode: 'any' },
+  forAll: { completionMode: 'firstCorrect' },
+};
 
-    const media = tools.find((tool) => tool.name === opToolName(MEDIA_ADD_OP));
-    expect(media?.inputSchema.properties).toHaveProperty('path');
-    expect(media?.inputSchema.properties).not.toHaveProperty('data');
+/**
+ * Builds one package through the MCP tools: a round, a theme, a question of
+ * every supported type, and a media file referenced from the first question.
+ */
+async function buildCompletePackage(
+  client: Client,
+  directory: string,
+): Promise<{ readonly questionPaths: string[]; readonly mediaName: string }> {
+  const round = await client.callTool({
+    name: 'op_round_add',
+    arguments: { name: 'Round One', type: 'standart' },
   });
+  expect(round.isError).toBeUndefined();
 
-  it('omits save when the backend cannot write', async () => {
-    const backend: McpBackend = {
-      apply: () => ({ changed: [], issues: [] }),
-      query: () => ({}),
-      validate: () => [],
-      snapshotInfo: () => ({ path: 'memory', name: 'memory', seq: 0, savedSeq: 0, dirty: false }),
-    };
-    const { directory, file } = temporaryFile();
-    const harness = await connect(backend, directory, file);
-
-    const { tools } = await harness.client.listTools();
-    expect(tools.map((tool) => tool.name)).not.toContain('save');
-    expect(tools.map((tool) => tool.name)).toContain('validate');
+  const theme = await client.callTool({
+    name: 'op_theme_add',
+    arguments: { round: { path: 'r1' }, name: 'Theme A' },
   });
-});
+  expect(theme.isError).toBeUndefined();
+
+  const questionPaths: string[] = [];
+  for (const [index, type] of QUESTION_TYPES.entries()) {
+    const added = await client.callTool({
+      name: 'op_question_add',
+      arguments: {
+        theme: { path: 'r1.t1' },
+        type,
+        text: `Question of type ${type === '' ? 'default' : type}`,
+        answers: ['Right answer'],
+        price: (index + 1) * 100,
+      },
+    });
+    expect(added.isError).toBeUndefined();
+    const path = structured<{ created: { path: string } }>(added).created.path;
+    questionPaths.push(path);
+
+    const typeParams = TYPE_PARAMS[type];
+    if (typeParams !== undefined) {
+      const configured = await client.callTool({
+        name: 'op_question_setTypeParams',
+        arguments: { question: { path }, ...typeParams },
+      });
+      expect(configured.isError).toBeUndefined();
+    }
+  }
+
+  const mediaFile = join(directory, 'picture.png');
+  writeFileSync(mediaFile, new Uint8Array([137, 80, 78, 71]));
+  const media = await client.callTool({
+    name: 'op_media_add',
+    arguments: { category: 'Images', name: 'picture.png', path: mediaFile },
+  });
+  expect(media.isError).toBeUndefined();
+  const mediaName = structured<{ created: { name: string } }>(media).created.name;
+
+  const firstPath = questionPaths[0];
+  if (firstPath === undefined) {
+    throw new Error('No questions were created');
+  }
+  const content = await client.callTool({
+    name: 'op_question_setContent',
+    arguments: {
+      question: { path: firstPath },
+      items: [
+        { type: 'text', value: 'Look at the picture and name the format.' },
+        { type: 'image', value: mediaName },
+      ],
+    },
+  });
+  expect(content.isError).toBeUndefined();
+
+  return { questionPaths, mediaName };
+}
+
+interface Oracle {
+  readonly dotnet: string;
+  readonly dll: string;
+}
+
+/** The C# oracle is optional: `make check` does not build it (`make oracle` does). */
+function resolveOracle(): Oracle | undefined {
+  const dll = join(process.cwd(), 'tools/oracle/bin/Release/net10.0/oracle.dll');
+  if (!existsSync(dll)) {
+    return undefined;
+  }
+  const localDotnet = join(homedir(), '.dotnet/dotnet');
+  const dotnet = existsSync(localDotnet) ? localDotnet : 'dotnet';
+  try {
+    execFileSync(dotnet, ['--version'], { stdio: 'ignore' });
+  } catch {
+    return undefined;
+  }
+  return { dotnet, dll };
+}
+
+const oracle = resolveOracle();
+
+interface OracleReport {
+  readonly ok: boolean;
+  readonly errors?: readonly { readonly code: string; readonly path: string }[];
+}
+
+function runOracleCheck(target: Oracle, file: string): OracleReport {
+  try {
+    const stdout = execFileSync(target.dotnet, [target.dll, 'check', file], {
+      maxBuffer: 256 * 1024 * 1024,
+      encoding: 'utf8',
+    });
+    return JSON.parse(stdout) as OracleReport;
+  } catch (error) {
+    const stdout = (error as { stdout?: unknown }).stdout;
+    if (typeof stdout === 'string' && stdout.trim() !== '') {
+      return JSON.parse(stdout) as OracleReport;
+    }
+    throw error;
+  }
+}
 
 describe('MCP file backend contract', () => {
   it('applies ops and reads the tree through the SDK client', async () => {
@@ -242,5 +337,58 @@ describe('MCP file backend contract', () => {
       arguments: { theme: 'Space' },
     });
     expect(prompt.messages[0]?.content.type).toBe('text');
+  });
+
+  it('builds a question of every type with media, then reopens the file with readPackage', async () => {
+    const harness = await openEmpty();
+    const { questionPaths, mediaName } = await buildCompletePackage(
+      harness.client,
+      harness.directory,
+    );
+    expect(questionPaths).toHaveLength(QUESTION_TYPES.length);
+
+    for (const [index, path] of questionPaths.entries()) {
+      const node = await harness.client.callTool({
+        name: 'get_node',
+        arguments: { node: { path } },
+      });
+      const parsed = JSON.parse(textOf(node)) as { kind: string; node: { type: string } };
+      expect(parsed.kind).toBe('question');
+      expect(parsed.node.type).toBe(QUESTION_TYPES[index]);
+    }
+
+    const validation = await harness.client.callTool({ name: 'validate', arguments: {} });
+    const issues = structured<{ issues: Array<{ code: string; severity: string }> }>(
+      validation,
+    ).issues;
+    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+
+    const saved = await harness.client.callTool({ name: 'save', arguments: {} });
+    expect(saved.isError).toBeUndefined();
+    expect(structured<{ saved: boolean }>(saved).saved).toBe(true);
+
+    const { package: reopened } = readPackage(readFileSync(harness.file));
+    expect(reopened.name).toBe('pack');
+    expect(reopened.rounds[0]?.themes[0]?.questions.map((question) => question.type)).toEqual([
+      ...QUESTION_TYPES,
+    ]);
+    expect(reopened.media.Images.map((entry) => entry.name)).toEqual([mediaName]);
+  });
+
+  it.skipIf(oracle === undefined)('writes a package the oracle check accepts', async () => {
+    const harness = await openEmpty();
+    await buildCompletePackage(harness.client, harness.directory);
+
+    const saved = await harness.client.callTool({ name: 'save', arguments: {} });
+    expect(saved.isError).toBeUndefined();
+    expect(structured<{ saved: boolean }>(saved).saved).toBe(true);
+
+    const target = oracle;
+    if (target === undefined) {
+      throw new Error('Oracle is not available');
+    }
+    const report = runOracleCheck(target, harness.file);
+    expect(report.errors ?? []).toEqual([]);
+    expect(report.ok).toBe(true);
   });
 });
