@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
+import { writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,12 @@ const IPC = {
  * pre-answers it with this path. Regular launches never set the variable.
  */
 const E2E_SAVE_PATH_ENV = 'SIQRAFT_E2E_SAVE_PATH';
+
+/**
+ * W03: a Windows GUI process has no console, so the `--smoke` verdict is also
+ * written to the file named by this variable. The CI step polls that file.
+ */
+const SMOKE_OUT_ENV = 'SIQRAFT_SMOKE_OUT';
 
 let window: BrowserWindow | null = null;
 let server: RunningServer | null = null;
@@ -123,6 +130,8 @@ async function startServer(openPath: string | undefined): Promise<RunningServer>
 }
 
 const SMOKE_TIMEOUT_MS = 60_000;
+/** How long a `SMOKE` line may block the exit before we stop waiting (W03). */
+const SMOKE_FLUSH_TIMEOUT_MS = 5_000;
 
 /**
  * P04: the distribution smoke run keeps the app alive only long enough to prove
@@ -156,9 +165,41 @@ async function finishSmoke(url: string): Promise<void> {
   if (!response.ok) {
     throw new Error(`smoke: the server answered HTTP ${response.status}`);
   }
-  process.stdout.write(`SMOKE OK ${url}\n`, () => {
-    void closeServer().finally(() => {
-      app.exit(0);
+  const verdict = `SMOKE OK ${url}`;
+  writeSmokeVerdict(verdict);
+  await writeSmokeLine(process.stdout, verdict);
+  await closeServer();
+  app.exit(0);
+}
+
+/**
+ * Writes the `SMOKE` verdict to `SIQRAFT_SMOKE_OUT` when it is set (W03). On
+ * Windows the packaged app is a GUI process without a console, so the CI step
+ * reads this file instead of stdout.
+ */
+function writeSmokeVerdict(verdict: string): void {
+  const target = process.env[SMOKE_OUT_ENV];
+  if (target === undefined || target === '') {
+    return;
+  }
+  try {
+    writeFileSync(target, `${verdict}\n`);
+  } catch (error) {
+    console.error(`smoke: cannot write ${target}:`, error);
+  }
+}
+
+/**
+ * Prints one smoke line and resolves even when the stream never reports a
+ * finished write, which happens to a GUI process without a console (W03).
+ * The verdict file, written before this call, stays authoritative.
+ */
+function writeSmokeLine(stream: NodeJS.WriteStream, line: string): Promise<void> {
+  return new Promise((resolveWrite) => {
+    const timer = setTimeout(resolveWrite, SMOKE_FLUSH_TIMEOUT_MS);
+    stream.write(`${line}\n`, () => {
+      clearTimeout(timer);
+      resolveWrite();
     });
   });
 }
@@ -389,11 +430,13 @@ function closeServer(): Promise<void> {
 function fatal(error: unknown): void {
   console.error(error);
   if (smokeRun) {
-    process.stderr.write(`SMOKE FAIL ${messageOf(error)}\n`, () => {
-      void closeServer().finally(() => {
+    const verdict = `SMOKE FAIL ${messageOf(error)}`;
+    writeSmokeVerdict(verdict);
+    void writeSmokeLine(process.stderr, verdict)
+      .then(() => closeServer())
+      .finally(() => {
         app.exit(1);
       });
-    });
     return;
   }
   dialog.showErrorBox('Siqraft', messageOf(error));
