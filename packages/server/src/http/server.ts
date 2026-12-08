@@ -149,9 +149,7 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
         authed = true;
         clearTimeout(authTimer);
         authenticated.add(socket);
-        if (result.id !== undefined) {
-          send(socket, { jsonrpc: '2.0', id: result.id, result: { ok: true } });
-        }
+        send(socket, { jsonrpc: '2.0', id: result.id, result: { ok: true } });
         return;
       }
 
@@ -305,13 +303,12 @@ function isClientMessage(value: unknown): value is ClientMessage {
 }
 
 interface AuthResult {
-  readonly id?: string | number;
+  readonly id: string | number;
 }
 
 /**
- * Auth is the first WS message. Canonical form:
- * `{method:"auth", params:{token}}` (JSON-RPC `id` is echoed when present).
- * `params` as a bare token string and `{auth: token}` are accepted as aliases.
+ * Auth is the first WS message and must be a canonical JSON-RPC request:
+ * `{jsonrpc:"2.0", id, method:"auth", params:{token}}`. The `id` is echoed.
  */
 function authenticate(message: unknown, token: string): AuthResult | undefined {
   if (typeof message !== 'object' || message === null || Array.isArray(message)) {
@@ -319,31 +316,26 @@ function authenticate(message: unknown, token: string): AuthResult | undefined {
   }
 
   const record = message as Record<string, unknown>;
-  const method = record['method'];
-  const params = record['params'];
-  const direct = record['auth'];
-
-  let candidate: unknown;
-  if (method === 'auth') {
-    candidate =
-      typeof params === 'string'
-        ? params
-        : typeof params === 'object' && params !== null
-          ? (params as Record<string, unknown>)['token']
-          : undefined;
-  } else if (typeof direct === 'string') {
-    candidate = direct;
+  const id = record['id'];
+  if (
+    record['jsonrpc'] !== '2.0' ||
+    record['method'] !== 'auth' ||
+    (typeof id !== 'string' && typeof id !== 'number')
+  ) {
+    return undefined;
   }
 
+  const params = record['params'];
+  if (typeof params !== 'object' || params === null) {
+    return undefined;
+  }
+
+  const candidate = (params as Record<string, unknown>)['token'];
   if (typeof candidate !== 'string' || !tokensEqual(candidate, token)) {
     return undefined;
   }
 
-  const id = record['id'];
-  if (typeof id === 'string' || typeof id === 'number') {
-    return { id };
-  }
-  return {};
+  return { id };
 }
 
 function tokensEqual(left: string, right: string): boolean {

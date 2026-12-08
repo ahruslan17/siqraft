@@ -2,6 +2,7 @@ import { request as httpRequest } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket, { type RawData } from 'ws';
@@ -154,6 +155,14 @@ describe('createServer transport', () => {
     expect(await client.closed).toBe(4401);
   });
 
+  it('rejects a non-canonical auth message with 4401', async () => {
+    const { server } = await start();
+    const client = new TestClient(server.port, originOf(server));
+    await client.opened();
+    client.ws.send(JSON.stringify({ auth: server.token }));
+    expect(await client.closed).toBe(4401);
+  });
+
   it('rejects a foreign Origin with 4403', async () => {
     const { server } = await start();
     const client = new TestClient(server.port, 'http://evil.example');
@@ -183,6 +192,47 @@ describe('createServer transport', () => {
 
     first.close();
     second.close();
+  });
+
+  it('lists open documents and exposes the startup file', async () => {
+    const { server } = await start();
+    const client = await connect(server);
+
+    const empty = await client.request('doc.list', {});
+    expect(empty.error).toBeUndefined();
+    expect((empty.result as { docs: unknown[] }).docs).toEqual([]);
+
+    const created = await client.request('doc.new', { name: 'Listed' });
+    const docId = docIdOf(created.result);
+    const listed = await client.request('doc.list', {});
+    expect((listed.result as { docs: unknown[] }).docs).toEqual([
+      { docId, name: 'Listed', dirty: false },
+    ]);
+
+    await client.request('doc.apply', {
+      docId,
+      call: { op: 'round.add', params: { name: 'R1' } },
+    });
+    const dirty = await client.request('doc.list', {});
+    expect((dirty.result as { docs: { dirty: boolean }[] }).docs[0]?.dirty).toBe(true);
+
+    client.close();
+  });
+
+  it('lists the package passed as openPath', async () => {
+    const fixture = fileURLToPath(new URL('../../../../fixtures/si/test.siq', import.meta.url));
+    const { server } = await start({ openPath: fixture });
+    const client = await connect(server);
+
+    const listed = await client.request('doc.list', {});
+    const docs = (
+      listed.result as { docs: { docId: string; name: string; path?: string; dirty: boolean }[] }
+    ).docs;
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ name: 'test', path: fixture, dirty: false });
+    expect(typeof docs[0]?.docId).toBe('string');
+
+    client.close();
   });
 
   it('returns op.invalidParams for invalid method parameters', async () => {

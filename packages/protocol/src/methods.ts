@@ -93,6 +93,19 @@ export const METHODS = {
     params: DocRef,
     result: z.array(JournalEntrySchema),
   },
+  'doc.list': {
+    params: z.strictObject({}),
+    result: z.strictObject({
+      docs: z.array(
+        z.strictObject({
+          docId: DocIdSchema,
+          name: z.string(),
+          path: z.string().min(1).optional(),
+          dirty: z.boolean(),
+        }),
+      ),
+    }),
+  },
   'doc.query': {
     params: z.strictObject({ docId: DocIdSchema, call: QueryCallSchema }),
     result: z.unknown(),

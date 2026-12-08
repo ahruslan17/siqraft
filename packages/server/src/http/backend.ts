@@ -153,6 +153,15 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
 
     'doc.history': (params) => [...requireHandle(service, params.docId).doc.entries()],
 
+    'doc.list': () => ({
+      docs: service.list().map((handle) => ({
+        docId: handle.id,
+        name: handle.doc.pkg.name,
+        dirty: handle.dirty,
+        ...(handle.path === undefined ? {} : { path: handle.path }),
+      })),
+    }),
+
     'doc.query': (params) => {
       const handle = requireHandle(service, params.docId);
       return coreQueries.run(handle.doc.pkg, params.call as QueryCall);

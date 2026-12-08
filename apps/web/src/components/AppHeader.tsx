@@ -1,0 +1,165 @@
+import type { PackageJson } from '@siqraft/protocol';
+
+import { useT } from '../i18n/index.js';
+import type { ThemeMode } from '../theme/theme.js';
+import ui from '../styles/ui.module.css';
+import type { DocState } from '../store/store.js';
+import { Icon } from './Icon.js';
+import styles from './AppHeader.module.css';
+
+export interface AppHeaderProps {
+  readonly doc: DocState | null;
+  readonly themeMode: ThemeMode;
+  readonly canOpenFile: boolean;
+  readonly onOpenFile: () => void;
+  readonly onSave: () => void;
+  readonly onValidate: () => void;
+  readonly onToggleTheme: () => void;
+}
+
+function fileTitle(pkg: PackageJson, fallback: string): string {
+  const name = pkg.name.trim() === '' ? fallback : pkg.name;
+  return name.toLowerCase().endsWith('.siq') ? name : `${name}.siq`;
+}
+
+function counts(pkg: PackageJson): { rounds: number; themes: number; questions: number } {
+  let themes = 0;
+  let questions = 0;
+  for (const round of pkg.rounds) {
+    themes += round.themes.length;
+    for (const theme of round.themes) {
+      questions += theme.questions.length;
+    }
+  }
+  return { rounds: pkg.rounds.length, themes, questions };
+}
+
+const THEME_MODES: Record<ThemeMode, 'themeLight' | 'themeDark' | 'themeSystem'> = {
+  light: 'themeLight',
+  dark: 'themeDark',
+  system: 'themeSystem',
+};
+
+export function AppHeader({
+  doc,
+  themeMode,
+  canOpenFile,
+  onOpenFile,
+  onSave,
+  onValidate,
+  onToggleTheme,
+}: AppHeaderProps) {
+  const { t, lang, count, issueText, setLang } = useT();
+  const pkg = doc?.snapshot ?? null;
+  const themeIcon = themeMode === 'dark' ? 'sun' : themeMode === 'light' ? 'moon' : 'monitor';
+  const themeTitle = t('themeSwitch', { mode: t(THEME_MODES[themeMode]) });
+
+  return (
+    <header className={styles.head}>
+      <div className={styles.doc}>
+        <div className={styles.title}>
+          <Icon name="pack" size={15} />
+          <span className={styles.name}>
+            {pkg === null ? t('appName') : fileTitle(pkg, t('untitledPack'))}
+          </span>
+        </div>
+        {pkg === null ? (
+          <div className={styles.sub}>
+            <span className={styles.hideNarrow}>{t('appVersion')}</span>
+          </div>
+        ) : (
+          <div className={styles.sub}>
+            {doc?.dirty === true ? (
+              <span className={ui.dirty}>
+                <span className={ui.dirtyDot} />
+                {t('unsaved')}
+              </span>
+            ) : null}
+            <span className={styles.hideNarrow}>
+              {pkg.info.authors.length > 0 ? pkg.info.authors.join(', ') : t('noAuthor')}
+            </span>
+            <span className={styles.hideNarrow}>· {countsOf(pkg, count)}</span>
+            {doc !== null && doc.issues.length > 0 ? (
+              <span className={styles.issues} title={doc.issues.map(issueText).join('\n')}>
+                <Icon name="alertCircle" size={12} />
+                {t('issuesLabel', {
+                  errors: doc.issues.filter((issue) => issue.severity === 'error').length,
+                  warnings: doc.issues.filter((issue) => issue.severity === 'warning').length,
+                })}
+              </span>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className={styles.actions}>
+        {pkg !== null && canOpenFile ? (
+          <button type="button" className={ui.btn} onClick={onOpenFile}>
+            <Icon name="folder" size={13} />
+            {t('open')}
+          </button>
+        ) : null}
+        {pkg !== null ? (
+          <button type="button" className={ui.btn} onClick={onSave} disabled={doc?.busy === true}>
+            <Icon name="save" size={13} />
+            {t('save')}
+          </button>
+        ) : null}
+        {pkg !== null ? (
+          <button
+            type="button"
+            className={ui.btnPrimary}
+            onClick={onValidate}
+            disabled={doc?.busy === true}
+          >
+            <Icon name="shieldCheck" size={13} />
+            {t('check')}
+          </button>
+        ) : null}
+
+        {pkg === null ? (
+          <button type="button" className={ui.btn} onClick={onToggleTheme} title={themeTitle}>
+            <Icon name={themeIcon} size={13} />
+            {t('theme')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={ui.iconBtnBordered}
+            onClick={onToggleTheme}
+            title={themeTitle}
+            aria-label={themeTitle}
+          >
+            <Icon name={themeIcon} size={14} />
+          </button>
+        )}
+
+        <div className={ui.seg} role="group" aria-label={t('language')}>
+          <button
+            type="button"
+            className={lang === 'ru' ? ui.isActive : ''}
+            onClick={() => setLang('ru')}
+          >
+            RU
+          </button>
+          <button
+            type="button"
+            className={lang === 'en' ? ui.isActive : ''}
+            onClick={() => setLang('en')}
+          >
+            EN
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function countsOf(pkg: PackageJson, count: ReturnType<typeof useT>['count']): string {
+  const totals = counts(pkg);
+  return [
+    `${totals.rounds} ${count('round', totals.rounds)}`,
+    `${totals.themes} ${count('theme', totals.themes)}`,
+    `${totals.questions} ${count('question', totals.questions)}`,
+  ].join(' · ');
+}
