@@ -54,6 +54,15 @@ describe('JournalEntrySchema', () => {
   it('rejects a negative sequence', () => {
     expect(JournalEntrySchema.safeParse({ ...createJournalEntry(), seq: -1 }).success).toBe(false);
   });
+
+  it('keeps the optional group label', () => {
+    const parsed = JournalEntrySchema.parse({
+      ...createJournalEntry(),
+      label: 'Сделай тему про Прагу',
+    });
+    expect(parsed.label).toBe('Сделай тему про Прагу');
+    expect(JournalEntrySchema.parse(createJournalEntry()).label).toBeUndefined();
+  });
 });
 
 describe('IssueSchema', () => {

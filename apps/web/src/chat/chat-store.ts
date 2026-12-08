@@ -262,12 +262,17 @@ export class ChatStore {
     }
 
     this.promptEcho = prompt;
-    this.append({ kind: 'user', id: this.takeId(), text: prompt });
+    const promptId = this.takeId();
+    this.append({ kind: 'user', id: promptId, text: prompt, group: null });
     this.set({ status: 'thinking', error: null });
 
     const blocks: MethodParams<'agent.prompt'>['prompt'] = [{ type: 'text', text: prompt }];
     try {
-      const { stopReason } = await this.backend['agent.prompt']({ sessionId, prompt: blocks });
+      const { stopReason, group } = await this.backend['agent.prompt']({
+        sessionId,
+        prompt: blocks,
+      });
+      this.setUserGroup(promptId, group);
       if (stopReason === 'cancelled') {
         this.append({ kind: 'notice', id: this.takeId(), tone: 'info', text: 'chatCancelled' });
       }
@@ -409,7 +414,15 @@ export class ChatStore {
     if (this.promptEcho !== null && this.promptEcho.includes(text)) {
       return;
     }
-    this.append({ kind: 'user', id: this.takeId(), text });
+    this.append({ kind: 'user', id: this.takeId(), text, group: null });
+  }
+
+  /** Pins the closed journal group to the user message that started the turn. */
+  private setUserGroup(id: number, group: string): void {
+    const items = this.state.items.map((item): ChatItem =>
+      item.kind === 'user' && item.id === id ? { ...item, group } : item,
+    );
+    this.set({ items });
   }
 
   private applyTextChunk(kind: 'agent' | 'thought', text: string | null): void {

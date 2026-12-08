@@ -29,6 +29,8 @@ export interface UserChatItem {
   readonly kind: 'user';
   readonly id: number;
   readonly text: string;
+  /** Journal group of the completed turn; `null` before the agent answers. */
+  readonly group: string | null;
 }
 
 export interface AgentChatItem {

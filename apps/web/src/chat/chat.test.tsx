@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EventHandlers, EventParams, MethodParams, MethodResult } from '@siqraft/protocol';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackendError } from '../backend/types.js';
 import { ChatPanel } from '../components/ChatPanel.js';
@@ -102,7 +102,7 @@ class FakeChatBackend implements ChatBackend {
 
   'agent.cancel'(params: MethodParams<'agent.cancel'>): Promise<MethodResult<'agent.cancel'>> {
     this.cancels.push(params);
-    this.resolvePrompt?.({ stopReason: 'cancelled' });
+    this.resolvePrompt?.({ stopReason: 'cancelled', group: 'turn-cancelled' });
     return Promise.resolve({});
   }
 
@@ -115,6 +115,10 @@ class FakeChatBackend implements ChatBackend {
 
   'agent.stop'(): Promise<MethodResult<'agent.stop'>> {
     return Promise.resolve({});
+  }
+
+  finishPrompt(group = 'turn-1'): void {
+    this.resolvePrompt?.({ stopReason: 'end_turn', group });
   }
 }
 
@@ -143,7 +147,10 @@ function permissionEvent(patch: Partial<PermissionEvent> = {}): PermissionEvent 
   };
 }
 
-function renderPanel(backend: FakeChatBackend): ChatStore {
+function renderPanel(
+  backend: FakeChatBackend,
+  onRevertTurn: (group: string) => Promise<boolean> = () => Promise.resolve(true),
+): ChatStore {
   const store = new ChatStore(backend);
   render(
     <I18nProvider>
@@ -155,6 +162,7 @@ function renderPanel(backend: FakeChatBackend): ChatStore {
         docId="doc-1"
         tree={null}
         onSelectNode={() => {}}
+        onRevertTurn={onRevertTurn}
       />
     </I18nProvider>,
   );
@@ -300,6 +308,37 @@ describe('ChatPanel', () => {
 
     await user.keyboard('{Escape}');
     expect(backend.cancels).toEqual([{ sessionId: 's1' }]);
+
+    store.dispose();
+  });
+
+  it('rolls back two turns with the same prompt independently by group', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const revert = vi.fn(() => Promise.resolve(true));
+    const store = renderPanel(backend, revert);
+    await startChat(user);
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+
+    await user.type(composer, 'Сделай тему');
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('button', { name: 'Откатить ход' })).toBeNull();
+    act(() => backend.finishPrompt('turn-1'));
+    await screen.findByTestId('chat-revert-turn-1');
+
+    await waitFor(() => expect(composer.disabled).toBe(false));
+    await user.type(composer, 'Сделай тему');
+    await user.keyboard('{Enter}');
+    act(() => backend.finishPrompt('turn-2'));
+    await screen.findByTestId('chat-revert-turn-2');
+
+    await user.click(screen.getByTestId('chat-revert-turn-1'));
+    expect(revert).toHaveBeenLastCalledWith('turn-1');
+    await user.click(screen.getByTestId('chat-revert-turn-2'));
+    expect(revert).toHaveBeenLastCalledWith('turn-2');
+    expect(revert).toHaveBeenCalledTimes(2);
 
     store.dispose();
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { TreeNode } from '@siqraft/core';
 import { opNameFromToolName } from '@siqraft/protocol';
 
@@ -28,6 +28,7 @@ export interface ChatPanelProps {
   readonly docId: string | null;
   readonly tree: TreeNode | null;
   readonly onSelectNode: (id: string) => void;
+  readonly onRevertTurn: (group: string) => Promise<boolean>;
 }
 
 function nodeLabel(index: ReturnType<typeof buildIndex>, row: TreeRow): string {
@@ -229,13 +230,45 @@ export function ChatPanel({
   docId,
   tree,
   onSelectNode,
+  onRevertTurn,
 }: ChatPanelProps) {
   const { t, lang } = useT();
   const state = useChatState(store);
   const [draft, setDraft] = useState('');
+  const [reverting, setReverting] = useState<string | null>(null);
+  const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
   const index = useMemo(() => buildIndex(tree), [tree]);
   const profile = state.profiles.find((candidate) => candidate.id === state.selectedProfileId);
   const canStart = docId !== null && profile !== undefined && profile.installed;
+  const turnEnds = useMemo(() => {
+    const ends = new Map<number, string>();
+    state.items.forEach((item, start) => {
+      if (item.kind !== 'user' || item.group === null) {
+        return;
+      }
+      let end = state.items.length - 1;
+      for (let next = start + 1; next < state.items.length; next += 1) {
+        if (state.items[next]?.kind === 'user') {
+          end = next - 1;
+          break;
+        }
+      }
+      ends.set(end, item.group);
+    });
+    return ends;
+  }, [state.items]);
+
+  const revertTurn = async (group: string): Promise<void> => {
+    if (reverting !== null || reverted.has(group)) {
+      return;
+    }
+    setReverting(group);
+    const ok = await onRevertTurn(group);
+    setReverting(null);
+    if (ok) {
+      setReverted((current) => new Set(current).add(group));
+    }
+  };
   const permission = state.permissions[0] ?? null;
 
   useEffect(() => {
@@ -406,15 +439,34 @@ export function ChatPanel({
             </div>
           </div>
         ) : (
-          state.items.map((item) => (
-            <MessageItem
-              key={item.id}
-              item={item}
-              index={index}
-              onSelectNode={onSelectNode}
-              agentName={profile?.title ?? t('agent')}
-            />
-          ))
+          state.items.map((item, itemIndex) => {
+            const group = turnEnds.get(itemIndex);
+            const done = group !== undefined && reverted.has(group);
+            return (
+              <Fragment key={item.id}>
+                <MessageItem
+                  item={item}
+                  index={index}
+                  onSelectNode={onSelectNode}
+                  agentName={profile?.title ?? t('agent')}
+                />
+                {group === undefined ? null : (
+                  <div className={styles.turnRevert}>
+                    <button
+                      type="button"
+                      className={`${ui.btnSmall} ${ui.btnGhost}`}
+                      disabled={reverting === group || done}
+                      onClick={() => void revertTurn(group)}
+                      data-testid={`chat-revert-${group}`}
+                    >
+                      <Icon name="undo" size={12} />
+                      {done ? t('historyReverted') : t('historyRevertTurn')}
+                    </button>
+                  </div>
+                )}
+              </Fragment>
+            );
+          })
         )}
 
         {state.status === 'starting' ? (

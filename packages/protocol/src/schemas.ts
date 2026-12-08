@@ -47,14 +47,20 @@ export const AuthorSchema: z.ZodType<Author> = z.union([
 export const NodeRefsSchema: z.ZodType<NodeRef[]> = z.array(NodeRefSchema);
 
 /** One journal entry as the history panel receives it (core `JournalEntry`). */
-export const JournalEntrySchema: z.ZodType<JournalEntry> = z.strictObject({
-  seq: SeqSchema,
-  call: OpCallSchema,
-  inverse: OpCallSchema,
-  author: AuthorSchema,
-  group: z.string(),
-  changed: NodeRefsSchema,
-});
+export const JournalEntrySchema: z.ZodType<JournalEntry> = z
+  .strictObject({
+    seq: SeqSchema,
+    call: OpCallSchema,
+    inverse: OpCallSchema,
+    author: AuthorSchema,
+    group: z.string(),
+    label: z.string().optional(),
+    changed: NodeRefsSchema,
+  })
+  .transform((value): JournalEntry => {
+    const { label, ...entry } = value;
+    return label === undefined ? entry : { ...entry, label };
+  });
 
 /**
  * Validator finding. The model type forbids an explicit `undefined`, so the

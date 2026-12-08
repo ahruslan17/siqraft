@@ -252,6 +252,7 @@ export function App() {
               tree={state.tree}
               selectedId={state.selectedId}
               issues={state.issues}
+              agentChangedIds={state.agentChangedIds}
               onSelect={(id) => {
                 docStore.select(id);
                 setView('editor');
@@ -301,6 +302,7 @@ export function App() {
               docId={state.docId}
               tree={state.tree}
               onSelectNode={(id) => docStore.select(id)}
+              onRevertTurn={revertGroup}
             />
           </div>
         )}

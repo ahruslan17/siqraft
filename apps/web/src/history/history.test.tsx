@@ -200,8 +200,9 @@ describe('HistoryPanel', () => {
     }
     const history: JournalEntry[] = state.history.map((entry, index) => ({
       ...entry,
-      author: index === state.history.length - 1 ? 'agent:test' : 'user',
-      group: index === state.history.length - 1 ? 'agent-turn' : entry.group,
+      ...(index === state.history.length - 1
+        ? { author: 'agent:test' as const, group: 'agent-turn', label: 'Сделай тему про Прагу' }
+        : { author: entry.author }),
     }));
 
     cleanup();
@@ -222,5 +223,6 @@ describe('HistoryPanel', () => {
     expect(screen.getByText('Все авторы')).toBeTruthy();
     expect(screen.getAllByText(/Переименован раунд/u).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Раунд/u).length).toBeGreaterThan(0);
+    expect(screen.getByText('Ход агента «Сделай тему про Прагу»')).toBeTruthy();
   });
 });

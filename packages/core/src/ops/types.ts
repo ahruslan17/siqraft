@@ -53,6 +53,8 @@ export interface JournalEntry {
   readonly inverse: OpCall;
   readonly author: Author;
   readonly group: string;
+  /** Human title of the group, for example the first prompt of an agent turn. */
+  readonly label?: string;
   readonly changed: NodeRef[];
 }
 

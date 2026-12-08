@@ -7,6 +7,7 @@ interface RedoEntry {
   readonly call: OpCall;
   readonly author: Author;
   readonly group: string;
+  readonly label?: string;
 }
 
 interface RedoGroup {
@@ -32,6 +33,7 @@ export class Doc {
   private redoStack: RedoGroup[] = [];
   private seqCounter = 0;
   private groupCounter = 0;
+  private readonly groupLabels = new Map<string, string>();
   private readonly openGroups = new Map<string, { author: Author; label: string }>();
   private readonly listeners = new Set<Listener>();
 
@@ -49,9 +51,10 @@ export class Doc {
     return this.seqCounter;
   }
 
-  apply(call: OpCall, meta: { author: Author; group?: string }): OpResult {
+  apply(call: OpCall, meta: { author: Author; group?: string; label?: string }): OpResult {
     const result = this.registry.apply(this.current, call, this.ctx);
     const group = meta.group ?? this.nextGroupId();
+    const label = meta.label ?? this.groupLabels.get(group);
     const seq = this.seqCounter + 1;
 
     this.current = result.pkg;
@@ -62,6 +65,7 @@ export class Doc {
       inverse: result.inverse,
       author: meta.author,
       group,
+      ...(label === undefined ? {} : { label }),
       changed: result.changed,
     });
     this.redoStack = [];
@@ -71,6 +75,7 @@ export class Doc {
 
   beginGroup(author: Author, label: string): string {
     const id = this.nextGroupId();
+    this.groupLabels.set(id, label);
     this.openGroups.set(id, { author, label });
     return id;
   }
@@ -112,6 +117,7 @@ export class Doc {
         call: result.inverse,
         author: entry.author,
         group: entry.group,
+        ...(entry.label === undefined ? {} : { label: entry.label }),
       });
     }
 
@@ -138,12 +144,14 @@ export class Doc {
       for (const redoEntry of group.entries) {
         const result = this.registry.apply(work, redoEntry.call, this.ctx);
         work = result.pkg;
+        const label = redoEntry.label ?? this.groupLabels.get(redoEntry.group);
         entries.push({
           seq: firstSeq + entries.length,
           call: redoEntry.call,
           inverse: result.inverse,
           author: meta?.author ?? redoEntry.author,
           group: redoEntry.group,
+          ...(label === undefined ? {} : { label }),
           changed: result.changed,
         });
         changed.push(...result.changed);

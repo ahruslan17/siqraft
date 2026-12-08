@@ -14,6 +14,8 @@ export interface HistoryGroup {
   readonly entries: readonly JournalEntry[];
   readonly firstSeq: number;
   readonly lastSeq: number;
+  /** Title of the group, for example the prompt of an agent turn. */
+  readonly label?: string;
 }
 
 export function authorKind(author: Author): HistoryAuthorKind {
@@ -62,6 +64,7 @@ export function groupHistory(entries: readonly JournalEntry[]): HistoryGroup[] {
       if (first === undefined || last === undefined) {
         return [];
       }
+      const label = groupEntries.find((entry) => entry.label !== undefined)?.label;
       return [
         {
           id,
@@ -70,6 +73,7 @@ export function groupHistory(entries: readonly JournalEntry[]): HistoryGroup[] {
           entries: groupEntries,
           firstSeq: first.seq,
           lastSeq: last.seq,
+          ...(label === undefined ? {} : { label }),
         },
       ];
     })

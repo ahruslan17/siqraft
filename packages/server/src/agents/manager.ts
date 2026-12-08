@@ -34,7 +34,7 @@ export interface AgentManagerBridge {
   readonly endpoint: string | undefined;
   issueToken(sessionId: string, docId: string): string;
   revokeSession(sessionId: string): void;
-  beginTurn(sessionId: string, group: string): void;
+  beginTurn(sessionId: string, group: string, label?: string): void;
   endTurn(sessionId: string): void;
 }
 
@@ -43,6 +43,12 @@ export type SpawnAgent = (
   args: readonly string[],
   options: SpawnOptions,
 ) => ChildProcess;
+
+/** Result of one prompt; the group is the closed journal group of the turn. */
+export interface PromptOutcome {
+  readonly stopReason: acp.StopReason;
+  readonly group: string;
+}
 
 export interface AgentManagerOptions {
   /** Application data directory; session folders live in `<dataDir>/sessions`. */
@@ -102,6 +108,15 @@ function exitReasonOf(code: number | null, signal: NodeJS.Signals | null): strin
 
 function cancelledResponse(): acp.RequestPermissionResponse {
   return { outcome: { outcome: 'cancelled' } };
+}
+
+/** First 120 characters of the prompt text; the history panel turn title. */
+function promptLabel(prompt: readonly acp.ContentBlock[]): string | undefined {
+  const text = prompt
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+    .trim();
+  return text === '' ? undefined : text.slice(0, 120);
 }
 
 /**
@@ -309,7 +324,7 @@ export class AgentManager {
   }
 
   /** Sends one prompt as a single closed bridge group. */
-  async prompt(sessionId: string, prompt: readonly acp.ContentBlock[]): Promise<acp.StopReason> {
+  async prompt(sessionId: string, prompt: readonly acp.ContentBlock[]): Promise<PromptOutcome> {
     const session = this.requireRunning(sessionId);
     if (session.turnGroup !== undefined) {
       throw new Error(`Agent session already has a turn in progress: ${sessionId}`);
@@ -317,13 +332,13 @@ export class AgentManager {
 
     const group = `turn-${session.turns + 1}-${randomBytes(4).toString('hex')}`;
     session.turnGroup = group;
-    this.bridge.beginTurn(sessionId, group);
+    this.bridge.beginTurn(sessionId, group, promptLabel(prompt));
     try {
       const response = await session.connection.agent.request(acp.methods.agent.session.prompt, {
         sessionId: session.acpSessionId,
         prompt: prompt as acp.ContentBlock[],
       });
-      return response.stopReason;
+      return { stopReason: response.stopReason, group };
     } catch (error) {
       if (session.status !== 'running' || session.exitReason !== null) {
         throw new AgentError(

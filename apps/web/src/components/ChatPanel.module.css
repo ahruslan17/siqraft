@@ -167,6 +167,12 @@
   min-width: 0;
 }
 
+.turnRevert {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -4px;
+}
+
 .userMsg {
   align-items: flex-end;
 }

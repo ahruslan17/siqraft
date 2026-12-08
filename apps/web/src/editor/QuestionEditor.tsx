@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import {
   QUESTION_TYPES,
+  type Author,
   type ContentItem,
   type Issue,
   type NodeGetResult,
@@ -12,6 +13,7 @@ import {
 import { bytesToBase64 } from '../backend/base64.js';
 import type { UiBackend } from '../backend/types.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { agentName } from '../history/model.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import {
   acceptFor,
@@ -43,6 +45,10 @@ export interface QuestionEditorProps {
   readonly issues: readonly Issue[];
   readonly backend: UiBackend;
   readonly docId: string;
+  readonly agentChanged: boolean;
+  readonly agentChangedAt: Date | null;
+  readonly agentChangedBy: Author | null;
+  readonly onVerify: () => void;
   readonly onApply: (call: OpCall, group?: string) => void;
 }
 
@@ -111,11 +117,23 @@ export function QuestionEditor({
   issues,
   backend,
   docId,
+  agentChanged,
+  agentChangedAt,
+  agentChangedBy,
+  onVerify,
   onApply,
 }: QuestionEditorProps) {
-  const { t, issueText } = useT();
+  const { t, issueText, lang } = useT();
   const ref = { id: question.id };
   const group = (field: string): string => `q:${question.id}:${field}`;
+  const agentTime =
+    agentChangedAt === null
+      ? null
+      : agentChangedAt.toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+  const agentLabel = agentChangedBy === null ? null : agentName(agentChangedBy);
 
   const content = questionContentItems(question);
   const answerType = answerTypeOf(question);
@@ -287,7 +305,25 @@ export function QuestionEditor({
           <Icon name="list" size={14} />
           {t('kindQuestion')}
           <span className={styles.dim}>{breadcrumb}</span>
+          {agentChanged ? (
+            <span className={styles.agentBadge} data-testid="question-agent-badge">
+              {t('agentBadge')}
+            </span>
+          ) : null}
         </div>
+        {agentChanged ? (
+          <div className={styles.headActions}>
+            <button
+              type="button"
+              className={ui.btnSmall}
+              onClick={onVerify}
+              data-testid="agent-verify"
+            >
+              <Icon name="check" size={12} />
+              {t('agentVerify')}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className={styles.body}>
@@ -563,6 +599,17 @@ export function QuestionEditor({
             </div>
           </div>
         </div>
+
+        {agentChanged ? (
+          <div className={styles.agentNotice} role="note" data-testid="agent-notice">
+            <Icon name="sparkle" size={13} />
+            <span>
+              {agentTime === null || agentLabel === null
+                ? t('agentUnverifiedBy', { name: agentLabel ?? t('agent') })
+                : t('agentUnverified', { time: agentTime, name: agentLabel })}
+            </span>
+          </div>
+        ) : null}
       </div>
     </main>
   );

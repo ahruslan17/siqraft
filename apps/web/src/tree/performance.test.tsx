@@ -141,6 +141,7 @@ describe('tree rendering performance', () => {
           tree={tree}
           selectedId={null}
           issues={[]}
+          agentChangedIds={new Set<string>()}
           onSelect={() => undefined}
           onApply={() => Promise.reject(new Error('not used'))}
           onSearch={() => Promise.resolve([])}

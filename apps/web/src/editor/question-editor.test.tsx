@@ -8,6 +8,7 @@ import { I18nProvider } from '../i18n/index.js';
 import { BackendDocStore } from '../store/store.js';
 import { EditorPane } from './EditorPane.js';
 import { answerOptionsOf, questionContentItems } from './helpers.js';
+import { QuestionEditor } from './QuestionEditor.js';
 
 function questionOf(store: BackendDocStore) {
   const question = store.getState().snapshot?.rounds[0]?.themes[0]?.questions[0];
@@ -17,7 +18,9 @@ function questionOf(store: BackendDocStore) {
   return question;
 }
 
-async function setup(): Promise<{ store: BackendDocStore; backend: InProcessBackend }> {
+async function setup(
+  renderPane = true,
+): Promise<{ store: BackendDocStore; backend: InProcessBackend }> {
   const backend = new InProcessBackend();
   const store = new BackendDocStore();
   store.attach(backend);
@@ -39,12 +42,14 @@ async function setup(): Promise<{ store: BackendDocStore; backend: InProcessBack
 
   const id = questionOf(store).id;
   store.select(id);
-  render(
-    <I18nProvider>
-      <EditorPane store={store} backend={backend} />
-    </I18nProvider>,
-  );
-  await screen.findByTestId('question-editor');
+  if (renderPane) {
+    render(
+      <I18nProvider>
+        <EditorPane store={store} backend={backend} />
+      </I18nProvider>,
+    );
+    await screen.findByTestId('question-editor');
+  }
   return { store, backend };
 }
 
@@ -171,5 +176,38 @@ describe('QuestionEditor', () => {
       expect(screen.getByTestId('question-issues')).toBeTruthy();
     });
     expect(screen.getByTestId('question-issues').textContent).toContain('Пустая клетка');
+  });
+
+  it('shows the agent badge, banner and Verified button for a changed question', async () => {
+    const user = userEvent.setup();
+    const { store, backend } = await setup(false);
+    let verified = false;
+
+    render(
+      <I18nProvider>
+        <QuestionEditor
+          question={questionOf(store)}
+          breadcrumb="Раунд 1 / Прага / 300"
+          issues={[]}
+          backend={backend}
+          docId={store.getState().docId ?? ''}
+          agentChanged
+          agentChangedAt={new Date('2026-12-08T10:12:00')}
+          agentChangedBy="agent:claude-code"
+          onVerify={() => {
+            verified = true;
+          }}
+          onApply={() => undefined}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByTestId('question-agent-badge').textContent).toBe('агент');
+    const notice = screen.getByTestId('agent-notice');
+    expect(notice.textContent).toContain('изменено агентом, не проверено');
+    expect(notice.textContent).toContain('Claude Code');
+
+    await user.click(screen.getByRole('button', { name: 'Проверено' }));
+    expect(verified).toBe(true);
   });
 });
