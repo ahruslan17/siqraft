@@ -28,6 +28,13 @@ export interface CommandPositional {
   readonly variadic?: boolean | undefined;
 }
 
+/** One collected ordered flag, in argv order. */
+export interface OrderedFlagValue {
+  /** The long flag as typed, for example `--text`. */
+  readonly flag: string;
+  readonly value: string;
+}
+
 /** CLI flags that map to schema fields. */
 export interface CommandOption {
   readonly key: string;
@@ -36,6 +43,11 @@ export interface CommandOption {
   readonly description: string;
   /** Let the same flag repeat; the value becomes an array. */
   readonly repeatable?: boolean | undefined;
+  /**
+   * Collect every option that shares this `key` into one array of
+   * `{flag, value}` in argv order. The command receives the array under `key`.
+   */
+  readonly ordered?: boolean | undefined;
 }
 
 /**

@@ -278,6 +278,67 @@ describe('question ops', () => {
     expectInverse(pkg, result);
   });
 
+  it('question.duplicate copies the whole question with a new id and reverses', () => {
+    const pkg = createTestPackage();
+    const source = pkg.rounds[0]?.themes[0]?.questions[1];
+    if (source === undefined) {
+      throw new Error('Fixture must have a question');
+    }
+
+    const result = applyOp(
+      pkg,
+      'question.duplicate',
+      { question: { id: source.id } },
+      createOpContext(),
+    );
+    const questions = result.pkg.rounds[0]?.themes[0]?.questions ?? [];
+    const copy = questions.at(-1);
+
+    expect(questions).toHaveLength(3);
+    expect(copy?.id).not.toBe(source.id);
+    expect(copy).toMatchObject({
+      price: source.price,
+      type: source.type,
+      info: source.info,
+      script: source.script,
+      params: source.params,
+      right: source.right,
+      wrong: source.wrong,
+    });
+    expect(result.created).toEqual({ id: copy?.id });
+    expect(result.changed).toEqual([{ id: copy?.id }]);
+    expectInverse(pkg, result);
+  });
+
+  it('question.duplicate honours toTheme and index', () => {
+    const pkg = createTestPackage();
+    const result = applyOp(pkg, 'question.duplicate', {
+      question: { id: 'n4' },
+      toTheme: { id: 'n6' },
+      index: 0,
+    });
+    const copy = result.pkg.rounds[0]?.themes[1]?.questions[0];
+    expect(copy?.right).toEqual(['Right']);
+    expect(copy?.id).not.toBe('n4');
+    expectInverse(pkg, result);
+  });
+
+  it('question.duplicate reports missing, wrong-kind and out-of-range targets', () => {
+    const pkg = createTestPackage();
+    expectOpError(
+      () => applyOp(pkg, 'question.duplicate', { question: { id: 'n999' } }),
+      'node.notFound',
+    );
+    expectOpError(
+      () => applyOp(pkg, 'question.duplicate', { question: { id: 'n3' } }),
+      'node.wrongKind',
+    );
+    expectOpError(
+      () => applyOp(pkg, 'question.duplicate', { question: { id: 'n4' }, index: 3 }),
+      'index.outOfRange',
+    );
+  });
+
   it('question.move works inside a theme and across themes', () => {
     const pkg = createTestPackage();
     const inside = applyOp(pkg, 'question.move', {

@@ -21,6 +21,7 @@ const OP_KINDS = [
   'theme.setInfo',
   'round.setInfo',
   'content.setText',
+  'question.duplicate',
 ] as const;
 
 const commandSpec = fc.record({
@@ -210,6 +211,15 @@ function buildCall(pkg: Package, command: CommandSpec): OpCall | undefined {
         params: { question: questionRef, param: param.name, index, text: command.text },
       };
     }
+    case 'question.duplicate':
+      return {
+        op: 'question.duplicate',
+        params: {
+          question: questionRef,
+          toTheme: { id: target.theme.id },
+          index: command.a % 2,
+        },
+      };
     default:
       return undefined;
   }

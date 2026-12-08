@@ -4,6 +4,7 @@ import {
   type CommandDefinition,
   type CommandPositional,
   type CommandRegistry,
+  type OrderedFlagValue,
 } from '@siqraft/commands';
 import { Command } from 'commander';
 import { z } from 'zod';
@@ -101,13 +102,23 @@ function addLeaf(
   registry: CommandRegistry,
 ): Command {
   const command = addGlobalOptions(parent.command(name).description(definition.summary));
+  const ordered = new Map<string, OrderedFlagValue[]>();
 
   for (const positional of definition.cli?.positionals ?? []) {
     command.argument(argumentSpec(positional), positional.description);
   }
 
   for (const option of definition.cli?.options ?? []) {
-    if (option.repeatable === true) {
+    if (option.ordered === true) {
+      const key = option.key;
+      const flag = longFlag(option.flags);
+      command.option(option.flags, option.description, (value: string) => {
+        const values = ordered.get(key) ?? [];
+        values.push({ flag, value });
+        ordered.set(key, values);
+        return value;
+      });
+    } else if (option.repeatable === true) {
       command.option(option.flags, option.description, (value: string, previous: string[] = []) => [
         ...previous,
         value,
@@ -127,7 +138,7 @@ function addLeaf(
     await execute(
       definition,
       target,
-      buildParams(definition, positionalValues, optionValues),
+      buildParams(definition, positionalValues, optionValues, ordered),
       registry,
     );
   });
@@ -227,6 +238,7 @@ function buildParams(
   definition: CommandDefinition<unknown>,
   positionalValues: readonly unknown[],
   optionValues: Record<string, unknown>,
+  ordered: ReadonlyMap<string, readonly OrderedFlagValue[]> = new Map(),
 ): Record<string, unknown> {
   const params: Record<string, unknown> = {};
 
@@ -242,6 +254,9 @@ function buildParams(
   }
 
   for (const option of definition.cli?.options ?? []) {
+    if (option.ordered === true) {
+      continue;
+    }
     const raw = optionValues[optionName(option.flags)];
     if (raw === undefined) {
       continue;
@@ -252,17 +267,28 @@ function buildParams(
     }
   }
 
+  for (const [key, values] of ordered) {
+    if (values.length > 0) {
+      params[key] = [...values];
+    }
+  }
+
   return params;
 }
 
-/** Commander stores a value under its camelCase long flag name, not the schema key. */
-function optionName(flags: string): string {
+/** The long spelling of a flag, for example `--text` from `--text <value>`. */
+function longFlag(flags: string): string {
   const long = flags
     .split(',')
     .map((part) => part.trim())
     .find((part) => part.startsWith('--'));
   const token = long ?? flags.trim();
-  const name = token.replace(/^--/u, '').split(/[\s<[]/u)[0] ?? '';
+  return token.split(/[\s<[]/u)[0] ?? token;
+}
+
+/** Commander stores a value under its camelCase long flag name, not the schema key. */
+function optionName(flags: string): string {
+  const name = longFlag(flags).replace(/^--/u, '');
   return name.replace(/-([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
 }
 

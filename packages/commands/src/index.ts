@@ -18,6 +18,7 @@ export {
   type CommandPositional,
   type CommandResult,
   type CommandRunContext,
+  type OrderedFlagValue,
 } from './command.js';
 export {
   CommandError,
@@ -62,6 +63,20 @@ export {
   toAnyCommand,
   type CommandRegistry,
 } from './registry.js';
+export { packageCommandDefinitions, packageSetCommand, packageSetInfoCommand } from './package.js';
+export {
+  questionCommandDefinitions,
+  questionSetAnswerContentCommand,
+  questionSetAnswersCommand,
+  questionSetAnswerTypeCommand,
+  questionSetContentCommand,
+  questionSetInfoCommand,
+  questionSetPriceCommand,
+  questionSetTextCommand,
+  questionSetTypeCommand,
+  roundSetInfoCommand,
+  themeSetInfoCommand,
+} from './question.js';
 export {
   questionAddCommand,
   questionDuplicateCommand,

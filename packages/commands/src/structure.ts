@@ -10,14 +10,13 @@ import { z } from 'zod';
 import type { CommandBackend } from './backend.js';
 import { defineCommand, type CommandResult } from './command.js';
 import { CommandError } from './errors.js';
-import { createPackageIdGenerator } from './ops-transport.js';
 import { commandNodeRef, nodeNotFound } from './target.js';
 
 /**
  * Human question type names from docs/cli.md, mapped to the model codes once.
  * `simple` is the default v5 type and is stored as an empty string.
  */
-const QUESTION_TYPE_NAMES = [
+export const QUESTION_TYPE_NAMES = [
   'simple',
   'stake',
   'stake-all',
@@ -28,9 +27,9 @@ const QUESTION_TYPE_NAMES = [
   'for-all',
 ] as const;
 
-type QuestionTypeName = (typeof QUESTION_TYPE_NAMES)[number];
+export type QuestionTypeName = (typeof QUESTION_TYPE_NAMES)[number];
 
-const QUESTION_TYPE_CODES: Readonly<Record<QuestionTypeName, string>> = {
+export const QUESTION_TYPE_CODES: Readonly<Record<QuestionTypeName, string>> = {
   simple: '',
   stake: 'stake',
   'stake-all': 'stakeAll',
@@ -53,7 +52,7 @@ const ROUND_TYPE_CODES: Readonly<Record<RoundTypeName, string>> = {
 
 type ResolvedKind<K extends NodeKind> = Extract<ResolvedNode, { readonly kind: K }>;
 
-function requireBackend(backend: CommandBackend | undefined): CommandBackend {
+export function requireBackend(backend: CommandBackend | undefined): CommandBackend {
   if (backend === undefined) {
     throw new CommandError('internal', 'This command needs a package target.');
   }
@@ -65,7 +64,7 @@ function requireBackend(backend: CommandBackend | undefined): CommandBackend {
  * expected kind. Failures match the read commands: missing nodes list the
  * closest existing paths (INV-K3).
  */
-function requireKind<K extends NodeKind>(
+export function requireKind<K extends NodeKind>(
   pkg: Package,
   ref: string,
   kind: K,
@@ -151,7 +150,7 @@ function themeMeta(theme: ResolvedKind<'theme'>): ThemeMeta {
 }
 
 /** Runs one operation or a batch and shapes the contract mutation result. */
-async function mutate(
+export async function mutate(
   backendArg: CommandBackend | undefined,
   calls: readonly OpCall[],
 ): Promise<CommandResult> {
@@ -626,20 +625,15 @@ export const questionDuplicateCommand = defineCommand({
       params.toTheme === undefined
         ? source
         : themeMeta(requireKind(pkg, params.toTheme, 'theme', 'question duplicate'));
-    const index =
-      optionalPosition(params.at, target.length + 1, 'question duplicate', '--at') ?? target.length;
+    const index = optionalPosition(params.at, target.length + 1, 'question duplicate', '--at');
 
-    // Core has no public `question.duplicate`; `_question.insert` is the same
-    // primitive that makes `question.remove` reversible, and it copies the
-    // whole question. The new id comes from the shared package id generator.
-    const id = createPackageIdGenerator(pkg)();
     return mutate(backend, [
       {
-        op: '_question.insert',
+        op: 'question.duplicate',
         params: {
-          theme: { id: target.id },
-          question: { ...question.node, id },
-          index,
+          question: { id: question.node.id },
+          ...(params.toTheme === undefined ? {} : { toTheme: { id: target.id } }),
+          ...(index === undefined ? {} : { index }),
         },
       },
     ]);

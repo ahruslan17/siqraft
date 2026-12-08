@@ -31,6 +31,18 @@ describe('command registry', () => {
       'question duplicate',
       'question move',
       'question remove',
+      'question set-price',
+      'question set-type',
+      'question set-text',
+      'question set-content',
+      'question set-answer-content',
+      'question set-answers',
+      'question set-answer-type',
+      'question set-info',
+      'theme set-info',
+      'round set-info',
+      'package set',
+      'package set-info',
     ]);
 
     for (const definition of commands) {
