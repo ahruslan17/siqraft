@@ -15,7 +15,7 @@ L05_PACKAGE ?= $(L05_ARTIFACTS_DIR)/siqraft-smoke.siq
 L05_REPORT ?= $(L05_ARTIFACTS_DIR)/report.md
 P04_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/P04
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop dist-smoke
+.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop e2e-web dist-smoke
 
 install:
 	$(NPM) ci
@@ -47,6 +47,13 @@ licenses:
 
 dist-linux:
 	$(NPM) run dist:linux
+
+# A09/D10: all web e2e specs. README/itch screenshot capture lives in the
+# separate `screenshots` Playwright project and is not part of this run.
+e2e-web:
+	$(NPM) run build -w @siqraft/cli
+	$(NPM) run build -w @siqraft/web
+	cd apps/web && ../../node_modules/.bin/playwright test --project=e2e
 
 # P03: packaged Electron e2e. P04 adds dist-smoke as a separate target.
 e2e-desktop:

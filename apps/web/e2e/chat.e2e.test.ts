@@ -135,6 +135,7 @@ async function prepare(page: Page, theme: 'light' | 'dark'): Promise<void> {
 }
 
 async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await mkdir(ARTIFACTS_DIR, { recursive: true });
   await prepare(page, theme);
   await page.goto(baseUrl);
   await expect(page.getByTestId('editor-pane')).toBeVisible();
