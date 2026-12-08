@@ -7,7 +7,13 @@ SI_SHA ?= 5bf9de66301c08d9a8bb35726d741bf15f2b4cbc
 ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02
 PLAY_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02b
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts
+NODE ?= node
+ORACLE_DLL ?= tools/oracle/bin/Release/net10.0/oracle.dll
+L05_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/L05
+L05_PACKAGE ?= $(L05_ARTIFACTS_DIR)/siqraft-smoke.siq
+L05_REPORT ?= $(L05_ARTIFACTS_DIR)/report.md
+
+.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp
 
 install:
 	$(NPM) ci
@@ -59,3 +65,17 @@ oracle-test: fixtures-external fixtures-built oracle
 	SIQRAFT_ORACLE=1 $(NPM) run test -- oracle.test.ts
 
 .PHONY: fixtures-external fixtures-built fixtures-check oracle-test
+
+# L05: build a package through the MCP server exactly like a headless agent,
+# then verify it with the C# oracle and leave the file for manual SIGame checks.
+smoke-mcp: typecheck oracle
+	mkdir -p "$(L05_ARTIFACTS_DIR)"
+	$(NODE) scripts/smoke-mcp.mjs --output "$(L05_PACKAGE)" --report "$(L05_REPORT)"
+	$(DOTNET) $(ORACLE_DLL) check "$(L05_PACKAGE)" > "$(L05_ARTIFACTS_DIR)/oracle-check.json"
+	$(DOTNET) $(ORACLE_DLL) play "$(L05_PACKAGE)" > "$(L05_ARTIFACTS_DIR)/oracle-play.json"
+	@printf '\n`oracle check`: ok\n\n```json\n' >> "$(L05_REPORT)"
+	@cat "$(L05_ARTIFACTS_DIR)/oracle-check.json" >> "$(L05_REPORT)"
+	@printf '```\n\n`oracle play`: ok\n\n```json\n' >> "$(L05_REPORT)"
+	@cat "$(L05_ARTIFACTS_DIR)/oracle-play.json" >> "$(L05_REPORT)"
+	@printf '```\n' >> "$(L05_REPORT)"
+	@echo "smoke-mcp: OK ($(L05_ARTIFACTS_DIR))"
