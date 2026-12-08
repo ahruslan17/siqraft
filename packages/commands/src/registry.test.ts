@@ -47,6 +47,7 @@ describe('command registry', () => {
       'media rename',
       'media remove',
       'media get',
+      'apply',
     ]);
 
     for (const definition of commands) {

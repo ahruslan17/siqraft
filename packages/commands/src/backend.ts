@@ -56,13 +56,20 @@ export interface CommandBackend {
   readonly pkg: Package;
   apply(call: OpCall | readonly OpCall[]): MaybePromise<ApplyReport>;
   query(call: QueryCall): MaybePromise<unknown>;
-  validate(): MaybePromise<Issue[]>;
+  /** Validate the current model, or one explicit transaction state (`apply`). */
+  validate(pkg?: Package): MaybePromise<Issue[]>;
   history(): never;
   save(): never;
   /** Install bytes; returns the actual (sanitized) name as `created`. */
   mediaAdd(input: MediaAddInput): MaybePromise<ApplyReport>;
   /** Read the bytes of one media file. */
   mediaGet(input: MediaGetInput): MaybePromise<Uint8Array>;
+  /**
+   * Replace the model and persist it once. `apply` runs every step against an
+   * intermediate model and reaches the file only here, so a failing step
+   * leaves the file untouched.
+   */
+  commit(pkg: Package): MaybePromise<void>;
 }
 
 export interface FileBackendOptions {
@@ -81,9 +88,22 @@ function issueKey(issue: Issue): string {
   return `${issue.code}\u0000${issue.path}\u0000${JSON.stringify(issue.params)}`;
 }
 
-function newIssues(before: readonly Issue[], after: readonly Issue[]): Issue[] {
+/** Issues present after a call but not before it; earlier problems are not repeated. */
+export function newIssues(before: readonly Issue[], after: readonly Issue[]): Issue[] {
   const known = new Set(before.map(issueKey));
   return after.filter((issue) => !known.has(issueKey(issue)));
+}
+
+/** Maps a core op failure to the command contract error with hint and see (INV-K3). */
+export function translateOpError(pkg: Package, error: OpError): CommandError {
+  if (error.code === 'node.notFound' && error.path !== undefined) {
+    // Expand the op's bare reference into the INV-K3 error with nearby paths.
+    return nodeNotFound(pkg, error.path);
+  }
+  return new CommandError(error.code, error.message, {
+    hint: 'Run `siqraft ops` to inspect the operation parameters.',
+    see: 'siqraft help',
+  });
 }
 
 function refOfCall(call: QueryCall): string | undefined {
@@ -182,14 +202,7 @@ export class FileBackend implements CommandBackend {
       applied = applyOpCalls(pkgBefore, calls, { baseDir: this.baseDir });
     } catch (error) {
       if (error instanceof OpError) {
-        if (error.code === 'node.notFound' && error.path !== undefined) {
-          // Expand the op's bare reference into the INV-K3 error with nearby paths.
-          throw nodeNotFound(pkgBefore, error.path);
-        }
-        throw new CommandError(error.code, error.message, {
-          hint: 'Run `siqraft ops` to inspect the operation parameters.',
-          see: 'siqraft help',
-        });
+        throw translateOpError(pkgBefore, error);
       }
       throw error;
     }
@@ -234,10 +247,13 @@ export class FileBackend implements CommandBackend {
     }
   }
 
-  validate(): Issue[] {
+  validate(pkg: Package = this.model): Issue[] {
     const { containerWarnings, xmlWarnings } = splitWarnings(this.warnings);
-    return validate(this.pkg, {
-      ...(this.packageBytes === undefined ? {} : { packageBytes: this.packageBytes }),
+    return validate(pkg, {
+      // The recorded byte count describes the file, so only use it for that model.
+      ...(pkg === this.model && this.packageBytes !== undefined
+        ? { packageBytes: this.packageBytes }
+        : {}),
       containerWarnings,
       xmlWarnings,
     });
@@ -249,6 +265,18 @@ export class FileBackend implements CommandBackend {
 
   save(): never {
     throw notImplemented('Saving through the command backend', 'K06');
+  }
+
+  commit(pkg: Package): void {
+    const blocked = this.strict && this.validate(pkg).some((issue) => issue.severity === 'error');
+    this.model = pkg;
+    if (this.dryRun || blocked) {
+      return;
+    }
+    writePackageFile(this.file, pkg);
+    this.packageBytes = writePackage(pkg).byteLength;
+    // The archive was rewritten by core; stale read warnings no longer apply.
+    this.warnings = [];
   }
 
   mediaAdd(input: MediaAddInput): ApplyReport {

@@ -60,6 +60,13 @@ export interface CommandCli {
   readonly options?: readonly CommandOption[] | undefined;
 }
 
+/** One step of `apply`, reported in response order. */
+export interface MutationStepReport {
+  readonly cmd: string;
+  readonly changed: readonly NodeRefView[];
+  readonly created?: CreatedRefView | undefined;
+}
+
 /** Result shapes from docs/cli.md: reads, issues, static text and mutations. */
 export type CommandResult =
   | { readonly kind: 'read'; readonly data: unknown }
@@ -76,6 +83,8 @@ export type CommandResult =
       readonly changed: readonly NodeRefView[];
       readonly created?: CreatedRefView | undefined;
       readonly issues: readonly Issue[];
+      /** Per-step reports for `apply`; single commands omit this. */
+      readonly steps?: readonly MutationStepReport[] | undefined;
       /** Optional next step for the agent; not part of the machine contract. */
       readonly hint?: string | undefined;
     };

@@ -1,6 +1,9 @@
 export { atomicWrite } from './atomic-write.js';
+export { APPLY_EXAMPLE_MEDIA, APPLY_EXAMPLE_SCRIPT, applyCommand } from './apply.js';
 export {
   FileBackend,
+  newIssues,
+  translateOpError,
   type ApplyReport,
   type CommandBackend,
   type FileBackendOptions,
@@ -20,6 +23,7 @@ export {
   type CommandPositional,
   type CommandResult,
   type CommandRunContext,
+  type MutationStepReport,
   type OrderedFlagValue,
 } from './command.js';
 export {
