@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { OpError } from './errors.js';
 import { createBatchOp } from './batch.js';
 import { internalOps } from './internal.js';
+import { questionOps } from './question/index.js';
 import { structuralOps } from './structural.js';
 import type { OpCall, OpContext, OpDef, OpResult, Registry } from './types.js';
 
@@ -71,6 +72,7 @@ export function createRegistry(defs: AnyOpDef[]): Registry {
  */
 export const coreRegistry: Registry = createRegistry([
   ...structuralOps,
+  ...questionOps,
   ...internalOps,
   createBatchOp(() => coreRegistry),
 ]);
