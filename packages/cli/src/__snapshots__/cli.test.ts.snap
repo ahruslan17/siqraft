@@ -1,0 +1,266 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`siqraft CLI > lists media > media-json 1`] = `
+[
+  {
+    "category": "Images",
+    "name": "[alliance]  King of Baking Kim Tak Goo E17-0-47-21-574.jpg",
+    "size": 0,
+    "usedBy": [
+      "r1.t1.q2",
+    ],
+  },
+  {
+    "category": "Video",
+    "name": "videoplayback (8)_2 (1).mp4",
+    "size": 0,
+    "usedBy": [
+      "r1.t1.q1",
+    ],
+  },
+]
+`;
+
+exports[`siqraft CLI > prints statistics > stats-json 1`] = `
+{
+  "averageTextLength": 0,
+  "emptyThemes": [],
+  "media": {
+    "questions": 2,
+    "ratio": 1,
+    "withMedia": 2,
+  },
+  "pricesByRound": [
+    {
+      "id": "n2",
+      "path": "r1",
+      "prices": [
+        {
+          "count": 2,
+          "price": 1,
+        },
+      ],
+      "title": "1-й",
+      "type": "standart",
+    },
+  ],
+  "questionTypes": [
+    {
+      "count": 2,
+      "type": "",
+    },
+  ],
+}
+`;
+
+exports[`siqraft CLI > prints the tree and honours --depth > tree-human 1`] = `
+"test
+  r1 1-й
+    t1 1
+      q1 1 [видео]
+      q2 1 [изображение]
+"
+`;
+
+exports[`siqraft CLI > prints the tree and honours --depth > tree-json-depth1 1`] = `
+{
+  "children": [
+    {
+      "children": [],
+      "flags": [],
+      "id": "n2",
+      "kind": "round",
+      "path": "r1",
+      "title": "1-й",
+      "type": "standart",
+    },
+  ],
+  "flags": [],
+  "id": "n1",
+  "kind": "package",
+  "path": "",
+  "title": "test",
+}
+`;
+
+exports[`siqraft CLI > prints the tree and honours --depth > tree-json-depth3 1`] = `
+{
+  "children": [
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "children": [],
+              "flags": [
+                "hasVideo",
+              ],
+              "id": "n4",
+              "kind": "question",
+              "path": "r1.t1.q1",
+              "price": 1,
+              "title": "",
+            },
+            {
+              "children": [],
+              "flags": [
+                "hasImage",
+              ],
+              "id": "n5",
+              "kind": "question",
+              "path": "r1.t1.q2",
+              "price": 1,
+              "title": "",
+            },
+          ],
+          "flags": [],
+          "id": "n3",
+          "kind": "theme",
+          "path": "r1.t1",
+          "title": "1",
+        },
+      ],
+      "flags": [],
+      "id": "n2",
+      "kind": "round",
+      "path": "r1",
+      "title": "1-й",
+      "type": "standart",
+    },
+  ],
+  "flags": [],
+  "id": "n1",
+  "kind": "package",
+  "path": "",
+  "title": "test",
+}
+`;
+
+exports[`siqraft CLI > searches package text > search-json 1`] = `
+[
+  {
+    "field": "answer",
+    "id": "n4",
+    "path": "r1.t1.q1",
+    "snippet": "Answer",
+  },
+]
+`;
+
+exports[`siqraft CLI > shows one node by path > show-json 1`] = `
+{
+  "id": "n4",
+  "kind": "question",
+  "node": {
+    "id": "n4",
+    "info": {
+      "authors": [],
+      "comments": "",
+      "showmanComments": "",
+      "sources": [],
+    },
+    "params": [
+      {
+        "isRef": false,
+        "items": [
+          {
+            "durationMs": 0,
+            "isRef": true,
+            "placement": "screen",
+            "type": "video",
+            "value": "videoplayback (8)_2 (1).mp4",
+            "waitForFinish": true,
+          },
+        ],
+        "kind": "content",
+        "name": "question",
+      },
+    ],
+    "price": 1,
+    "right": [
+      "Answer",
+    ],
+    "script": null,
+    "type": "",
+    "wrong": [],
+  },
+  "path": "r1.t1.q1",
+}
+`;
+
+exports[`siqraft CLI > shows package info in both modes > info-json 1`] = `
+{
+  "contactUri": "",
+  "counts": {
+    "bytes": 0,
+    "media": {
+      "Audio": {
+        "bytes": 0,
+        "count": 0,
+      },
+      "Html": {
+        "bytes": 0,
+        "count": 0,
+      },
+      "Images": {
+        "bytes": 0,
+        "count": 1,
+      },
+      "Video": {
+        "bytes": 0,
+        "count": 1,
+      },
+    },
+    "questions": 2,
+    "rounds": 1,
+    "themes": 1,
+  },
+  "date": "28.12.2018",
+  "difficulty": 6,
+  "global": {
+    "authors": [],
+    "sources": [],
+  },
+  "id": "n1",
+  "info": {
+    "authors": [
+      "Test",
+    ],
+    "comments": "",
+    "showmanComments": "",
+    "sources": [],
+  },
+  "language": "",
+  "logo": "",
+  "name": "test",
+  "packageId": "90051527-73cd-4b96-b633-06191dec4bdb",
+  "publisher": "",
+  "quality": false,
+  "restriction": "",
+  "tags": [
+    "Общие знания (солянка)",
+  ],
+  "version": 5,
+}
+`;
+
+exports[`siqraft CLI > validates with localized issues and exit code 1 on errors > validate-human-ru 1`] = `
+"r1.t1: предупреждение: Цена 1 встречается в теме несколько раз (2).
+Итого: ошибок 0, предупреждений 1.
+"
+`;
+
+exports[`siqraft CLI > validates with localized issues and exit code 1 on errors > validate-json 1`] = `
+[
+  {
+    "code": "theme.duplicatePrice",
+    "nodeId": "n3",
+    "params": {
+      "count": 2,
+      "price": 1,
+    },
+    "path": "r1.t1",
+    "severity": "warning",
+  },
+]
+`;
