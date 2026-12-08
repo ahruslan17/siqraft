@@ -34,6 +34,21 @@ module.exports = {
       to: { path: '^(packages/(?!core/)|apps/)' },
     },
     {
+      name: 'model-no-ops',
+      severity: 'error',
+      comment: 'INV-M1: the model must not depend on operations; ops depend on the model.',
+      from: { path: '^packages/core/src/model/' },
+      to: { path: '^packages/core/src/ops/' },
+    },
+    {
+      name: 'ops-mutations-private',
+      severity: 'error',
+      comment:
+        'INV-M1: model mutations live in ops/; mutation helpers may only be imported inside ops/.',
+      from: { pathNot: '^packages/core/src/ops/' },
+      to: { path: '^packages/core/src/ops/(mutate|refs|internal)\\.ts$' },
+    },
+    {
       name: 'protocol-only-core',
       severity: 'error',
       comment: 'packages/protocol may depend only on core.',
