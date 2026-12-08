@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { TreeNode } from '@siqraft/core';
-import { opNameFromToolName, type MethodParams } from '@siqraft/protocol';
+import { commandNameFromToolName, type MethodParams } from '@siqraft/protocol';
 
-import { useT } from '../i18n/index.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 import { modelDisplayName } from '../lib/model-name.js';
 import type { SelectedNode } from '../store/nodes.js';
 import ui from '../styles/ui.module.css';
@@ -148,6 +148,19 @@ function toolStatusIcon(status: ToolStatus): 'check' | 'alertCircle' | 'clock' {
   }
 }
 
+/**
+ * Human labels for the commands the agent calls most. Everything else keeps
+ * the bare command name (X10).
+ */
+const TOOL_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  question_add: 'chatToolQuestionAdd',
+  theme_rename: 'chatToolThemeRename',
+  validate: 'chatToolValidate',
+  websearch: 'chatToolWebsearch',
+  webfetch: 'chatToolWebfetch',
+  skill: 'chatToolSkill',
+};
+
 function PlanCard({ item }: { readonly item: PlanChatItem }) {
   const { t } = useT();
   return (
@@ -178,6 +191,8 @@ interface ToolCardProps {
 
 function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
   const { t } = useT();
+  const command = commandNameFromToolName(item.name);
+  const labelKey = TOOL_LABEL_KEYS[command];
   const row = findRow(index, item.target);
   const label =
     row === undefined
@@ -198,7 +213,7 @@ function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
       <span className={styles.toolIcon}>
         <Icon name="layers" size={12} />
       </span>
-      <span className={styles.toolName}>{opNameFromToolName(item.name)}</span>
+      <span className={styles.toolName}>{labelKey === undefined ? command : t(labelKey)}</span>
       {label === null ? null : row === undefined ? (
         <span className={styles.toolArg}>→ {label}</span>
       ) : (

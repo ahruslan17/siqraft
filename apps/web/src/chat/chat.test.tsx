@@ -318,7 +318,7 @@ describe('ChatPanel', () => {
         sessionUpdate: 'tool_call',
         toolCallId: 'call-1',
         title: 'question.add',
-        name: 'op_question_add',
+        name: 'siqraft_question_add',
         status: 'in_progress',
         rawInput: { theme: { path: 'r1.t1' }, price: 100 },
       });
@@ -330,8 +330,8 @@ describe('ChatPanel', () => {
     expect(screen.getByText('тему')).toBeTruthy();
     expect(screen.getByText('Прочитать пакет')).toBeTruthy();
     expect(screen.getByText('Добавить вопрос')).toBeTruthy();
-    expect(screen.getByText('question.add')).toBeTruthy();
-    expect(screen.queryByText('op_question_add')).toBeNull();
+    expect(screen.getByText('Добавил вопрос')).toBeTruthy();
+    expect(screen.queryByText('siqraft_question_add')).toBeNull();
     expect(screen.getByText('→ r1.t1')).toBeTruthy();
     expect(screen.getByTitle('Выполняется')).toBeTruthy();
 
