@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createServer, type RunningServer } from '@siqraft/server';
 
+import { aboutInfo, openDataDir } from './about.js';
 import { openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
@@ -20,6 +21,8 @@ const IPC = {
   closeCancelled: 'desktop:close-cancelled',
   menuCommand: 'menu:command',
   openFile: 'desktop:open-file',
+  aboutInfo: 'about:info',
+  aboutOpenDataDir: 'about:open-data-dir',
 } as const;
 
 let window: BrowserWindow | null = null;
@@ -227,6 +230,9 @@ function registerIpc(): void {
     }
     saveBeforeClose = false;
   });
+
+  ipcMain.handle(IPC.aboutInfo, () => aboutInfo());
+  ipcMain.handle(IPC.aboutOpenDataDir, () => openDataDir());
 }
 
 function defaultSavePath(defaultName: unknown): string {

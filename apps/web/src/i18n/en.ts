@@ -9,6 +9,27 @@ export const en: Record<MessageKey, string> = {
   authorPackage: 'Package author',
   noAuthor: 'No author',
 
+  about: 'About',
+  aboutDescription: 'A question pack editor for SIGame (.siq) with an AI agent in chat.',
+  aboutVersion: 'version {version}',
+  aboutCommit: 'commit {commit}',
+  aboutSIGame:
+    'SIGame is a project by Vladimir Khil (vladimirkhil/si); siqraft is not affiliated with it.',
+  aboutGitHub: 'GitHub',
+  aboutItch: 'itch.io',
+  aboutPaths: 'Paths',
+  aboutDataDir: 'Data',
+  aboutLogsDir: 'Agent logs',
+  aboutSessionsDir: 'Agent working folders',
+  aboutOpenDataDir: 'Open data folder',
+  aboutPathsWeb: 'The desktop app shows the data and log paths.',
+  aboutLicenses: 'Licenses',
+  aboutLicenseText:
+    'Siqraft is distributed under the MIT license. Third-party licenses are listed in third-party.txt.',
+  aboutOpenNotices: 'Open licenses',
+  aboutLoadFailed: 'Could not read the application data.',
+  aboutActionFailed: 'The action failed.',
+
   open: 'Open',
   save: 'Save',
   check: 'Check',
