@@ -27,23 +27,38 @@ function createdId(created: CreatedRef | undefined): string {
   return created.id;
 }
 
-function withImage(pkg: Package): Package {
+function withImage(pkg: Package, unusedMedia: boolean): Package {
   const bytes = Uint8Array.from(atob(PNG_BASE64), (char) => char.charCodeAt(0));
+  const images = [{ name: IMAGE_NAME, size: bytes.length, data: () => bytes }];
+  if (unusedMedia) {
+    images.push({ name: 'zamek.jpg', size: bytes.length, data: () => bytes });
+    images.push({ name: 'missing.jpg', size: bytes.length, data: () => bytes });
+  }
   return {
     ...pkg,
     media: {
       ...pkg.media,
-      Images: [{ name: IMAGE_NAME, size: bytes.length, data: () => bytes }],
+      Images: images,
     },
   };
 }
 
+export interface DemoPackageOptions {
+  /** Adds two errors and two warnings for the D07 validation screenshots. */
+  readonly withIssues?: boolean;
+}
+
 /** `.siq` bytes of the shared demo package. */
-export function demoPackageBytes(): Uint8Array {
+export function demoPackageBytes(options: DemoPackageOptions = {}): Uint8Array {
+  const withIssues = options.withIssues === true;
   const nextId = createIdGenerator();
-  const doc = new Doc(withImage(createEmptyPackage(nextId, 'Прага и окрестности')), coreRegistry, {
-    newId: nextId,
-  });
+  const doc = new Doc(
+    withImage(createEmptyPackage(nextId, 'Прага и окрестности'), withIssues),
+    coreRegistry,
+    {
+      newId: nextId,
+    },
+  );
   const meta = { author: 'user' as const };
 
   const round = (name: string, type?: 'standart' | 'final'): string =>
@@ -61,7 +76,7 @@ export function demoPackageBytes(): Uint8Array {
     text: string,
     answers: readonly string[],
     image = false,
-  ): void => {
+  ): string => {
     const id = createdId(
       doc.apply(
         {
@@ -86,6 +101,7 @@ export function demoPackageBytes(): Uint8Array {
         meta,
       );
     }
+    return id;
   };
 
   const roundOne = round('Раунд 1');
@@ -123,6 +139,29 @@ export function demoPackageBytes(): Uint8Array {
   question(cities, 300, 'Какой город называют столицей моравского вина?', ['Микулов']);
   question(cities, 400, 'Где находится знаменитая пивоварня Budvar?', ['Ческе-Будеёвице']);
   question(cities, 500, 'Какой город Чехии стоит на реке Огрже?', ['Лоуни']);
+  if (withIssues) {
+    const broken = question(cities, 100, 'Какой город Чехии известен пряниками?', ['Пардубице']);
+    doc.apply(
+      {
+        op: 'question.setContent',
+        params: {
+          question: { id: broken },
+          items: [
+            { type: 'text', value: 'Какой город Чехии известен пряниками?' },
+            { type: 'image', value: 'missing.jpg' },
+          ],
+        },
+      },
+      meta,
+    );
+    doc.apply(
+      {
+        op: 'media.remove',
+        params: { category: 'Images', name: 'missing.jpg', force: true },
+      },
+      meta,
+    );
+  }
 
   const roundTwo = round('Раунд 2');
   const castles = theme(roundTwo, 'Замки и крепости');
@@ -155,6 +194,9 @@ export function demoPackageBytes(): Uint8Array {
   question(culture, 0, 'Кто был первым президентом Чехословакии?', ['Томаш Гарриг Масарик']);
   const finalPrague = theme(finalRound, 'Финал: Прага');
   question(finalPrague, 0, 'Какая улица Праги считается самой узкой?', ['Улица Винарна Чертова']);
+  if (withIssues) {
+    theme(finalRound, 'Финал: пустая тема');
+  }
 
   return writePackage(doc.pkg);
 }

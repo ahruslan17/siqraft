@@ -11,8 +11,11 @@ import { Icon } from './components/Icon.js';
 import styles from './components/App.module.css';
 import { EditorPane } from './editor/EditorPane.js';
 import { useT } from './i18n/index.js';
-import { downloadBase64 } from './lib/download.js';
+import { nodeIdAtPath } from './issues/path.js';
+import { ValidationPanel } from './issues/ValidationPanel.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
+import { SaveDialogs } from './save/SaveDialogs.js';
+import { useSaveFlow } from './save/useSaveFlow.js';
 import { docStore, useDocState } from './store/instance.js';
 import { selectedNode } from './store/store.js';
 import ui from './styles/ui.module.css';
@@ -25,8 +28,10 @@ export function App() {
   const [backend] = useState<UiBackend>(createBackend);
   const [themeMode, setThemeMode] = useThemeMode();
   const [chatOpen, setChatOpen] = useState(true);
+  const [checkOpen, setCheckOpen] = useState(false);
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
+  const saveFlow = useSaveFlow(docStore, backend.kind, state);
   const fileInput = useRef<HTMLInputElement>(null);
   const canOpenFile = backend.kind === 'inprocess';
   const node = selectedNode(state);
@@ -58,13 +63,35 @@ export function App() {
     })();
   };
 
-  const handleSave = (): void => {
-    void (async () => {
-      const result = await docStore.save();
-      if (result !== null && typeof result.bytes === 'string' && result.bytes !== '') {
-        downloadBase64(result.path, result.bytes);
+  const { requestSave } = saveFlow;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        requestSave();
       }
-    })();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [requestSave]);
+
+  const handleValidate = (): void => {
+    setCheckOpen(true);
+    void docStore.validate();
+  };
+
+  const handleIssuePath = (path: string): void => {
+    const pkg = state.snapshot;
+    if (pkg === null) {
+      return;
+    }
+    const id = nodeIdAtPath(pkg, path);
+    if (id !== null) {
+      docStore.select(id);
+      setCheckOpen(false);
+    }
   };
 
   return (
@@ -75,8 +102,8 @@ export function App() {
           themeMode={themeMode}
           canOpenFile={canOpenFile}
           onOpenFile={() => fileInput.current?.click()}
-          onSave={handleSave}
-          onValidate={() => void docStore.validate()}
+          onSave={() => requestSave()}
+          onValidate={handleValidate}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
         />
 
@@ -115,7 +142,19 @@ export function App() {
               onSearch={searchTree}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
-              <EditorPane store={docStore} />
+              {checkOpen ? (
+                <ValidationPanel
+                  pkg={state.snapshot}
+                  issues={state.issues}
+                  validatedAt={state.validatedAt}
+                  onRevalidate={() => void docStore.validate()}
+                  onSelectPath={handleIssuePath}
+                  onSaveAnyway={() => requestSave(true)}
+                  onClose={() => setCheckOpen(false)}
+                />
+              ) : (
+                <EditorPane store={docStore} />
+              )}
             </div>
             <ChatPanel open={chatOpen} node={node} onToggle={() => setChatOpen((open) => !open)} />
           </div>
@@ -129,6 +168,8 @@ export function App() {
           data-testid="open-file"
           onChange={handleFile}
         />
+
+        <SaveDialogs flow={saveFlow} />
       </div>
     </div>
   );
