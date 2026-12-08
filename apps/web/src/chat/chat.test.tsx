@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { EventHandlers, MethodParams, MethodResult } from '@siqraft/protocol';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { BackendError } from '../backend/types.js';
+import { ChatPanel } from '../components/ChatPanel.js';
+import { I18nProvider } from '../i18n/index.js';
+import { ChatStore } from './chat-store.js';
+import type { AgentProfileView, AgentSessionUpdate, ChatBackend } from './types.js';
+
+type UpdateHandler = EventHandlers['agent.update'];
+type PromptResult = MethodResult<'agent.prompt'>;
+
+function profile(patch: Partial<AgentProfileView> & { readonly id: string }): AgentProfileView {
+  return {
+    id: patch.id,
+    title: patch.title ?? patch.id,
+    command: patch.command ?? 'fake-agent',
+    detect: { command: 'fake-agent', args: ['--version'] },
+    install: {
+      ru: 'npm install -g fake-agent',
+      en: 'npm install -g fake-agent',
+    },
+    installed: patch.installed ?? true,
+  };
+}
+
+class FakeChatBackend implements ChatBackend {
+  readonly kind: 'remote' | 'inprocess';
+  readonly profiles: AgentProfileView[];
+  readonly starts: MethodParams<'agent.start'>[] = [];
+  readonly prompts: MethodParams<'agent.prompt'>[] = [];
+  readonly cancels: MethodParams<'agent.cancel'>[] = [];
+  profilesCalls = 0;
+  promptFailure: Error | null = null;
+  private readonly handlers = new Set<UpdateHandler>();
+  private resolvePrompt: ((value: PromptResult) => void) | null = null;
+
+  constructor(
+    kind: 'remote' | 'inprocess' = 'remote',
+    profiles = [profile({ id: 'fake', title: 'Fake ACP' })],
+  ) {
+    this.kind = kind;
+    this.profiles = profiles;
+  }
+
+  on<E extends 'agent.update'>(_event: E, handler: EventHandlers[E]): () => void {
+    this.handlers.add(handler);
+    return () => {
+      this.handlers.delete(handler);
+    };
+  }
+
+  emit(update: AgentSessionUpdate, sessionId = 's1'): void {
+    for (const handler of this.handlers) {
+      handler({ sessionId, update });
+    }
+  }
+
+  'agent.profiles'(): Promise<MethodResult<'agent.profiles'>> {
+    this.profilesCalls += 1;
+    return Promise.resolve({ profiles: this.profiles });
+  }
+
+  'agent.start'(params: MethodParams<'agent.start'>): Promise<MethodResult<'agent.start'>> {
+    this.starts.push(params);
+    return Promise.resolve({ sessionId: 's1' });
+  }
+
+  'agent.prompt'(params: MethodParams<'agent.prompt'>): Promise<MethodResult<'agent.prompt'>> {
+    this.prompts.push(params);
+    if (this.promptFailure !== null) {
+      return Promise.reject(this.promptFailure);
+    }
+    return new Promise<PromptResult>((resolve) => {
+      this.resolvePrompt = resolve;
+    });
+  }
+
+  'agent.cancel'(params: MethodParams<'agent.cancel'>): Promise<MethodResult<'agent.cancel'>> {
+    this.cancels.push(params);
+    this.resolvePrompt?.({ stopReason: 'cancelled' });
+    return Promise.resolve({});
+  }
+
+  'agent.stop'(): Promise<MethodResult<'agent.stop'>> {
+    return Promise.resolve({});
+  }
+}
+
+function renderPanel(backend: FakeChatBackend): ChatStore {
+  const store = new ChatStore(backend);
+  render(
+    <I18nProvider>
+      <ChatPanel
+        open
+        node={null}
+        onToggle={() => {}}
+        store={store}
+        docId="doc-1"
+        tree={null}
+        onSelectNode={() => {}}
+      />
+    </I18nProvider>,
+  );
+  return store;
+}
+
+async function startChat(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await screen.findByRole('option', { name: 'Fake ACP' });
+  await user.click(screen.getByRole('button', { name: 'Новый чат' }));
+  await waitFor(() => {
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+    expect(composer.disabled).toBe(false);
+  });
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('siqraft.lang', 'ru');
+});
+
+describe('ChatPanel', () => {
+  it('renders messages, the plan and tool cards from a fake event sequence', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(backend.prompts).toHaveLength(1);
+    });
+    expect(backend.prompts[0]?.prompt).toEqual([{ type: 'text', text: 'Сделай тему' }]);
+
+    act(() => {
+      backend.emit({
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Сначала посмотрю пакет' },
+      });
+      backend.emit({
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: '## Итог\nСоберу **тему** про Прагу.' },
+      });
+      backend.emit({
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Прочитать пакет', priority: 'high', status: 'completed' },
+          { content: 'Добавить вопрос', priority: 'medium', status: 'in_progress' },
+        ],
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-1',
+        title: 'question.add',
+        name: 'op_question_add',
+        status: 'in_progress',
+        rawInput: { theme: { path: 'r1.t1' }, price: 100 },
+      });
+    });
+
+    expect(screen.getByText('Размышления')).toBeTruthy();
+    expect(screen.getByText('Сначала посмотрю пакет')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Итог' })).toBeTruthy();
+    expect(screen.getByText('тему')).toBeTruthy();
+    expect(screen.getByText('Прочитать пакет')).toBeTruthy();
+    expect(screen.getByText('Добавить вопрос')).toBeTruthy();
+    expect(screen.getByText('question.add')).toBeTruthy();
+    expect(screen.queryByText('op_question_add')).toBeNull();
+    expect(screen.getByText('→ r1.t1')).toBeTruthy();
+    expect(screen.getByTitle('Выполняется')).toBeTruthy();
+
+    act(() => {
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-1',
+        status: 'completed',
+        rawOutput: { created: { id: 'q1', path: 'r1.t1.q1' } },
+      });
+      backend.emit({
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Готово.' },
+      });
+    });
+
+    expect(screen.getByTitle('Готово')).toBeTruthy();
+    expect(screen.getByText('Готово.')).toBeTruthy();
+
+    store.dispose();
+  });
+
+  it('calls agent.cancel from the stop button while the agent thinks', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Агент думает…')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Стоп' }));
+    expect(backend.cancels).toEqual([{ sessionId: 's1' }]);
+    expect(await screen.findByText('Остановлено')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText('Агент думает…')).toBeNull();
+    });
+
+    store.dispose();
+  });
+
+  it('shows the agent failure reason under a clear heading', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.promptFailure = new BackendError('agent.exited', 'Agent process exited with code 1');
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.keyboard('{Enter}');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Агент отключился');
+    expect(alert.textContent).toContain('Agent process exited with code 1');
+
+    store.dispose();
+  });
+
+  it('cancels the turn on Escape', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Агент думает…')).toBeTruthy();
+
+    await user.keyboard('{Escape}');
+    expect(backend.cancels).toEqual([{ sessionId: 's1' }]);
+
+    store.dispose();
+  });
+
+  it('shows the install hint for a profile that is not installed', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend('remote', [
+      profile({ id: 'fake', title: 'Fake ACP', installed: true }),
+      profile({
+        id: 'claude',
+        title: 'Claude Code',
+        installed: false,
+      }),
+    ]);
+    const store = renderPanel(backend);
+    await screen.findByRole('option', { name: 'Claude Code · не установлен' });
+    await user.selectOptions(screen.getByLabelText('Агент'), 'claude');
+
+    const hint = await screen.findByRole('note');
+    expect(hint.textContent).toContain('npm install -g fake-agent');
+    const newChat = screen.getByRole<HTMLButtonElement>('button', { name: 'Новый чат' });
+    expect(newChat.disabled).toBe(true);
+
+    store.dispose();
+  });
+
+  it('explains that the Web mode has no agent', async () => {
+    const backend = new FakeChatBackend('inprocess');
+    const store = renderPanel(backend);
+
+    expect(await screen.findByText('Агент доступен в приложении и в siqraft serve.')).toBeTruthy();
+    expect(backend.profilesCalls).toBe(0);
+
+    store.dispose();
+  });
+});

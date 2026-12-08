@@ -5,6 +5,7 @@ export {
   type AgentManagerOptions,
   type SpawnAgent,
 } from './manager.js';
+export { AgentError, type AgentErrorCode } from './errors.js';
 export { agentMethods, type AgentMethodHandlers, type AgentMethodName } from './methods.js';
 export {
   agentProfileMethods,

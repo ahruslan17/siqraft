@@ -4,6 +4,7 @@ import type { OpCall, SearchMatch } from '@siqraft/core';
 
 import { createBackend } from './backend/index.js';
 import type { UiBackend } from './backend/types.js';
+import { ChatStore } from './chat/chat-store.js';
 import { AppHeader } from './components/AppHeader.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import { EmptyState } from './components/EmptyState.js';
@@ -28,6 +29,7 @@ import { useThemeMode } from './theme/useTheme.js';
 export function App() {
   const { t } = useT();
   const [backend] = useState<UiBackend>(createBackend);
+  const [chatStore] = useState(() => new ChatStore(backend));
   const [themeMode, setThemeMode] = useThemeMode();
   const [chatOpen, setChatOpen] = useState(true);
   const [checkOpen, setCheckOpen] = useState(false);
@@ -52,6 +54,8 @@ export function App() {
       void docStore.openListed();
     }
   }, [backend]);
+
+  useEffect(() => () => chatStore.dispose(), [chatStore]);
 
   useEffect(() => {
     desktop?.setDirty(state.dirty);
@@ -249,7 +253,15 @@ export function App() {
                 <EditorPane store={docStore} backend={backend} />
               )}
             </div>
-            <ChatPanel open={chatOpen} node={node} onToggle={() => setChatOpen((open) => !open)} />
+            <ChatPanel
+              open={chatOpen}
+              node={node}
+              onToggle={() => setChatOpen((open) => !open)}
+              store={chatStore}
+              docId={state.docId}
+              tree={state.tree}
+              onSelectNode={(id) => docStore.select(id)}
+            />
           </div>
         )}
 
