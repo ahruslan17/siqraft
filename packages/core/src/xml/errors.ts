@@ -1,4 +1,4 @@
-import { SiqReadError } from '../container/index.js';
+import { SiqReadError } from '../container/types.js';
 
 /** XML reader error codes (added to the shared union in `container/types.ts`). */
 export type SiqXmlErrorCode =
@@ -12,18 +12,19 @@ export function xmlError(code: SiqXmlErrorCode, message: string): SiqReadError {
   return new SiqReadError(code, message);
 }
 
-/** Errors raised while serializing a package (docs/tickets/C04.md). */
-export type SiqWriteErrorCode = 'siq.invalidXmlChar';
+/** Errors raised while serializing a package (docs/tickets/C04.md, C06.md). */
+export type SiqWriteErrorCode = 'siq.invalidXmlChar' | 'siq.tooLargeForZip';
 
 /**
- * Thrown by `writeContentXml` when the model contains a character XML 1.0
- * cannot represent. `path` points at the offending node or attribute.
+ * Thrown while serializing a package. `path` points at the offending node or
+ * attribute for `siq.invalidXmlChar`; container-level codes (`siq.tooLargeForZip`)
+ * have no single node and leave it undefined.
  */
 export class SiqWriteError extends Error {
   readonly code: SiqWriteErrorCode;
-  readonly path: string;
+  readonly path: string | undefined;
 
-  constructor(code: SiqWriteErrorCode, message: string, path: string) {
+  constructor(code: SiqWriteErrorCode, message: string, path?: string) {
     super(message);
     this.name = 'SiqWriteError';
     this.code = code;
@@ -31,6 +32,6 @@ export class SiqWriteError extends Error {
   }
 }
 
-export function writeError(code: SiqWriteErrorCode, message: string, path: string): SiqWriteError {
+export function writeError(code: SiqWriteErrorCode, message: string, path?: string): SiqWriteError {
   return new SiqWriteError(code, message, path);
 }

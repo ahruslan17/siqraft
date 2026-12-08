@@ -12,4 +12,6 @@ export {
   type SiqReadErrorCode,
 } from './types.js';
 export { readSiq } from './read-siq.js';
+export { computeFileHashes, writePackage } from './write-siq.js';
+export { sha256Hex } from './sha256.js';
 export { entryName, escapeUriString, sanitizeMediaName, unescapeDataString } from './uri.js';
