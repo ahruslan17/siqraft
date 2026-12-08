@@ -161,6 +161,30 @@ describe('generic registry CLI builder', () => {
     });
   });
 
+  it('omits ids in CLI file mode and rejects #id references', async () => {
+    const file = workspace();
+
+    const duplicated = await run(
+      ['question', 'duplicate', 'r1.t1.q1', '--file', file, '--json'],
+      commandRegistry,
+    );
+    expect(duplicated.code).toBe(0);
+    const body = JSON.parse(duplicated.stdout) as {
+      readonly changed: readonly { readonly id?: string; readonly path: string }[];
+      readonly created: { readonly id?: string; readonly path: string };
+    };
+    expect(body.changed).toEqual([{ path: 'r1.t1.q3' }]);
+    expect(body.created).toEqual({ path: 'r1.t1.q3' });
+
+    const byId = await run(['show', '#n41', '--file', file, '--json'], commandRegistry);
+    expect(byId.code).toBe(2);
+    const error = JSON.parse(byId.stdout) as {
+      readonly error: { readonly code: string; readonly hint: string };
+    };
+    expect(error.error.code).toBe('ref.idSessionOnly');
+    expect(error.error.hint).toContain('r1.t2.q3');
+  });
+
   it('keeps mixed question content flags in argv order', async () => {
     const file = workspace();
     const result = await run(

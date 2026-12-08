@@ -93,6 +93,15 @@ describe('siqraft CLI', () => {
     expect(noArgs.stdout).toContain('Usage: siqraft');
   });
 
+  it('describes --json like the global option on legacy commands', async () => {
+    for (const command of ['op', 'new']) {
+      const help = await run([command, '--help']);
+      expect(help.code).toBe(0);
+      expect(help.stdout).toContain('machine-readable output (stable schema)');
+      expect(help.stdout).not.toContain('raw query result');
+    }
+  });
+
   it('shows typed, grouped command help in both languages', async () => {
     const en = await run(['help', 'question', 'set-type', '--lang', 'en']);
     expect(en.code).toBe(0);

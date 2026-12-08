@@ -104,7 +104,7 @@ function packageVersion(): string {
 
 function addOutputOptions(command: Command): Command {
   return command
-    .option('--json', 'print the raw query result as JSON')
+    .option('--json', 'machine-readable output (stable schema)')
     .option('--debug', 'print a stack trace on failure');
 }
 

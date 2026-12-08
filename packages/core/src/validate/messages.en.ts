@@ -28,7 +28,7 @@ export const messagesEn: Record<ValidationCode, string> = {
   'limits.exceeded': 'Limit "{kind}" is exceeded: {actual} with a maximum of {limit}.',
   'xml.badValue': 'Invalid XML value at {path}; it was read as the default.',
   'package.unpackedTooLarge':
-    'Unpacked size {unpacked} is more than twice the package size ({package}).',
+    'Unpacked size {unpacked} exceeds the SIContentService extraction limit ({limit}).',
   'media.duplicateEntry': 'Duplicate entry "{entry}": the last one in the archive wins.',
   'entry.unsafeName': 'Unsafe entry name "{entry}".',
   'entry.nested': 'Nested entry "{entry}" will be treated as unknown.',

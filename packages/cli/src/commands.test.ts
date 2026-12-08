@@ -199,6 +199,29 @@ describe('operation commands', () => {
     expect(parseJson<{ name: string }>(info).name).toBe('single-renamed');
   });
 
+  it('rejects internal operations with op.internal', async () => {
+    const file = join(dir, 'internal.siq');
+    await copyFile(FIXTURE, file);
+    const before = await readFile(file);
+
+    const result = await run(
+      [
+        'op',
+        'internal.siq',
+        '--ops',
+        JSON.stringify({
+          op: '_media.rename',
+          params: { category: 'Images', name: 'a.png', newName: 'b.png' },
+        }),
+        '--json',
+      ],
+      { cwd: dir },
+    );
+    expect(result.code).toBe(2);
+    expect(parseJson<{ error: { code: string } }>(result).error.code).toBe('op.internal');
+    expect(await readFile(file)).toEqual(before);
+  });
+
   it('applies an array atomically and leaves the file unchanged on failure', async () => {
     const file = join(dir, 'atomic.siq');
     await copyFile(FIXTURE, file);

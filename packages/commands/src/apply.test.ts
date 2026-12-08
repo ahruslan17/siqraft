@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { APPLY_EXAMPLE_SCRIPT } from './apply.js';
 import { FileBackend } from './backend.js';
+import { commandCliName, commandMcpName } from './command.js';
 import type { CommandResult } from './command.js';
 import { CommandError } from './errors.js';
 import { commandRegistry } from './registry.js';
@@ -153,6 +154,27 @@ describe('apply', () => {
     const result = await run(file, script);
     expect(result.steps?.map((step) => step.cmd)).toEqual(['theme add', 'question add']);
     expect(FileBackend.open({ file }).pkg.rounds[0]?.themes[1]?.name).toBe('MCP тема');
+  });
+
+  it('resolves every mutating command by its MCP name before validation', async () => {
+    const { file } = workspace();
+    const forbidden = new Set(['apply', 'save', 'undo', 'redo', 'revert']);
+
+    for (const definition of commandRegistry.list()) {
+      if (!definition.mutates || forbidden.has(commandCliName(definition))) {
+        continue;
+      }
+      let code: string | undefined;
+      try {
+        await runSteps(file, [{ cmd: commandMcpName(definition), args: {} }]);
+      } catch (error) {
+        if (!(error instanceof CommandError)) {
+          throw error;
+        }
+        code = error.code;
+      }
+      expect(code, commandCliName(definition)).not.toBe('apply.unknownCommand');
+    }
   });
 
   it('accepts inline steps with the same schema as a script file', async () => {

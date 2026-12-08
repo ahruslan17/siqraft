@@ -27,7 +27,13 @@ import {
 } from './command.js';
 import { CommandError } from './errors.js';
 import { applyOpCalls } from './ops-transport.js';
-import { describeChanged, describeCreated, pathIndex, type CreatedRefView } from './refs.js';
+import {
+  dedupeRefs,
+  describeChanged,
+  describeCreated,
+  pathIndex,
+  type CreatedRefView,
+} from './refs.js';
 import { requireBackend } from './structure.js';
 
 /** Commands that must never run inside `apply`, regardless of registry state. */
@@ -127,6 +133,10 @@ class TransactionBackend implements CommandBackend {
     return this.inner.dryRun === true;
   }
 
+  get idsAcrossCalls(): boolean {
+    return this.inner.idsAcrossCalls;
+  }
+
   async apply(call: OpCall | readonly OpCall[]): Promise<ApplyReport> {
     const calls: readonly OpCall[] = Array.isArray(call)
       ? (call as readonly OpCall[])
@@ -147,8 +157,8 @@ class TransactionBackend implements CommandBackend {
 
     this.model = applied.pkg;
     const after = await this.issues();
-    const changed = applied.results.flatMap((result) =>
-      describeChanged(pkgBefore, this.model, result.changed),
+    const changed = dedupeRefs(
+      applied.results.flatMap((result) => describeChanged(pkgBefore, this.model, result.changed)),
     );
     const created = applied.results.reduce<CreatedRefView | undefined>(
       (last, result) => describeCreated(result.created, pkgBefore, this.model) ?? last,

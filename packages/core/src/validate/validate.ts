@@ -19,6 +19,18 @@ const MB = 1024 * 1024;
 /** SIGame Online default `HostInfo.MaxPackageSizeMb` (game-rules.md §4). */
 const ONLINE_PACKAGE_LIMIT = 100 * MB;
 
+/**
+ * SIContentService extraction guard. `PackageService.cs` configures
+ * `ExtractionOptions.MaxAllowedDataLength` as
+ * `MaxPackageSizeMb * 1024 * 1024 * 2` (default 100 MB × 2 = 200 MB), so the
+ * service does not compare the unpacked size with the actual archive size and
+ * does not reject small packages at all.
+ * Source: SIContentService `Services/PackageService.cs` (`UnZipMaxFactor = 2`)
+ * and `Configuration/SIContentServiceOptions.cs` (`MaxPackageSizeMb = 100`),
+ * commit f3f0d88.
+ */
+const SICONTENT_UNPACKED_LIMIT = 2 * ONLINE_PACKAGE_LIMIT;
+
 /** SIPackages `Models/PackageLimits.cs` defaults (container.md §7.1). */
 const LIMIT_ROUNDS = 50;
 const LIMIT_THEMES = 30;
@@ -198,15 +210,19 @@ function validatePackage(ctx: Context): void {
     );
   }
 
-  if (packageBytes !== undefined) {
-    const mediaBytes = MEDIA_CATEGORIES.reduce(
-      (total, category) => total + pkg.media[category].reduce((sum, entry) => sum + entry.size, 0),
+  const mediaBytes = MEDIA_CATEGORIES.reduce(
+    (total, category) => total + pkg.media[category].reduce((sum, entry) => sum + entry.size, 0),
+    0,
+  );
+  const unpacked = mediaBytes + estimateContentXmlBytes(pkg);
+  if (unpacked > SICONTENT_UNPACKED_LIMIT) {
+    ctx.emit(
       0,
+      'package.unpackedTooLarge',
+      '',
+      { unpacked, limit: SICONTENT_UNPACKED_LIMIT },
+      pkg.id,
     );
-    const unpacked = mediaBytes + estimateContentXmlBytes(pkg);
-    if (unpacked > 2 * packageBytes) {
-      ctx.emit(0, 'package.unpackedTooLarge', '', { unpacked, package: packageBytes }, pkg.id);
-    }
   }
 
   for (const warning of ctx.opts.containerWarnings ?? []) {

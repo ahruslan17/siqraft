@@ -106,7 +106,8 @@ export const RULES = [
   {
     code: 'package.unpackedTooLarge',
     severity: 'warning',
-    description: 'Unpacked size is more than twice the .siq size (SIContentService limit).',
+    description:
+      'Unpacked size exceeds the SIContentService extraction limit (2× the 100 MB package limit).',
   },
   {
     code: 'media.duplicateEntry',

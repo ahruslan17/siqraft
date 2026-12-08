@@ -95,13 +95,7 @@ export function outputResult(
         writeJson(result.data ?? result.text);
         return 0;
       case 'mutation':
-        writeJson({
-          changed: result.changed,
-          ...(result.created === undefined ? {} : { created: result.created }),
-          ...(result.steps === undefined ? {} : { steps: result.steps }),
-          ...(result.dryRun === true ? { dryRun: true } : {}),
-          issues: result.issues,
-        });
+        writeJson(mutationJson(result, options.omitIds === true));
         return 0;
     }
   }
@@ -128,44 +122,85 @@ export function outputResult(
       writeText(result.text);
       return 0;
     case 'mutation':
-      writeText(formatMutation(result, lang));
+      writeText(formatMutation(result, lang, options.omitIds === true));
       return 0;
   }
 }
 
-function refLabel(ref: { readonly id: string; readonly path: string }): string {
-  return ref.path || ref.id;
+interface RefView {
+  readonly id: string;
+  readonly path: string;
 }
 
-function stepLabel(step: MutationStepReport, lang: Lang): string {
+function refJson(ref: RefView, omitIds: boolean): Record<string, string> {
+  return omitIds ? { path: ref.path } : { id: ref.id, path: ref.path };
+}
+
+function createdJson(
+  created: NonNullable<MutationStepReport['created']>,
+  omitIds: boolean,
+): Record<string, string> {
+  return 'category' in created
+    ? { category: created.category, name: created.name }
+    : refJson(created, omitIds);
+}
+
+/** Machine shape of a mutation; a CLI file result has no node ids. */
+function mutationJson(
+  result: Extract<CommandResult, { kind: 'mutation' }>,
+  omitIds: boolean,
+): Record<string, unknown> {
+  return {
+    changed: result.changed.map((ref) => refJson(ref, omitIds)),
+    ...(result.created === undefined ? {} : { created: createdJson(result.created, omitIds) }),
+    ...(result.steps === undefined
+      ? {}
+      : {
+          steps: result.steps.map((step) => ({
+            cmd: step.cmd,
+            changed: step.changed.map((ref) => refJson(ref, omitIds)),
+            ...(step.created === undefined ? {} : { created: createdJson(step.created, omitIds) }),
+          })),
+        }),
+    ...(result.dryRun === true ? { dryRun: true } : {}),
+    issues: result.issues,
+  };
+}
+
+function refLabel(ref: { readonly id: string; readonly path: string }, omitIds = false): string {
+  return omitIds ? ref.path : ref.path || ref.id;
+}
+
+function stepLabel(step: MutationStepReport, lang: Lang, omitIds = false): string {
   if (step.created !== undefined) {
     return 'category' in step.created
       ? `${step.created.category}/${step.created.name}`
-      : refLabel(step.created);
+      : refLabel(step.created, omitIds);
   }
   const m = messages(lang);
   const changed =
     step.changed.length === 0
       ? m.mutation.nothing
-      : step.changed.map((ref) => refLabel(ref)).join(', ');
+      : step.changed.map((ref) => refLabel(ref, omitIds)).join(', ');
   return `${m.history.changed} ${changed}`;
 }
 
 export function formatMutation(
   result: Extract<CommandResult, { kind: 'mutation' }>,
   lang: Lang,
+  omitIds = false,
 ): string {
   const m = messages(lang);
   const changed =
     result.changed.length === 0
       ? m.mutation.nothing
-      : result.changed.map((ref) => refLabel(ref)).join(', ');
+      : result.changed.map((ref) => refLabel(ref, omitIds)).join(', ');
   const created =
     result.created === undefined
       ? undefined
       : 'category' in result.created
         ? `${result.created.category}/${result.created.name}`
-        : refLabel(result.created);
+        : refLabel(result.created, omitIds);
   const parts = [m.mutation.changed(changed)];
   if (created !== undefined) {
     parts.push(m.mutation.created(created));
@@ -180,7 +215,7 @@ export function formatMutation(
 
   const steps = [m.mutation.steps];
   for (const [index, step] of result.steps.entries()) {
-    steps.push(m.mutation.step(index + 1, step.cmd, stepLabel(step, lang)));
+    steps.push(m.mutation.step(index + 1, step.cmd, stepLabel(step, lang, omitIds)));
   }
   return [parts.join(' '), ...dryRun, ...steps, issues].join('\n');
 }

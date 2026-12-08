@@ -55,8 +55,8 @@ The most useful ones:
   media files. \`media_add\` takes a local path or an http(s) URL as \`source\`.
 - \`round_add\`, \`round_rename\`, \`round_move\`, \`round_remove\`, \`round_set_type\`,
   \`round_set_info\` — rounds.
-- \`theme_add\`, \`theme_rename\`, \`theme_move\`, \`theme_remove\`, \`theme_set_info\` —
-  themes.
+- \`theme_add\`, \`theme_rename\`, \`theme_move\`, \`theme_duplicate\`, \`theme_remove\`,
+  \`theme_set_info\` — themes.
 - \`question_add\`, \`question_duplicate\`, \`question_move\`, \`question_remove\` —
   questions.
 - \`question_set_price\`, \`question_set_type\`, \`question_set_text\`,
@@ -136,6 +136,9 @@ The default type is \`simple\` (normal question). Other human names:
 - \`secret-no-question\` — secret question without question text.
 - \`no-risk\` — wrong answers do not lose points.
 - \`for-all\` — every player answers.
+
+In the final round each theme has exactly **one** question, as in SIGame; extra
+questions are not played and \`validate\` reports \`final.extraQuestions\`.
 
 \`question_set_type\` takes the human name plus its parameters: \`themeName\`,
 \`min\`/\`max\`/\`step\`, \`selectionMode\`, \`completionMode\`,
