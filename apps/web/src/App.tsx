@@ -11,6 +11,7 @@ import { Icon } from './components/Icon.js';
 import styles from './components/App.module.css';
 import { EditorPane } from './editor/EditorPane.js';
 import { useT } from './i18n/index.js';
+import { connectDesktop, fileNameOf, getDesktopApi } from './lib/desktop.js';
 import { downloadBase64 } from './lib/download.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
 import { docStore, useDocState } from './store/instance.js';
@@ -28,7 +29,8 @@ export function App() {
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
   const fileInput = useRef<HTMLInputElement>(null);
-  const canOpenFile = backend.kind === 'inprocess';
+  const desktop = getDesktopApi();
+  const canOpenFile = backend.kind === 'inprocess' || desktop !== null;
   const node = selectedNode(state);
   const applyOp = useCallback((call: OpCall) => docStore.applyOp(call), []);
   const searchTree = useCallback(
@@ -43,6 +45,22 @@ export function App() {
     }
   }, [backend]);
 
+  useEffect(() => {
+    desktop?.setDirty(state.dirty);
+  }, [desktop, state.dirty]);
+
+  const remember = (name: string): void => {
+    addRecent(name);
+    setRecents(listRecent());
+  };
+
+  const openPath = async (path: string): Promise<void> => {
+    const opened = await docStore.openPath(path);
+    if (opened) {
+      remember(fileNameOf(path));
+    }
+  };
+
   const handleFile = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -52,20 +70,78 @@ export function App() {
     void (async () => {
       const opened = await docStore.openBytes(new Uint8Array(await file.arrayBuffer()), file.name);
       if (opened) {
-        addRecent(file.name);
-        setRecents(listRecent());
+        remember(file.name);
+      }
+    })();
+  };
+
+  const handleOpen = (): void => {
+    if (desktop === null) {
+      fileInput.current?.click();
+      return;
+    }
+    void (async () => {
+      const path = await desktop.openDialog();
+      if (path !== null) {
+        await openPath(path);
+      }
+    })();
+  };
+
+  const handleSaveAs = (): void => {
+    if (desktop === null) {
+      return;
+    }
+    void (async () => {
+      const fallback = `${state.snapshot?.name.trim() ?? ''}`;
+      const defaultName =
+        state.path !== null ? state.path : `${fallback === '' ? 'package' : fallback}.siq`;
+      const path = await desktop.saveDialog(defaultName);
+      if (path === null) {
+        desktop.cancelPendingClose();
+        return;
+      }
+      const result = await docStore.saveTo(path);
+      if (result === null) {
+        desktop.cancelPendingClose();
       }
     })();
   };
 
   const handleSave = (): void => {
     void (async () => {
+      if (backend.kind === 'inprocess') {
+        const result = await docStore.save();
+        if (result !== null && typeof result.bytes === 'string' && result.bytes !== '') {
+          downloadBase64(result.path, result.bytes);
+        }
+        return;
+      }
+      if (desktop !== null && state.path === null) {
+        handleSaveAs();
+        return;
+      }
       const result = await docStore.save();
-      if (result !== null && typeof result.bytes === 'string' && result.bytes !== '') {
-        downloadBase64(result.path, result.bytes);
+      if (result === null) {
+        desktop?.cancelPendingClose();
       }
     })();
   };
+
+  useEffect(() => {
+    if (desktop === null) {
+      return;
+    }
+    return connectDesktop({
+      onNew: () => void docStore.newPackage(),
+      onOpen: handleOpen,
+      onSave: handleSave,
+      onSaveAs: handleSaveAs,
+      onUndo: () => void docStore.undo(),
+      onRedo: () => void docStore.redo(),
+      onOpenFile: (path) => void openPath(path),
+    });
+  }, [desktop, state.path, state.snapshot?.name]);
 
   return (
     <div className={styles.stage}>
@@ -74,7 +150,7 @@ export function App() {
           doc={state.snapshot === null ? null : state}
           themeMode={themeMode}
           canOpenFile={canOpenFile}
-          onOpenFile={() => fileInput.current?.click()}
+          onOpenFile={handleOpen}
           onSave={handleSave}
           onValidate={() => void docStore.validate()}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
@@ -101,7 +177,7 @@ export function App() {
             canOpenFile={canOpenFile}
             recents={recents}
             onNew={() => void docStore.newPackage()}
-            onOpenFile={() => fileInput.current?.click()}
+            onOpenFile={handleOpen}
           />
         ) : (
           <div className={styles.body}>

@@ -6,15 +6,20 @@ import type {
   SearchMatch,
   TreeNode,
 } from '@siqraft/core';
-import type { MethodResult, PackageJson } from '@siqraft/protocol';
+import type { MethodParams, MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { bytesToBase64 } from '../backend/base64.js';
 import type { UiBackend } from '../backend/types.js';
 import { findNode, firstNodeId, type SelectedNode } from './nodes.js';
 
+/** Everything in `doc.save` except the document id. */
+type SaveOptions = Omit<MethodParams<'doc.save'>, 'docId'>;
+
 export interface DocState {
   readonly docId: string | null;
   readonly snapshot: PackageJson | null;
+  /** Absolute `.siq` path once the document has one (Desktop/Local modes). */
+  readonly path: string | null;
   /** The `tree` query result for the current snapshot (C12). */
   readonly tree: TreeNode | null;
   readonly seq: number;
@@ -30,6 +35,7 @@ export interface DocStore {
   subscribe(listener: () => void): () => void;
   attach(backend: UiBackend): void;
   openBytes(bytes: Uint8Array, name: string): Promise<boolean>;
+  openPath(path: string): Promise<boolean>;
   openListed(): Promise<boolean>;
   newPackage(): Promise<boolean>;
   apply(call: OpCall, group?: string): Promise<boolean>;
@@ -37,16 +43,19 @@ export interface DocStore {
   search(text: string): Promise<readonly SearchMatch[]>;
   select(id: string): void;
   undo(): Promise<void>;
+  redo(): Promise<void>;
   nodeGet(id: string): Promise<NodeGetResult | null>;
   mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
   save(): Promise<MethodResult<'doc.save'> | null>;
+  saveTo(path: string, force?: boolean): Promise<MethodResult<'doc.save'> | null>;
   clearError(): void;
 }
 
 const INITIAL: DocState = {
   docId: null,
   snapshot: null,
+  path: null,
   tree: null,
   seq: 0,
   selectedId: null,
@@ -91,7 +100,7 @@ export class BackendDocStore implements DocStore {
       }),
       backend.on('doc.saved', (event) => {
         if (event.docId === this.state.docId) {
-          this.set({ dirty: false });
+          this.set({ dirty: false, path: event.path });
         }
       }),
     ];
@@ -101,6 +110,10 @@ export class BackendDocStore implements DocStore {
     return this.load(() =>
       this.requireBackend()['doc.open']({ bytes: bytesToBase64(bytes), name }),
     );
+  }
+
+  async openPath(path: string): Promise<boolean> {
+    return this.load(() => this.requireBackend()['doc.open']({ path }), path);
   }
 
   /**
@@ -126,7 +139,7 @@ export class BackendDocStore implements DocStore {
         return false;
       }
       const tree = await this.loadTree(backend, entry.docId);
-      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty);
+      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty, entry.path ?? null);
       return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
@@ -195,6 +208,16 @@ export class BackendDocStore implements DocStore {
     }
   }
 
+  async redo(): Promise<void> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    try {
+      await backend['doc.redo']({ docId });
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+    }
+  }
+
   /**
    * Reads one node through the `node.get` query (C12). The mirrored snapshot
    * already carries the whole model; the query keeps the editor on the same
@@ -234,12 +257,23 @@ export class BackendDocStore implements DocStore {
   }
 
   async save(): Promise<MethodResult<'doc.save'> | null> {
+    return this.saveWith({});
+  }
+
+  async saveTo(path: string, force?: boolean): Promise<MethodResult<'doc.save'> | null> {
+    return this.saveWith({
+      path,
+      ...(force === undefined ? {} : { force }),
+    });
+  }
+
+  private async saveWith(options: SaveOptions): Promise<MethodResult<'doc.save'> | null> {
     const backend = this.requireBackend();
     const docId = this.requireDocId();
     this.set({ busy: true, error: null });
     try {
-      const result = await backend['doc.save']({ docId });
-      this.set({ busy: false, dirty: false, issues: result.issues });
+      const result = await backend['doc.save']({ docId, ...options });
+      this.set({ busy: false, dirty: false, issues: result.issues, path: result.path });
       return result;
     } catch (error) {
       this.set({ busy: false, error: messageOf(error) });
@@ -259,12 +293,13 @@ export class BackendDocStore implements DocStore {
       snapshot: { seq: number; package: PackageJson };
       warnings?: Issue[];
     }>,
+    path: string | null = null,
   ): Promise<boolean> {
     this.set({ busy: true, error: null });
     try {
       const opened = await open();
       const tree = await this.loadTree(this.requireBackend(), opened.docId);
-      this.replaceDocument(opened.docId, opened.snapshot, tree, opened.warnings ?? [], false);
+      this.replaceDocument(opened.docId, opened.snapshot, tree, opened.warnings ?? [], false, path);
       this.set({ busy: false });
       return true;
     } catch (error) {
@@ -312,10 +347,12 @@ export class BackendDocStore implements DocStore {
     tree: TreeNode | null,
     issues: readonly Issue[],
     dirty: boolean,
+    path: string | null,
   ): void {
     this.set({
       docId,
       snapshot: snapshot.package,
+      path,
       tree,
       seq: snapshot.seq,
       selectedId: this.reselect(snapshot.package, null),
