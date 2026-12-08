@@ -22,7 +22,8 @@
 
 .sound,
 .loading,
-.missing {
+.missing,
+.broken {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -34,4 +35,8 @@
 
 .missing {
   color: var(--danger);
+}
+
+.broken {
+  color: var(--muted);
 }

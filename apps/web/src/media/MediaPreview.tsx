@@ -4,6 +4,7 @@ import type { MediaCategory } from '@siqraft/core';
 import { base64ToBytes } from '../backend/base64.js';
 import type { UiBackend } from '../backend/types.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { KIND_BY_CATEGORY } from './media-utils.js';
 import styles from './MediaPreview.module.css';
 
@@ -31,14 +32,17 @@ export function MediaPreview({
   missingLabel,
   testId,
 }: MediaPreviewProps) {
+  const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [broken, setBroken] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
     setUrl(null);
     setFailed(false);
+    setBroken(false);
 
     if (category === undefined || name === '') {
       setFailed(true);
@@ -78,11 +82,16 @@ export function MediaPreview({
 
   const kind = category === undefined ? undefined : KIND_BY_CATEGORY[category];
 
-  if (failed) {
+  if (failed || broken) {
     return (
-      <span className={styles.missing} data-testid={testId}>
+      <span
+        className={failed ? styles.missing : styles.broken}
+        data-testid={testId}
+        role="img"
+        aria-label={failed ? missingLabel : t('mediaPreviewFailed')}
+      >
         <Icon name={kind === 'audio' ? 'sound' : kind === 'video' ? 'video' : 'image'} size={22} />
-        {missingLabel === undefined ? null : <span>{missingLabel}</span>}
+        <span>{failed ? missingLabel : t('mediaPreviewFailed')}</span>
       </span>
     );
   }
@@ -96,7 +105,15 @@ export function MediaPreview({
   }
 
   if (kind === 'image') {
-    return <img className={styles.image} src={url} alt={name} data-testid={testId} />;
+    return (
+      <img
+        className={styles.image}
+        src={url}
+        alt=""
+        data-testid={testId}
+        onError={() => setBroken(true)}
+      />
+    );
   }
 
   if (kind === 'audio') {
@@ -108,7 +125,14 @@ export function MediaPreview({
       );
     }
     return (
-      <audio className={styles.audio} src={url} controls preload="metadata" data-testid={testId} />
+      <audio
+        className={styles.audio}
+        src={url}
+        controls
+        preload="metadata"
+        data-testid={testId}
+        onError={() => setBroken(true)}
+      />
     );
   }
 
@@ -121,7 +145,14 @@ export function MediaPreview({
       );
     }
     return (
-      <video className={styles.video} src={url} controls preload="metadata" data-testid={testId} />
+      <video
+        className={styles.video}
+        src={url}
+        controls
+        preload="metadata"
+        data-testid={testId}
+        onError={() => setBroken(true)}
+      />
     );
   }
 

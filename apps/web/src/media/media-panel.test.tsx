@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useSyncExternalStore } from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MediaListItem } from '@siqraft/core';
@@ -12,6 +12,17 @@ import { BackendDocStore } from '../store/store.js';
 import { EditorPane } from '../editor/EditorPane.js';
 import { questionContentItems } from '../editor/helpers.js';
 import { MediaPanel } from './MediaPanel.js';
+import { MediaPreview } from './MediaPreview.js';
+
+// jsdom has no object-URL implementation; previews only need a stable string.
+Object.defineProperty(URL, 'createObjectURL', {
+  configurable: true,
+  value: () => 'blob:test',
+});
+Object.defineProperty(URL, 'revokeObjectURL', {
+  configurable: true,
+  value: () => undefined,
+});
 
 interface Harness {
   readonly backend: InProcessBackend;
@@ -200,6 +211,79 @@ describe('MediaPanel', () => {
     expect(remove.disabled).toBe(true);
     expect(remove.title).toContain('используется');
     expect((await mediaList(harness)).map((file) => file.name)).toEqual(['prague.png']);
+  });
+
+  it('shows the category icon when an image cannot be decoded', async () => {
+    const harness = await setup();
+    await addMedia(harness, 'broken.png');
+
+    render(
+      <I18nProvider>
+        <PanelHarness harness={harness} />
+      </I18nProvider>,
+    );
+    await screen.findByTestId('media-card-Images-broken.png');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('media-preview-Images-broken.png').tagName).toBe('IMG');
+    });
+    fireEvent.error(screen.getByTestId('media-preview-Images-broken.png'));
+
+    await waitFor(() => {
+      const preview = screen.getByTestId('media-preview-Images-broken.png');
+      expect(preview.tagName).toBe('SPAN');
+      expect(preview.textContent).toContain('не удалось показать');
+      expect(preview.querySelector('img')).toBeNull();
+    });
+  });
+
+  it('shows the category icon when audio or video cannot be decoded', async () => {
+    const harness = await setup();
+    await harness.backend['media.add']({
+      docId: harness.docId,
+      category: 'Audio',
+      name: 'broken.mp3',
+      base64: 'AAAA',
+    });
+    await harness.backend['media.add']({
+      docId: harness.docId,
+      category: 'Video',
+      name: 'broken.mp4',
+      base64: 'AAAA',
+    });
+
+    render(
+      <I18nProvider>
+        <MediaPreview
+          backend={harness.backend}
+          docId={harness.docId}
+          category="Audio"
+          name="broken.mp3"
+          testId="audio-preview"
+        />
+        <MediaPreview
+          backend={harness.backend}
+          docId={harness.docId}
+          category="Video"
+          name="broken.mp4"
+          testId="video-preview"
+        />
+      </I18nProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('audio-preview').tagName).toBe('AUDIO');
+      expect(screen.getByTestId('video-preview').tagName).toBe('VIDEO');
+    });
+    fireEvent.error(screen.getByTestId('audio-preview'));
+    fireEvent.error(screen.getByTestId('video-preview'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('audio-preview').tagName).toBe('SPAN');
+      expect(screen.getByTestId('video-preview').tagName).toBe('SPAN');
+      expect(screen.getByTestId('audio-preview').textContent).toContain('не удалось показать');
+      expect(screen.getByTestId('video-preview').textContent).toContain('не удалось показать');
+    });
   });
 
   it('marks unused files and shows missing references', async () => {
