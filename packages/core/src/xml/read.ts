@@ -14,9 +14,9 @@ import type { ReadXmlContext, ReadXmlInput, ReadXmlResult, XmlWarning } from './
 
 /**
  * Read `content.xml` (plus optional v4 `Texts/*.xml`) into the package model.
+ * v4 input is upgraded to v5 while reading (content-xml.md §9, ticket C03).
  *
- * @throws {SiqReadError} on DTD, unsupported encoding/version, v4 input (C03) or
- * malformed XML.
+ * @throws {SiqReadError} on DTD, unsupported encoding/version or malformed XML.
  */
 export function readContentXml(input: ReadXmlInput, ctx: ReadXmlContext): ReadXmlResult {
   const contentRoot = parseXml(input.contentXml);
