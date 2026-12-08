@@ -9,7 +9,15 @@ import {
 } from '@siqraft/core';
 
 import { toPackageJson } from '../backend/package-json.js';
-import { authorKind, groupHistory, refLabel, refNodeId } from './model.js';
+import {
+  agentName,
+  authorKind,
+  changeSummary,
+  groupHistory,
+  opTitleKey,
+  refLabel,
+  refNodeId,
+} from './model.js';
 
 function createdId(ref: CreatedRef | undefined): string {
   if (ref === undefined || !('id' in ref)) {
@@ -70,13 +78,45 @@ describe('history model', () => {
     expect(authorKind('user')).toBe('user');
     expect(authorKind('cli')).toBe('cli');
     expect(authorKind('agent:test')).toBe('agent');
+    expect(agentName('agent:claude-code')).toBe('Claude Code');
+    expect(agentName('agent:test')).toBe('test');
   });
 
   it('resolves node ids and paths to display labels', () => {
-    expect(refLabel(pkg, { id: questionId })).toBe('r1.t1.q1');
+    expect(refLabel(pkg, { id: questionId })).toBe('Round / Theme / 100');
     expect(refLabel(pkg, { path: 'r1.t1' })).toBe('r1.t1');
     expect(refNodeId(pkg, { path: 'r1.t1.q1' })).toBe(questionId);
     expect(refNodeId(pkg, { path: 'r1' })).toBe(roundId);
     expect(refNodeId(pkg, { path: 'pkg' })).toBe(pkg.id);
+  });
+
+  it('maps operations to human titles and cheap before/after summaries', () => {
+    expect(opTitleKey('question.setPrice')).toBe('opQuestionSetPrice');
+    expect(opTitleKey('round.rename')).toBe('opRoundRename');
+    expect(opTitleKey('_question.set')).toBe('historyChangeQuestion');
+    expect(opTitleKey('custom.op')).toBeNull();
+
+    const price: JournalEntry = {
+      seq: 1,
+      group: 'g1',
+      author: 'user',
+      changed: [{ id: questionId }],
+      call: { op: 'question.setPrice', params: { question: { id: questionId }, price: 300 } },
+      inverse: {
+        op: '_question.set',
+        params: { question: { id: questionId }, value: { price: 200 } },
+      },
+    };
+    expect(changeSummary(price)).toBe('200 → 300');
+
+    const rename: JournalEntry = {
+      seq: 2,
+      group: 'g2',
+      author: 'user',
+      changed: [{ id: themeId }],
+      call: { op: 'theme.rename', params: { theme: { id: themeId }, name: 'Новая' } },
+      inverse: { op: 'theme.rename', params: { theme: { id: themeId }, name: 'Старая' } },
+    };
+    expect(changeSummary(rename)).toBe('Старая → Новая');
   });
 });

@@ -7,15 +7,20 @@ import type {
   SearchMatch,
   TreeNode,
 } from '@siqraft/core';
-import type { MethodResult, PackageJson } from '@siqraft/protocol';
+import type { MethodParams, MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { bytesToBase64 } from '../backend/base64.js';
-import type { UiBackend } from '../backend/types.js';
+import { BackendError, type UiBackend } from '../backend/types.js';
 import { findNode, firstNodeId, type SelectedNode } from './nodes.js';
+
+/** Everything in `doc.save` except the document id. */
+export type SaveOptions = Omit<MethodParams<'doc.save'>, 'docId'>;
 
 export interface DocState {
   readonly docId: string | null;
   readonly snapshot: PackageJson | null;
+  /** Absolute `.siq` path once the document has one (Desktop/Local modes). */
+  readonly path: string | null;
   /** The `tree` query result for the current snapshot (C12). */
   readonly tree: TreeNode | null;
   readonly seq: number;
@@ -24,16 +29,25 @@ export interface DocState {
   readonly history: readonly JournalEntry[];
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** When the issues above were produced; `null` before the first check. */
+  readonly validatedAt: Date | null;
   readonly dirty: boolean;
   readonly busy: boolean;
   readonly error: string | null;
 }
+
+export type SaveOutcome =
+  | { readonly kind: 'saved'; readonly result: MethodResult<'doc.save'> }
+  | { readonly kind: 'validation'; readonly issues: readonly Issue[] }
+  | { readonly kind: 'changedOnDisk' }
+  | { readonly kind: 'failed'; readonly message: string };
 
 export interface DocStore {
   getState(): DocState;
   subscribe(listener: () => void): () => void;
   attach(backend: UiBackend): void;
   openBytes(bytes: Uint8Array, name: string): Promise<boolean>;
+  openPath(path: string): Promise<boolean>;
   openListed(): Promise<boolean>;
   newPackage(): Promise<boolean>;
   apply(call: OpCall, group?: string): Promise<boolean>;
@@ -47,12 +61,16 @@ export interface DocStore {
   mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
   save(): Promise<MethodResult<'doc.save'> | null>;
+  saveTo(path: string, force?: boolean): Promise<MethodResult<'doc.save'> | null>;
+  /** Save with the D07 validation block and confirmation outcome. */
+  saveChecked(options?: SaveOptions): Promise<SaveOutcome>;
   clearError(): void;
 }
 
 const INITIAL: DocState = {
   docId: null,
   snapshot: null,
+  path: null,
   tree: null,
   seq: 0,
   selectedId: null,
@@ -60,6 +78,7 @@ const INITIAL: DocState = {
   history: [],
   canUndo: false,
   canRedo: false,
+  validatedAt: null,
   dirty: false,
   busy: false,
   error: null,
@@ -102,7 +121,7 @@ export class BackendDocStore implements DocStore {
       }),
       backend.on('doc.saved', (event) => {
         if (event.docId === this.state.docId) {
-          this.set({ dirty: false });
+          this.set({ dirty: false, path: event.path });
         }
       }),
     ];
@@ -112,6 +131,10 @@ export class BackendDocStore implements DocStore {
     return this.load(() =>
       this.requireBackend()['doc.open']({ bytes: bytesToBase64(bytes), name }),
     );
+  }
+
+  async openPath(path: string): Promise<boolean> {
+    return this.load(() => this.requireBackend()['doc.open']({ path }), path);
   }
 
   /**
@@ -140,7 +163,15 @@ export class BackendDocStore implements DocStore {
         this.loadTree(backend, entry.docId),
         backend['doc.history']({ docId: entry.docId }),
       ]);
-      this.replaceDocument(entry.docId, snapshot, tree, [], entry.dirty, history);
+      this.replaceDocument(
+        entry.docId,
+        snapshot,
+        tree,
+        [],
+        entry.dirty,
+        entry.path ?? null,
+        history,
+      );
       return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
@@ -292,23 +323,74 @@ export class BackendDocStore implements DocStore {
     this.set({ busy: true, error: null });
     try {
       const issues = await backend['doc.validate']({ docId });
-      this.set({ issues, busy: false });
+      this.set({ issues, validatedAt: new Date(), busy: false });
     } catch (error) {
       this.set({ busy: false, error: messageOf(error) });
     }
   }
 
   async save(): Promise<MethodResult<'doc.save'> | null> {
+    return this.saveResult({});
+  }
+
+  async saveTo(path: string, force?: boolean): Promise<MethodResult<'doc.save'> | null> {
+    return this.saveResult({
+      path,
+      ...(force === undefined ? {} : { force }),
+    });
+  }
+
+  /**
+   * Checks the package before writing (INV-G3). Without `force` the UI must
+   * confirm any errors first; a server-side `doc.hasErrors` is treated the
+   * same way, so an outdated panel cannot hide the block.
+   */
+  async saveChecked(options: SaveOptions = {}): Promise<SaveOutcome> {
+    return this.saveOutcome(options, true);
+  }
+
+  private async saveResult(options: SaveOptions): Promise<MethodResult<'doc.save'> | null> {
+    const outcome = await this.saveOutcome(options, false);
+    return outcome.kind === 'saved' ? outcome.result : null;
+  }
+
+  private async saveOutcome(options: SaveOptions, check: boolean): Promise<SaveOutcome> {
     const backend = this.requireBackend();
     const docId = this.requireDocId();
     this.set({ busy: true, error: null });
     try {
-      const result = await backend['doc.save']({ docId });
-      this.set({ busy: false, dirty: false, issues: result.issues });
-      return result;
+      if (check && options.force !== true) {
+        const issues = await this.readIssues(backend, docId);
+        this.set({ issues, validatedAt: new Date() });
+        if (issues.some((issue) => issue.severity === 'error')) {
+          this.set({ busy: false });
+          return { kind: 'validation', issues };
+        }
+      }
+
+      const result = await backend['doc.save']({ docId, ...options });
+      this.set({
+        busy: false,
+        dirty: false,
+        issues: result.issues,
+        validatedAt: new Date(),
+        path: result.path,
+      });
+      return { kind: 'saved', result };
     } catch (error) {
-      this.set({ busy: false, error: messageOf(error) });
-      return null;
+      const code = error instanceof BackendError ? error.code : '';
+      if (code === 'doc.hasErrors') {
+        const issues = await this.readIssues(backend, docId);
+        this.set({ busy: false, issues, validatedAt: new Date() });
+        return { kind: 'validation', issues };
+      }
+      if (code === 'doc.changedOnDisk') {
+        this.set({ busy: false });
+        return { kind: 'changedOnDisk' };
+      }
+      const message = messageOf(error);
+      this.set({ busy: false, error: message });
+      return { kind: 'failed', message };
     }
   }
 
@@ -324,12 +406,13 @@ export class BackendDocStore implements DocStore {
       snapshot: { seq: number; package: PackageJson };
       warnings?: Issue[];
     }>,
+    path: string | null = null,
   ): Promise<boolean> {
     this.set({ busy: true, error: null });
     try {
       const opened = await open();
       const tree = await this.loadTree(this.requireBackend(), opened.docId);
-      this.replaceDocument(opened.docId, opened.snapshot, tree, opened.warnings ?? [], false);
+      this.replaceDocument(opened.docId, opened.snapshot, tree, opened.warnings ?? [], false, path);
       this.set({ busy: false });
       return true;
     } catch (error) {
@@ -382,11 +465,13 @@ export class BackendDocStore implements DocStore {
     tree: TreeNode | null,
     issues: readonly Issue[],
     dirty: boolean,
+    path: string | null,
     history: readonly JournalEntry[] = [],
   ): void {
     this.set({
       docId,
       snapshot: snapshot.package,
+      path,
       tree,
       seq: snapshot.seq,
       selectedId: this.reselect(snapshot.package, null),
@@ -398,6 +483,15 @@ export class BackendDocStore implements DocStore {
       error: null,
     });
     this.redoDepth = 0;
+  }
+
+  /** Validation issues for the panel; a failed query keeps the old list. */
+  private async readIssues(backend: UiBackend, docId: string): Promise<readonly Issue[]> {
+    try {
+      return await backend['doc.validate']({ docId });
+    } catch {
+      return this.state.issues;
+    }
   }
 
   /** Reads the C12 `tree` query; a failed query clears the panel data. */

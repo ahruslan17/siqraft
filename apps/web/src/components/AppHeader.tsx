@@ -19,6 +19,8 @@ export interface AppHeaderProps {
   readonly onToggleHistory: () => void;
   readonly onValidate: () => void;
   readonly onToggleTheme: () => void;
+  readonly mediaActive: boolean;
+  readonly onMedia: () => void;
 }
 
 function fileTitle(pkg: PackageJson, fallback: string): string {
@@ -56,6 +58,8 @@ export function AppHeader({
   onToggleHistory,
   onValidate,
   onToggleTheme,
+  mediaActive,
+  onMedia,
 }: AppHeaderProps) {
   const { t, lang, count, issueText, setLang } = useT();
   const pkg = doc?.snapshot ?? null;
@@ -148,6 +152,17 @@ export function AppHeader({
           <button type="button" className={ui.btn} onClick={onSave} disabled={doc?.busy === true}>
             <Icon name="save" size={13} />
             {t('save')}
+          </button>
+        ) : null}
+        {pkg !== null ? (
+          <button
+            type="button"
+            className={mediaActive ? ui.btnPrimary : ui.btn}
+            onClick={onMedia}
+            data-testid="show-media"
+          >
+            <Icon name="image" size={13} />
+            {t('media')}
           </button>
         ) : null}
         {pkg !== null ? (

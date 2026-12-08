@@ -194,6 +194,8 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
       return { name: params.name };
     },
 
+    'agent.profiles': () => notAvailable(),
+    'agent.saveCustom': () => notAvailable(),
     'agent.list': () => notAvailable(),
     'agent.start': () => notAvailable(),
     'agent.prompt': () => notAvailable(),

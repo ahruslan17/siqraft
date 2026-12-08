@@ -7,10 +7,12 @@ import { useT } from '../i18n/index.js';
 import ui from '../styles/ui.module.css';
 import styles from './HistoryPanel.module.css';
 import {
+  agentName,
+  changeSummary,
   changedLabels,
   groupHistory,
+  opTitleKey,
   refNodeId,
-  type HistoryAuthorKind,
   type HistoryGroup,
 } from './model.js';
 
@@ -22,9 +24,11 @@ export interface HistoryPanelProps {
   readonly onRevertGroup: (group: string) => Promise<boolean>;
 }
 
-type Filter = HistoryAuthorKind | 'all';
-
-const FILTERS: readonly Filter[] = ['all', 'user', 'agent', 'cli'];
+interface FilterOption {
+  readonly key: string;
+  readonly label: string;
+  readonly test: (group: HistoryGroup) => boolean;
+}
 
 function firstNodeId(pkg: PackageJson, group: HistoryGroup): string | null {
   for (const entry of group.entries) {
@@ -38,14 +42,21 @@ function firstNodeId(pkg: PackageJson, group: HistoryGroup): string | null {
   return null;
 }
 
-function entryText(pkg: PackageJson, entry: JournalEntry): string {
-  const labels = changedLabels(pkg, entry);
-  const op = entry.call.op.startsWith('_') ? entry.call.op.slice(1) : entry.call.op;
-  return labels.length === 0 ? op : `${op} → ${labels.join(', ')}`;
+function authorLabel(author: string, user: string): string {
+  return author === 'user' ? user : author === 'cli' ? 'CLI' : agentName(author);
 }
 
-function authorLabel(author: string, user: string): string {
-  return author === 'user' ? user : author;
+type Translate = ReturnType<typeof useT>['t'];
+
+function entryTitle(t: Translate, entry: JournalEntry): string {
+  const key = opTitleKey(entry.call.op);
+  return key === null ? entry.call.op : t(key);
+}
+
+function entryLine(t: Translate, pkg: PackageJson, entry: JournalEntry): string {
+  const labels = changedLabels(pkg, entry);
+  const title = entryTitle(t, entry);
+  return labels.length === 0 ? title : `${title} · ${labels.join(', ')}`;
 }
 
 export function HistoryPanel({
@@ -56,15 +67,29 @@ export function HistoryPanel({
   onRevertGroup,
 }: HistoryPanelProps) {
   const { t, lang } = useT();
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState('all');
   const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
   const [pending, setPending] = useState<string | null>(null);
   const times = useRef(new Map<number, string>());
   const groups = useMemo(() => groupHistory(history), [history]);
-  const visible = useMemo(
-    () => (filter === 'all' ? groups : groups.filter((group) => group.kind === filter)),
-    [filter, groups],
-  );
+  const filters = useMemo<readonly FilterOption[]>(() => {
+    const agents = [
+      ...new Set(groups.filter((group) => group.kind === 'agent').map((group) => group.author)),
+    ];
+    return [
+      { key: 'all', label: t('historyAllAuthors'), test: () => true },
+      ...agents.map((author) => ({
+        key: `agent:${author}`,
+        label: agentName(author),
+        test: (group: HistoryGroup) => group.author === author,
+      })),
+      { key: 'cli', label: 'CLI', test: (group: HistoryGroup) => group.kind === 'cli' },
+    ];
+  }, [groups, t]);
+  const visible = useMemo(() => {
+    const selected = filters.find((option) => option.key === filter) ?? filters[0];
+    return selected === undefined ? groups : groups.filter(selected.test);
+  }, [filter, filters, groups]);
 
   const timeOf = (seq: number): string => {
     const known = times.current.get(seq);
@@ -91,19 +116,6 @@ export function HistoryPanel({
     }
   };
 
-  const filterLabel = (value: Filter): string => {
-    switch (value) {
-      case 'all':
-        return t('historyAll');
-      case 'user':
-        return t('historyUser');
-      case 'agent':
-        return t('historyAgent');
-      case 'cli':
-        return t('historyCli');
-    }
-  };
-
   const date = new Date().toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US');
 
   return (
@@ -115,15 +127,15 @@ export function HistoryPanel({
           <span className={styles.date}>{date}</span>
         </div>
         <div className={ui.seg} role="group" aria-label={t('historyFilter')}>
-          {FILTERS.map((value) => (
+          {filters.map((option) => (
             <button
-              key={value}
+              key={option.key}
               type="button"
-              className={filter === value ? ui.isActive : ''}
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
+              className={filter === option.key ? ui.isActive : ''}
+              aria-pressed={filter === option.key}
+              onClick={() => setFilter(option.key)}
             >
-              {filterLabel(value)}
+              {option.label}
             </button>
           ))}
         </div>
@@ -151,7 +163,14 @@ export function HistoryPanel({
                     ? isAgent
                       ? t('historyAgentTurn')
                       : t('historyGroup', { count: group.entries.length })
-                    : entryText(pkg, first);
+                    : entryTitle(t, first);
+              const labels = first === undefined ? [] : changedLabels(pkg, first);
+              const summary = first === undefined ? null : changeSummary(first);
+              const nodeLine = group.entries.length === 1 ? labels.join(', ') : '';
+              const detail =
+                group.entries.length > 1
+                  ? t('historyChanges', { count: group.entries.length })
+                  : (summary ?? t('historyChanges', { count: 1 }));
               const isReverted = reverted.has(group.id);
               const select = (): void => {
                 if (selectable !== null) {
@@ -191,14 +210,15 @@ export function HistoryPanel({
                           {group.entries.map((entry) => (
                             <li key={entry.seq}>
                               <span className={styles.dot}>·</span>
-                              <span>{entryText(pkg, entry)}</span>
+                              <span>{entryLine(t, pkg, entry)}</span>
                             </li>
                           ))}
                         </ul>
                       ) : (
-                        <span className={styles.sub}>
-                          {t('historyChanges', { count: group.entries.length })}
-                        </span>
+                        <>
+                          {nodeLine === '' ? null : <span className={styles.sub}>{nodeLine}</span>}
+                          <span className={styles.sub}>{detail}</span>
+                        </>
                       )}
                     </span>
                   </div>

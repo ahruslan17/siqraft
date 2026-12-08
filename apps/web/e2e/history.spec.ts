@@ -113,17 +113,17 @@ async function seedAgentTurn(page: Page, questionIndex: number): Promise<void> {
       return 'no document';
     }
 
-    const group = doc.beginGroup('agent:test', 'demo turn');
+    const group = doc.beginGroup('agent:claude-code', 'demo turn');
     doc.apply(
       { op: 'question.setPrice', params: { question: { id: question.id }, price: 450 } },
-      { author: 'agent:test', group },
+      { author: 'agent:claude-code', group },
     );
     doc.apply(
       {
         op: 'question.setInfo',
         params: { node: { id: question.id }, comments: 'Проверено агентом' },
       },
-      { author: 'agent:test', group },
+      { author: 'agent:claude-code', group },
     );
     doc.endGroup(group);
     return 'ok';
@@ -183,7 +183,7 @@ async function openHistoryWithEdits(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Развернуть' })).toBeVisible();
   await page.getByTestId('history-button').click();
   await expect(page.getByTestId('history-panel')).toBeVisible();
-  await expect(page.getByTestId(/history-group-/u).first()).toContainText('agent:test');
+  await expect(page.getByTestId(/history-group-/u).first()).toContainText('Claude Code');
 }
 
 test('undo and redo with hotkeys and the history panel, light theme', async ({ page }) => {

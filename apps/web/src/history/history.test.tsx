@@ -217,9 +217,10 @@ describe('HistoryPanel', () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText('agent:test')).toBeTruthy();
+    expect(screen.getAllByText('test').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Пользователь').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/round\.rename/u).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/r1/u).length).toBeGreaterThan(0);
+    expect(screen.getByText('Все авторы')).toBeTruthy();
+    expect(screen.getAllByText(/Переименован раунд/u).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Раунд/u).length).toBeGreaterThan(0);
   });
 });
