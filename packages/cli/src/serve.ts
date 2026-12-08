@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
-import { createServer, defaultDataDir } from '@siqraft/server';
 import { Command } from 'commander';
 
 import { CliError } from './errors.js';
@@ -23,6 +22,9 @@ export function createServeCommand(): Command {
     .option('--no-open', 'do not open the system browser')
     .action(async (file: string | undefined, options: ServeOptions) => {
       const port = parsePort(options.port);
+      // Loaded on demand: @siqraft/server pulls in ws and the ACP SDK, which
+      // would otherwise slow down every other CLI invocation.
+      const { createServer, defaultDataDir } = await import('@siqraft/server');
       const running = await createServer({
         dataDir: defaultDataDir(),
         port,

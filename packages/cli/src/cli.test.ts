@@ -168,7 +168,10 @@ describe('siqraft CLI', () => {
     expect(parseJson(json)).toMatchSnapshot('stats-json');
   });
 
-  it('validates with localized issues and exit code 1 on errors', async () => {
+  // Each case spawns the CLI a few times; keeping them as separate tests keeps
+  // every test well below the default 5 s timeout instead of accumulating
+  // dozens of cold starts in a single test.
+  it('validates with localized issues', async () => {
     const json = await run(['validate', FIXTURE, '--json']);
     expect(json.code).toBe(0);
     expect(parseJson(json)).toMatchSnapshot('validate-json');
@@ -180,7 +183,9 @@ describe('siqraft CLI', () => {
     const en = await run(['validate', FIXTURE, '--lang', 'en']);
     expect(en.code).toBe(0);
     expect(en.stdout).toContain('warning:');
+  });
 
+  it('derives the language from LANG and rejects unsupported --lang', async () => {
     const fromRuLang = await run(['validate', FIXTURE], { env: { LANG: 'ru_RU.UTF-8' } });
     expect(fromRuLang.stdout).toContain('предупреждение');
 
@@ -218,50 +223,59 @@ describe('siqraft CLI', () => {
         expect.objectContaining({ code: 'package.noPlayableQuestions', severity: 'error' }),
       ]),
     );
+  });
 
+  it('names packages and refuses to overwrite without --force', async () => {
     const human = await run(['new', 'named.siq', '--name', 'Пакет'], { cwd: dir });
     expect(human.code).toBe(0);
     expect(human.stdout).toContain('Создан пакет named.siq');
 
-    const existing = await run(['new', 'created.siq', '--json'], { cwd: dir });
+    const existing = await run(['new', 'named.siq', '--json'], { cwd: dir });
     expect(existing.code).toBe(2);
     expect(parseJson<ErrorBody>(existing).error.code).toBe('output.exists');
 
-    const forced = await run(['new', 'created.siq', '--force', '--json'], { cwd: dir });
+    const forced = await run(['new', 'named.siq', '--force', '--json'], { cwd: dir });
     expect(forced.code).toBe(0);
     expect(parseJson<{ ok: boolean; name: string }>(forced)).toMatchObject({
       ok: true,
-      name: 'created',
+      name: 'named',
     });
   });
 
-  it('runs every read command on a package created by new', async () => {
-    const created = await run(['new', 'commands.siq', '--json'], { cwd: dir });
-    expect(created.code).toBe(0);
+  const readCommands: ReadonlyArray<{ readonly name: string; readonly args: readonly string[] }> = [
+    { name: 'info', args: [] },
+    { name: 'tree', args: ['--depth', '1'] },
+    { name: 'show', args: ['pkg'] },
+    { name: 'search', args: ['anything'] },
+    { name: 'media', args: [] },
+    { name: 'stats', args: [] },
+  ];
 
-    const commands: ReadonlyArray<readonly string[]> = [
-      ['info', 'commands.siq'],
-      ['tree', 'commands.siq', '--depth', '1'],
-      ['show', 'commands.siq', 'pkg'],
-      ['search', 'commands.siq', 'anything'],
-      ['media', 'commands.siq'],
-      ['stats', 'commands.siq'],
-    ];
+  for (const command of readCommands) {
+    it(`runs ${command.name} on a package created by new`, async () => {
+      const file = `${command.name}-created.siq`;
+      const created = await run(['new', file, '--json'], { cwd: dir });
+      expect(created.code).toBe(0);
 
-    for (const command of commands) {
-      const human = await run(command, { cwd: dir });
-      expect(human.code, command.join(' ')).toBe(0);
-      const json = await run([...command, '--json'], { cwd: dir });
-      expect(json.code, `${command.join(' ')} --json`).toBe(0);
-    }
+      const human = await run([command.name, file, ...command.args], { cwd: dir });
+      expect(human.code, command.name).toBe(0);
+      const json = await run([command.name, file, ...command.args, '--json'], { cwd: dir });
+      expect(json.code, `${command.name} --json`).toBe(0);
+    });
+  }
 
-    for (const lang of ['ru', 'en']) {
-      const validate = await run(['validate', 'commands.siq', '--lang', lang], { cwd: dir });
+  for (const lang of ['ru', 'en']) {
+    it(`validates a package created by new with --lang ${lang}`, async () => {
+      const file = `validate-${lang}.siq`;
+      const created = await run(['new', file, '--json'], { cwd: dir });
+      expect(created.code).toBe(0);
+
+      const validate = await run(['validate', file, '--lang', lang], { cwd: dir });
       expect(validate.code, `validate --lang ${lang}`).toBe(1);
-      const validateJson = await run(['validate', 'commands.siq', '--json'], { cwd: dir });
+      const validateJson = await run(['validate', file, '--json'], { cwd: dir });
       expect(validateJson.code).toBe(1);
-    }
-  });
+    });
+  }
 
   it('uses exit code 3 for read errors', async () => {
     const missing = await run(['info', join(dir, 'missing.siq'), '--json']);
