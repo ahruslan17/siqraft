@@ -75,6 +75,24 @@ export interface ChatError {
   readonly detail: string | null;
 }
 
+/** One option an agent offers in a `session/request_permission` request. */
+export type PermissionOptionView = EventParams<'agent.permission'>['options'][number];
+
+/** A permission request, flattened for the dialog. */
+export interface PermissionRequestView {
+  readonly sessionId: string;
+  readonly requestId: string;
+  /** Tool name or another short call title. */
+  readonly toolName: string;
+  /** Compact JSON of the raw tool input, already formatted for display. */
+  readonly argumentsText: string | null;
+  /** Human-readable description from the agent, when it sent one. */
+  readonly description: string | null;
+  readonly options: readonly PermissionOptionView[];
+  /** UI clock value used for the countdown; the server owns the real timeout. */
+  readonly receivedAt: number;
+}
+
 export interface ChatState {
   readonly profiles: readonly AgentProfileView[];
   readonly profilesLoaded: boolean;
@@ -83,6 +101,8 @@ export interface ChatState {
   readonly status: ChatStatus;
   readonly error: ChatError | null;
   readonly items: readonly ChatItem[];
+  /** Permission requests waiting for an answer, oldest first. */
+  readonly permissions: readonly PermissionRequestView[];
   /** Web mode has no server, so agent methods answer with a fixed notice. */
   readonly unavailable: boolean;
 }
@@ -97,8 +117,14 @@ export interface ChatBackend {
   'agent.start'(params: MethodParams<'agent.start'>): Promise<MethodResult<'agent.start'>>;
   'agent.prompt'(params: MethodParams<'agent.prompt'>): Promise<MethodResult<'agent.prompt'>>;
   'agent.cancel'(params: MethodParams<'agent.cancel'>): Promise<MethodResult<'agent.cancel'>>;
+  'agent.permission.answer'(
+    params: MethodParams<'agent.permission.answer'>,
+  ): Promise<MethodResult<'agent.permission.answer'>>;
   'agent.stop'(params: MethodParams<'agent.stop'>): Promise<MethodResult<'agent.stop'>>;
-  on<E extends 'agent.update'>(event: E, handler: EventHandlers[E]): () => void;
+  on<E extends 'agent.update' | 'agent.permission'>(
+    event: E,
+    handler: EventHandlers[E],
+  ): () => void;
 }
 
 export type AgentUpdateParams = EventParams<'agent.update'>;

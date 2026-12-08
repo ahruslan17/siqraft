@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import type { MethodParams } from '@siqraft/protocol';
+import type { EventParams, MethodParams } from '@siqraft/protocol';
 
 import { BackendError } from '../backend/types.js';
+import { allowOption, denyOption, permissionRequestView } from './permission/permission.js';
 import type {
   AgentProfileView,
   AgentSessionUpdate,
@@ -10,6 +11,7 @@ import type {
   ChatItem,
   ChatNodeRef,
   ChatState,
+  PermissionRequestView,
   PlanEntryView,
   PlanStatus,
   ToolStatus,
@@ -23,6 +25,7 @@ const INITIAL: ChatState = {
   status: 'loading',
   error: null,
   items: [],
+  permissions: [],
   unavailable: false,
 };
 
@@ -118,9 +121,12 @@ function profileById(
 export class ChatStore {
   private state: ChatState = INITIAL;
   private readonly listeners = new Set<() => void>();
-  private readonly unsubscribe: () => void;
+  private readonly unsubscribeUpdate: () => void;
+  private readonly unsubscribePermission: () => void;
   /** Prompt text that the agent may echo as `user_message_chunk`. */
   private promptEcho: string | null = null;
+  /** "Always allow" lasts for the current agent session only. */
+  private autoAllow = false;
   private nextItemId = 1;
 
   constructor(private readonly backend: ChatBackend) {
@@ -129,11 +135,17 @@ export class ChatStore {
       status: backend.kind === 'inprocess' ? 'idle' : 'loading',
       unavailable: backend.kind === 'inprocess',
     };
-    this.unsubscribe = backend.on('agent.update', (event) => {
+    this.unsubscribeUpdate = backend.on('agent.update', (event) => {
       if (event.sessionId !== this.state.sessionId) {
         return;
       }
       this.applyUpdate(event.update);
+    });
+    this.unsubscribePermission = backend.on('agent.permission', (event) => {
+      if (event.sessionId !== this.state.sessionId) {
+        return;
+      }
+      this.applyPermission(event);
     });
   }
 
@@ -147,7 +159,8 @@ export class ChatStore {
   };
 
   dispose(): void {
-    this.unsubscribe();
+    this.unsubscribeUpdate();
+    this.unsubscribePermission();
     this.listeners.clear();
   }
 
@@ -215,7 +228,14 @@ export class ChatStore {
     }
 
     this.promptEcho = null;
-    this.set({ status: 'starting', sessionId: null, items: [], error: null });
+    this.autoAllow = false;
+    this.set({
+      status: 'starting',
+      sessionId: null,
+      items: [],
+      permissions: [],
+      error: null,
+    });
     try {
       const { sessionId } = await this.backend['agent.start']({
         profileId: profile.id,
@@ -266,9 +286,90 @@ export class ChatStore {
     }
     try {
       await this.backend['agent.cancel']({ sessionId });
+      // A cancelled turn drops its pending permission requests.
+      this.set({ permissions: [] });
     } catch (error) {
       this.set({ error: classify(error, 'chatCancelError') });
     }
+  }
+
+  /** Answers the oldest pending permission request with one of its options. */
+  async answerPermission(optionId: string): Promise<void> {
+    const request = this.state.permissions[0];
+    if (request === undefined) {
+      return;
+    }
+    const option = request.options.find((candidate) => candidate.optionId === optionId);
+    if (option === undefined) {
+      return;
+    }
+    if (option.kind === 'allow_always') {
+      this.autoAllow = true;
+    }
+    this.removePermission(request.requestId);
+    await this.sendPermissionOutcome(request, {
+      outcome: 'selected',
+      optionId: option.optionId,
+    });
+  }
+
+  /** Closes the dialog: refuses the request or cancels it (INV-A7). */
+  async denyPermission(): Promise<void> {
+    const request = this.state.permissions[0];
+    if (request === undefined) {
+      return;
+    }
+    const reject = denyOption(request.options);
+    this.removePermission(request.requestId);
+    await this.sendPermissionOutcome(
+      request,
+      reject === undefined
+        ? { outcome: 'cancelled' }
+        : { outcome: 'selected', optionId: reject.optionId },
+    );
+  }
+
+  private applyPermission(event: EventParams<'agent.permission'>): void {
+    if (this.state.permissions.some((request) => request.requestId === event.requestId)) {
+      return;
+    }
+    const request = permissionRequestView(event, Date.now());
+
+    // "Always allow" is remembered for this session, so later requests are
+    // answered without showing the dialog again.
+    if (this.autoAllow) {
+      const option = allowOption(request.options);
+      if (option !== undefined) {
+        void this.sendPermissionOutcome(request, {
+          outcome: 'selected',
+          optionId: option.optionId,
+        });
+        return;
+      }
+    }
+
+    this.set({ permissions: [...this.state.permissions, request] });
+  }
+
+  private async sendPermissionOutcome(
+    request: PermissionRequestView,
+    outcome: MethodParams<'agent.permission.answer'>['outcome'],
+  ): Promise<void> {
+    try {
+      await this.backend['agent.permission.answer']({
+        sessionId: request.sessionId,
+        requestId: request.requestId,
+        outcome,
+      });
+    } catch (error) {
+      this.set({ error: classify(error, 'chatPermissionError') });
+    }
+  }
+
+  private removePermission(requestId: string): void {
+    this.set({
+      permissions: this.state.permissions.filter((request) => request.requestId !== requestId),
+    });
   }
 
   private applyUpdate(update: AgentSessionUpdate): void {
