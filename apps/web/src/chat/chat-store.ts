@@ -565,6 +565,7 @@ export class ChatStore {
         target,
         rawInput,
         rawOutput: undefined,
+        rawContent: undefined,
       });
       return;
     }
@@ -583,6 +584,7 @@ export class ChatStore {
     }
     const rawInput = 'rawInput' in update ? update.rawInput : undefined;
     const rawOutput = 'rawOutput' in update ? update.rawOutput : undefined;
+    const rawContent = 'content' in update ? update.content : undefined;
     this.mergeTool(index, {
       name:
         optionalText('name' in update ? update.name : null) ??
@@ -591,6 +593,7 @@ export class ChatStore {
       target: toolResultNodeRef(rawOutput),
       rawInput,
       rawOutput,
+      rawContent,
     });
   }
 
@@ -602,6 +605,7 @@ export class ChatStore {
       readonly target: ChatNodeRef | null;
       readonly rawInput: unknown;
       readonly rawOutput: unknown;
+      readonly rawContent?: unknown;
     },
   ): void {
     const items = [...this.state.items];
@@ -618,6 +622,7 @@ export class ChatStore {
       target: patch.target ?? existing.target,
       rawInput: patch.rawInput ?? existing.rawInput,
       rawOutput: patch.rawOutput ?? existing.rawOutput,
+      rawContent: patch.rawContent ?? existing.rawContent,
     };
     this.set({ items });
   }

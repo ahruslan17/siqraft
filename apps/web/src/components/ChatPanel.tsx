@@ -10,7 +10,7 @@ import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
-import { useChatState, toolResultData, type ChatStore } from '../chat/chat-store.js';
+import { useChatState, nodeRefOf, toolResultData, type ChatStore } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
 import type {
@@ -212,18 +212,104 @@ function textValue(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-function applySteps(output: unknown): number | null {
-  const steps = toolResultData(output)?.['steps'];
-  return Array.isArray(steps) ? steps.length : null;
+/** What `apply` reported: number of steps and the first node it created. */
+interface ApplySummary {
+  readonly steps: number;
+  readonly node: ChatNodeRef | null;
+}
+
+/** Text blocks from ACP `content`, including the nested `{type:"content"}` form. */
+function contentTexts(value: unknown, depth = 0): readonly string[] {
+  if (depth > 4) {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => contentTexts(item, depth + 1));
+  }
+  const record = recordOf(value);
+  if (record === null) {
+    return [];
+  }
+  const text = textValue(record['text']);
+  if (record['type'] === 'text' && text !== null) {
+    return [text];
+  }
+  return record['content'] === undefined ? [] : contentTexts(record['content'], depth + 1);
+}
+
+/**
+ * Parses the human-readable `apply` result OpenCode sends in `content`:
+ * `Steps:` followed by `  1. theme add → r1.t2` lines. Live ACP output carries
+ * no structured content, so this text is the only step report the card gets.
+ */
+function applyTextSummary(value: unknown): ApplySummary | null {
+  const text = contentTexts(value).join('\n');
+  const stepsAt = text.indexOf('Steps:');
+  if (stepsAt === -1) {
+    return null;
+  }
+  let steps = 0;
+  let first: string | null = null;
+  for (const line of text.slice(stepsAt + 'Steps:'.length).split('\n')) {
+    const match = /^\s*\d+\.\s+.*?(?:→|->)\s*(\S+)/u.exec(line);
+    if (match === null) {
+      continue;
+    }
+    steps += 1;
+    const target = match[1] ?? null;
+    if (first === null && target !== null && target !== 'changed' && target !== 'nothing') {
+      first = target;
+    }
+  }
+  return steps === 0 ? null : { steps, node: first === null ? null : { path: first } };
+}
+
+/**
+ * The `apply` report from either MCP `structuredContent` (fake ACP agent, file
+ * tools) or the live OpenCode `content` text. The top-level `created` is the
+ * last created node, so the card links the first step's node instead (X11).
+ */
+function applySummary(item: ToolChatItem): ApplySummary | null {
+  const steps = toolResultData(item.rawOutput)?.['steps'];
+  if (Array.isArray(steps) && steps.length > 0) {
+    let node: ChatNodeRef | null = null;
+    for (const step of steps) {
+      node = nodeRefOf(recordOf(step)?.['created']);
+      if (node !== null) {
+        break;
+      }
+    }
+    if (node === null) {
+      for (const step of steps) {
+        const changed = recordOf(step)?.['changed'];
+        const refs = Array.isArray(changed) ? changed : [changed];
+        for (const ref of refs) {
+          node = nodeRefOf(ref);
+          if (node !== null) {
+            break;
+          }
+        }
+        if (node !== null) {
+          break;
+        }
+      }
+    }
+    return { steps: steps.length, node };
+  }
+  return applyTextSummary(item.rawContent);
+}
+
+function applyStepCount(item: ToolChatItem): number | null {
+  return applySummary(item)?.steps ?? null;
 }
 
 /** The label for a recognized command; `null` means the bare name is shown. */
-function toolLabel(command: string, output: unknown, t: I18n['t'], lang: Lang): string | null {
+function toolLabel(command: string, item: ToolChatItem, t: I18n['t'], lang: Lang): string | null {
   const key = TOOL_LABEL_KEYS[command];
   if (key === undefined) {
     return null;
   }
-  const steps = command === 'apply' ? applySteps(output) : null;
+  const steps = command === 'apply' ? applyStepCount(item) : null;
   if (steps !== null) {
     return plural(lang, steps, {
       one: t('chatToolApplyOne', { count: steps }),
@@ -296,6 +382,18 @@ function toolDetail(
   t: I18n['t'],
   lang: Lang,
 ): ToolDetail | null {
+  const command = commandNameFromToolName(item.name);
+  if (command === 'apply') {
+    const node = applySummary(item)?.node ?? null;
+    if (node !== null) {
+      const row = findRow(index, node);
+      const text = row === undefined ? (node.path ?? node.id) : nodeLabel(index, row);
+      if (text !== undefined && text !== '') {
+        return { text, node };
+      }
+    }
+  }
+
   if (item.target !== null) {
     const row = findRow(index, item.target);
     const text = row === undefined ? (item.target.path ?? item.target.id) : nodeLabel(index, row);
@@ -309,7 +407,6 @@ function toolDetail(
     return { text: name, node: null };
   }
 
-  const command = commandNameFromToolName(item.name);
   if (command === 'validate') {
     const counts = issueCounts(item.rawOutput);
     if (counts !== null) {
@@ -372,7 +469,7 @@ interface ToolCardProps {
 function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
   const { t, lang } = useT();
   const command = commandNameFromToolName(item.name);
-  const toolLabelText = toolLabel(command, item.rawOutput, t, lang);
+  const toolLabelText = toolLabel(command, item, t, lang);
   const detail = toolDetail(item, index, t, lang);
   const detailRow =
     detail === null || detail.node === null ? undefined : findRow(index, detail.node);
