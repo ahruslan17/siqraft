@@ -174,9 +174,34 @@ export const en: Record<MessageKey, string> = {
   answerTypePoint: 'Point',
   typeParams: 'Type options',
   typeParamsNoneHint: 'This type has no required parameters: nothing is written to params.',
-  typeParamsSetHint: 'Special-type parameters (theme, price range, who can take it) arrive in D09.',
+  typeParamsSecretHint:
+    'Secret: the host picks the answerer and the theme, then the player sets the price.',
+  typeParamsSecretPublicPriceHint:
+    'Secret with a known price: the price is announced before the answerer is chosen.',
+  typeParamsSecretNoQuestionHint:
+    'Secret without a question: the answerer accepts immediately and the content is not shown.',
   typeParamsStakeHint:
-    'A stake has no extra parameters: the price comes from the Price field, players set the amount in game.',
+    'Stake: the player sets the amount; visibility can hide it from opponents until the answer.',
+  typeParamsStakeAllHint:
+    'Stake for all: every player sets an amount; visibility can hide it from opponents.',
+  typeParamsForAllHint:
+    'For all: every player answers; the completion mode decides when the question closes.',
+  typeParamsPriceInvalid: 'Enter a whole non-negative number.',
+  selectionMode: 'Who can take it',
+  selectionModeAny: 'Anyone',
+  selectionModeHighest: 'Highest amount',
+  selectionModeAllPossible: 'All possible',
+  selectionModeExceptCurrent: 'Except the current player',
+  priceSet: 'Price',
+  priceMinimum: 'Minimum',
+  priceMaximum: 'Maximum',
+  priceStep: 'Step',
+  stakeVisibility: 'Stake visibility',
+  stakeVisibilityVisible: 'Visible to all',
+  stakeVisibilityHidden: 'Hidden',
+  completionMode: 'Completion mode',
+  completionFirstCorrect: 'First correct answer',
+  paramDefault: 'Default',
   questionContent: 'Question content',
   contentElement: 'Element',
   fileMedia: 'file: {name}',
