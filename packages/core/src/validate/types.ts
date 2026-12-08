@@ -1,5 +1,6 @@
 import type { ContainerWarning } from '../container/index.js';
 import type { NodeId } from '../model/index.js';
+import type { XmlWarning } from '../xml/types.js';
 
 export type Severity = 'error' | 'warning';
 
@@ -17,15 +18,8 @@ export interface Issue {
 }
 
 /**
- * Reader warning shape from `readContentXml` (C02). The validator accepts it
- * structurally so `packages/core` does not have to depend on the XML module.
+ * Validator options. XML reader warnings come from `readContentXml` (C02).
  */
-export interface XmlWarning {
-  code: string;
-  path: string;
-  message?: string;
-}
-
 export interface ValidateOptions {
   /** Size of the written `.siq` in bytes, when known. */
   packageBytes?: number;

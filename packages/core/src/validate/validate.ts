@@ -480,7 +480,10 @@ function validateXmlWarnings(ctx: Context): void {
   for (const warning of ctx.opts.xmlWarnings ?? []) {
     if (warning.code === 'xml.badValue') {
       const order = ctx.pathOrder.get(warning.path) ?? 0;
-      ctx.emit(order, 'xml.badValue', warning.path, { path: warning.path });
+      ctx.emit(order, 'xml.badValue', warning.path, {
+        path: warning.path,
+        field: warning.field,
+      });
     }
   }
 }

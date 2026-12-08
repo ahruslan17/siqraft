@@ -256,7 +256,16 @@ const positiveCases: readonly PositiveCase[] = [
     code: 'xml.badValue',
     severity: 'warning',
     mutate: () => undefined,
-    options: { xmlWarnings: [{ code: 'xml.badValue', path: 'r1.t1.q1' }] },
+    options: {
+      xmlWarnings: [
+        {
+          code: 'xml.badValue',
+          path: 'r1.t1.q1',
+          field: '@price',
+          message: 'Expected an integer, got "x"',
+        },
+      ],
+    },
   },
   {
     name: 'package.unpackedTooLarge',
