@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import type { PackageInput } from '@siqraft/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { LiveBackend } from './live.js';
@@ -20,6 +21,26 @@ interface RecordedRequest {
   readonly method: BridgeMethod;
   readonly params: unknown;
 }
+
+/** Minimal valid snapshot: no rounds, media metadata only. */
+const PACKAGE: PackageInput = {
+  id: 'n0',
+  name: 'live',
+  version: 5,
+  packageId: '',
+  restriction: '',
+  date: '',
+  publisher: '',
+  contactUri: '',
+  difficulty: 0,
+  logo: '',
+  language: '',
+  tags: [],
+  global: { authors: [], sources: [] },
+  info: { authors: [], sources: [], comments: '', showmanComments: '' },
+  rounds: [],
+  quality: false,
+};
 
 /** Minimal bridge stand-in: records calls and answers with canned results. */
 class FakeBridge {
@@ -90,13 +111,18 @@ class FakeBridge {
     }
 
     switch (method) {
+      case 'snapshot':
+        return {
+          ok: true,
+          result: { package: PACKAGE, media: { Images: [], Audio: [], Video: [], Html: [] } },
+        };
       case 'apply':
         return {
           ok: true,
           result: { changed: [{ id: 'n1', path: 'r1' }], issues: [] },
         };
       case 'query':
-        return { ok: true, result: { kind: 'package', title: 'live' } };
+        return { ok: true, result: { kind: 'package', children: [] } };
       case 'validate':
         return { ok: true, result: [] };
       case 'mediaAdd':
@@ -108,8 +134,6 @@ class FakeBridge {
             issues: [],
           },
         };
-      case 'snapshot':
-        return { ok: true, result: { package: {}, media: {} } };
       case 'applyMany':
       case 'mediaGet':
       case 'history':
@@ -136,7 +160,7 @@ async function connect(token: string): Promise<Harness> {
   const bridge = new FakeBridge(directory);
   await bridge.start();
 
-  const backend = new LiveBackend({ endpoint: bridge.endpoint, token });
+  const backend = await LiveBackend.open({ endpoint: bridge.endpoint, token });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createMcpServer(backend);
   await server.connect(serverTransport);
@@ -167,47 +191,43 @@ function structured<T>(result: { structuredContent?: unknown }): T {
 }
 
 describe('MCP live backend', () => {
-  it('exposes ops, queries and validate without save or export', async () => {
+  it('exposes the command tools including save and get_guide', async () => {
     const harness = await connect('token');
     const { tools } = await harness.client.listTools();
     const names = tools.map((tool) => tool.name);
 
-    expect(names).toContain('op_question_add');
-    expect(names).toContain('get_tree');
+    expect(names).toContain('round_add');
+    expect(names).toContain('question_set_type');
+    expect(names).toContain('tree');
     expect(names).toContain('validate');
+    expect(names).toContain('save');
     expect(names).toContain('get_guide');
-    expect(names).not.toContain('save');
-    expect(names).not.toContain('export');
+    expect(names.filter((name) => name.startsWith('op_'))).toEqual([]);
   });
 
-  it('forwards ops, queries and validate to the bridge', async () => {
+  it('forwards a command mutation to the bridge as one op', async () => {
     const harness = await connect('token');
 
-    const guide = await harness.client.callTool({ name: 'get_guide', arguments: {} });
-    expect(guide.isError).toBeUndefined();
-
     const applied = await harness.client.callTool({
-      name: 'op_round_add',
+      name: 'round_add',
       arguments: { name: 'Round One' },
     });
     expect(applied.isError).toBeUndefined();
     expect(structured<{ changed: unknown[] }>(applied).changed).toEqual([{ id: 'n1', path: 'r1' }]);
 
-    const tree = await harness.client.callTool({ name: 'get_tree', arguments: {} });
-    expect(tree.isError).toBeUndefined();
-
-    const validated = await harness.client.callTool({ name: 'validate', arguments: {} });
-    expect(validated.isError).toBeUndefined();
-
-    expect(harness.bridge.requests.map((request) => request.method)).toEqual([
-      'apply',
-      'query',
-      'validate',
-    ]);
-    expect(harness.bridge.requests[0]?.params).toEqual({
+    const apply = harness.bridge.requests.find((request) => request.method === 'apply');
+    expect(apply?.params).toEqual({
       op: 'round.add',
       params: { name: 'Round One' },
     });
+  });
+
+  it('forwards a read query to the bridge', async () => {
+    const harness = await connect('token');
+
+    const tree = await harness.client.callTool({ name: 'tree', arguments: {} });
+    expect(tree.isError).toBeUndefined();
+    expect(harness.bridge.requests.some((request) => request.method === 'query')).toBe(true);
   });
 
   it('sends media.add as base64 bytes through mediaAdd', async () => {
@@ -216,24 +236,19 @@ describe('MCP live backend', () => {
     writeFileSync(path, new Uint8Array([137, 80, 78, 71]));
 
     const added = await harness.client.callTool({
-      name: 'op_media_add',
-      arguments: { category: 'Images', name: 'picture.png', path },
+      name: 'media_add',
+      arguments: { source: path, category: 'Images', name: 'picture.png' },
     });
     expect(added.isError).toBeUndefined();
-    expect(harness.bridge.requests[0]).toMatchObject({
-      method: 'mediaAdd',
-      params: { category: 'Images', name: 'picture.png' },
-    });
-    expect(harness.bridge.requests[0]?.params).toMatchObject({
+    const request = harness.bridge.requests.find((entry) => entry.method === 'mediaAdd');
+    expect(request?.params).toMatchObject({
+      category: 'Images',
+      name: 'picture.png',
       bytes: Buffer.from([137, 80, 78, 71]).toString('base64'),
     });
   });
 
-  it('turns a bridge auth failure into a tool error with its code', async () => {
-    const harness = await connect('foreign');
-    const result = await harness.client.callTool({ name: 'get_tree', arguments: {} });
-
-    expect(result.isError).toBe(true);
-    expect(structured<{ error: { code: string } }>(result).error.code).toBe('auth.denied');
+  it('refuses a foreign token while attaching to the live document', async () => {
+    await expect(connect('foreign')).rejects.toMatchObject({ code: 'auth.denied' });
   });
 });

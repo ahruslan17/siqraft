@@ -4,19 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { coreQueries, coreRegistry } from '@siqraft/core';
+import { commandMcpName, commandRegistry } from '@siqraft/commands';
 import { z } from 'zod';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FileBackend, type McpBackend } from './backend.js';
+import { FileBackend } from './backend.js';
 import { createMcpServer } from './server.js';
-import {
-  MEDIA_ADD_OP,
-  opToolDefinitions,
-  opToolName,
-  queryToolDefinitions,
-  queryToolName,
-} from './tool-definitions.js';
+import { mcpInputSchema, toolDefinitions } from './tool-definitions.js';
 
 interface Harness {
   readonly client: Client;
@@ -26,14 +20,7 @@ interface Harness {
 
 const open: Harness[] = [];
 
-/**
- * Tools a live backend must not expose (`INV-A6`). A02 adds the live
- * transport; until then parity is checked over a backend without `save`.
- * `export` is listed for the same reason: it will never write to disk.
- */
-const LIVE_EXCLUDED_TOOLS: ReadonlySet<string> = new Set(['save', 'export']);
-
-async function connect(backend: McpBackend): Promise<Harness> {
+async function connect(backend = openEmptyBackend()): Promise<Harness> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createMcpServer(backend);
   await server.connect(serverTransport);
@@ -47,18 +34,21 @@ async function connect(backend: McpBackend): Promise<Harness> {
   return harness;
 }
 
-async function listToolNames(backend: McpBackend): Promise<string[]> {
+async function listToolNames(backend = openEmptyBackend()): Promise<string[]> {
   const harness = await connect(backend);
   const { tools } = await harness.client.listTools();
   return tools.map((tool) => tool.name);
 }
 
-function openEmptyBackend(): McpBackend {
-  // The backend only stores the path until `save` runs, so no directory is needed.
+function openEmptyBackend(): FileBackend {
   return FileBackend.open({
     file: join(tmpdir(), `siqraft-mcp-parity-${randomUUID()}.siq`),
     create: true,
   });
+}
+
+function structured<T>(result: { structuredContent?: unknown }): T {
+  return result.structuredContent as T;
 }
 
 afterEach(async () => {
@@ -73,44 +63,48 @@ afterEach(async () => {
   }
 });
 
-describe('MCP tool registry parity', () => {
-  it('exposes every public op and query, plus validate and save', async () => {
-    const backend = openEmptyBackend();
-    const names = await listToolNames(backend);
+const REGISTRY_TOOL_NAMES = commandRegistry.list().map(commandMcpName);
+const EXPECTED_TOOLS = [...REGISTRY_TOOL_NAMES, 'get_guide'];
 
-    const expected = [
-      ...coreRegistry.list().map((def) => opToolName(def.name)),
-      ...coreQueries.list().map((def) => queryToolName(def.name)),
-      'validate',
-      'get_guide',
-      'save',
-    ];
+describe('MCP tool registry parity (INV-K1)', () => {
+  it('exposes exactly the registry commands plus the get_guide alias', async () => {
+    const names = await listToolNames();
 
-    expect([...names].sort()).toEqual([...expected].sort());
+    expect([...names].sort()).toEqual([...EXPECTED_TOOLS].sort());
     expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain('round_add');
+    expect(names).toContain('question_set_type');
+    expect(names).toContain('question_set_content');
+    expect(names).toContain('apply');
+    expect(names).toContain('get_guide');
   });
 
-  it('maps every registry entry to exactly one tool name', () => {
-    const definitions = [...opToolDefinitions(), ...queryToolDefinitions()];
+  it('publishes no op_* tool and no raw op command', async () => {
+    const names = await listToolNames();
+    expect(names.filter((name) => name.startsWith('op_'))).toEqual([]);
+    expect(names).not.toContain('op');
+  });
+
+  it('builds one definition per tool from the registry', () => {
+    const definitions = toolDefinitions();
     const names = definitions.map((definition) => definition.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toContain(opToolName(MEDIA_ADD_OP));
+    for (const definition of definitions) {
+      expect(commandRegistry.get(definition.source)).toBeDefined();
+    }
   });
 
   it('advertises the JSON Schema generated from the same zod definition', async () => {
-    const backend = openEmptyBackend();
-    const harness = await connect(backend);
+    const harness = await connect();
     const { tools } = await harness.client.listTools();
     const definitions = new Map(
-      [...opToolDefinitions(), ...queryToolDefinitions()].map((definition) => [
-        definition.name,
-        definition,
-      ]),
+      toolDefinitions().map((definition) => [definition.name, definition]),
     );
 
     let compared = 0;
     for (const tool of tools) {
       const definition = definitions.get(tool.name);
+      expect(definition, tool.name).toBeDefined();
       if (definition === undefined) {
         continue;
       }
@@ -118,61 +112,81 @@ describe('MCP tool registry parity', () => {
       compared += 1;
     }
     expect(compared).toBe(definitions.size);
-
-    const validate = tools.find((tool) => tool.name === 'validate');
-    expect(validate?.inputSchema).toEqual(z.toJSONSchema(z.strictObject({})));
-
-    const guide = tools.find((tool) => tool.name === 'get_guide');
-    expect(guide?.inputSchema).toEqual(z.toJSONSchema(z.strictObject({})));
-
-    const save = tools.find((tool) => tool.name === 'save');
-    expect(save?.inputSchema).toEqual(
-      z.toJSONSchema(z.strictObject({ force: z.boolean().optional() })),
-    );
   });
 
-  it('passes media.add as a path, not as inline bytes', async () => {
-    const backend = openEmptyBackend();
-    const harness = await connect(backend);
+  it('shows ordered content as native items, not CLI order flags', async () => {
+    const harness = await connect();
     const { tools } = await harness.client.listTools();
+    const content = tools.find((tool) => tool.name === 'question_set_content');
 
-    const media = tools.find((tool) => tool.name === opToolName(MEDIA_ADD_OP));
-    expect(media?.inputSchema.properties).toHaveProperty('path');
-    expect(media?.inputSchema.properties).not.toHaveProperty('data');
+    expect(content?.inputSchema.properties).toHaveProperty('items');
+    expect(content?.inputSchema.properties).not.toHaveProperty('order');
+    expect(content?.inputSchema.properties).not.toHaveProperty('itemsFile');
+
+    const answerContent = tools.find((tool) => tool.name === 'question_set_answer_content');
+    expect(answerContent?.inputSchema.properties).toHaveProperty('items');
+    expect(answerContent?.inputSchema.properties).not.toHaveProperty('order');
+  });
+
+  it('keeps the order shape only in the CLI command schema', () => {
+    const definition = commandRegistry.get('question set-content');
+    if (definition === undefined) {
+      throw new Error('question set-content is missing from the registry');
+    }
+    const mcp = mcpInputSchema(definition.params);
+    expect(mcp.shape).toHaveProperty('items');
+    expect(mcp.shape).not.toHaveProperty('order');
   });
 });
 
-describe('MCP live tool parity', () => {
-  it('keeps every op, query and validate when the backend cannot write', async () => {
-    const backend: McpBackend = {
-      apply: () => ({ changed: [], issues: [] }),
-      query: () => ({}),
-      validate: () => [],
-      snapshotInfo: () => ({ path: 'memory', name: 'memory', seq: 0, savedSeq: 0, dirty: false }),
-    };
-    const live = await listToolNames(backend);
+describe('MCP mutation contract (INV-K2)', () => {
+  it('returns id and path for every changed and created node', async () => {
+    const harness = await connect();
 
-    const expectedLive = [
-      ...coreRegistry.list().map((def) => opToolName(def.name)),
-      ...coreQueries.list().map((def) => queryToolName(def.name)),
-      'validate',
-      'get_guide',
-    ];
-    expect([...live].sort()).toEqual([...expectedLive].sort());
-    expect(live).not.toContain('save');
-    expect(live).not.toContain('export');
+    const round = await harness.client.callTool({
+      name: 'round_add',
+      arguments: { name: 'Round One' },
+    });
+    expect(round.isError).toBeUndefined();
+    const roundBody = structured<{
+      changed: Array<{ id: string; path: string }>;
+      created?: { id: string; path: string };
+      issues: unknown[];
+    }>(round);
+    expect(roundBody.changed[0]).toMatchObject({ path: 'r1' });
+    expect(roundBody.changed[0]?.id).toEqual(expect.any(String));
+    expect(roundBody.created).toMatchObject({ path: 'r1' });
+
+    const theme = await harness.client.callTool({
+      name: 'theme_add',
+      arguments: { round: 'r1', name: 'Theme A' },
+    });
+    expect(theme.isError).toBeUndefined();
+
+    const question = await harness.client.callTool({
+      name: 'question_add',
+      arguments: { theme: 'r1.t1', text: 'What is 2 + 2?', answers: ['4'], price: 100 },
+    });
+    expect(question.isError).toBeUndefined();
+    const questionBody = structured<{ created: { id: string; path: string } }>(question);
+    expect(questionBody.created).toMatchObject({ path: 'r1.t1.q1' });
+    expect(questionBody.created.id).toEqual(expect.any(String));
   });
 
-  it('defines the live set as the file set minus save and export', async () => {
-    const fileBackend = openEmptyBackend();
-    const file = await listToolNames(fileBackend);
-    expect(file).toContain('save');
+  it('returns command errors with code, message, hint and see', async () => {
+    const harness = await connect();
+    const result = await harness.client.callTool({
+      name: 'question_add',
+      arguments: { theme: 'r1.t9', text: 'x' },
+    });
 
-    const live = file.filter((name) => !LIVE_EXCLUDED_TOOLS.has(name));
-    expect(live).not.toContain('save');
-    expect(live).not.toContain('export');
-
-    // L03 has no export tool yet; A02 must keep this true when it adds one.
-    expect(file).not.toContain('export');
+    expect(result.isError).toBe(true);
+    const error = structured<{
+      error: { code: string; message: string; hint: string; see: string };
+    }>(result).error;
+    expect(error.code).toBe('node.notFound');
+    expect(error.message).toContain('r1.t9');
+    expect(error.hint.length).toBeGreaterThan(0);
+    expect(error.see.length).toBeGreaterThan(0);
   });
 });

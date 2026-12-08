@@ -158,9 +158,9 @@ describe('AgentManager', () => {
       sessionId,
       prompt: scriptPrompt([
         'say Working',
-        'tool op_round_add {"name":"Round One"}',
-        'tool op_theme_add {"round":{"path":"r1"},"name":"Theme A"}',
-        'tool op_question_add {"theme":{"path":"r1.t1"},"text":"What is 2 + 2?","answers":["4"],"price":100}',
+        'tool round_add {"name":"Round One"}',
+        'tool theme_add {"round":"r1","name":"Theme A"}',
+        'tool question_add {"theme":"r1.t1","text":"What is 2 + 2?","answers":["4"],"price":100}',
         'end end_turn',
       ]),
     });
@@ -290,8 +290,8 @@ describe('AgentManager', () => {
       .prompt(
         sessionId,
         scriptPrompt([
-          'tool op_round_add {"name":"Round One"}',
-          'tool op_theme_add {"round":{"path":"r1"},"name":"Theme A"}',
+          'tool round_add {"name":"Round One"}',
+          'tool theme_add {"round":"r1","name":"Theme A"}',
           'say bye',
           'crash',
         ]),

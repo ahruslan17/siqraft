@@ -133,7 +133,7 @@ export function commandCliName(definition: CommandDefinition<unknown>): string {
   return definition.name.join(' ');
 }
 
-/** MCP tool spelling, for example `round_add`. */
+/** MCP tool spelling in snake_case, for example `round_add` or `question_set_type`. */
 export function commandMcpName(definition: CommandDefinition<unknown>): string {
-  return definition.name.join('_');
+  return definition.name.join('_').replaceAll('-', '_');
 }

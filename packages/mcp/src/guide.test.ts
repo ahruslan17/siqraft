@@ -5,25 +5,22 @@ import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { describe, expect, it } from 'vitest';
 
-import { FileBackend, type McpBackend } from './backend.js';
+import { FileBackend } from './backend.js';
 import { GUIDE_TEXT } from './guide.js';
+import { PROMPT_NAMES } from './prompts.js';
 import { createMcpServer } from './server.js';
 
 /** The guide shipped as the `siqraft://guide` resource and read by agents. */
 const GUIDE = GUIDE_TEXT;
 
-/**
- * A tool mention in the guide: every `op_*` operation and every `get_*` or
- * `query_*` query. Placeholders such as `op_<operation>` and `op_*` contain no
- * identifier characters after the prefix, so they do not match.
- */
-const TOOL_MENTION = /\b(?:op|query|get)_[A-Za-z0-9_]+/g;
+/** Command tool names use at least one underscore; placeholders do not. */
+const TOOL_MENTION = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/g;
 
 function toolMentions(text: string): string[] {
   return [...new Set(text.match(TOOL_MENTION) ?? [])];
 }
 
-function openEmptyBackend(): McpBackend {
+function openEmptyBackend(): FileBackend {
   return FileBackend.open({
     file: join(tmpdir(), `siqraft-mcp-guide-${randomUUID()}.siq`),
     create: true,
@@ -51,16 +48,22 @@ async function registeredToolNames(): Promise<Set<string>> {
 describe('MCP guide', () => {
   it('mentions only tools the file server registers', async () => {
     const registered = await registeredToolNames();
-    const unknown = toolMentions(GUIDE).filter((name) => !registered.has(name));
+    // The guide also names prompts and describes the naming rule itself.
+    const notTools = new Set<string>([...PROMPT_NAMES, 'snake_case']);
+    const unknown = toolMentions(GUIDE).filter(
+      (name) => !registered.has(name) && !notTools.has(name),
+    );
 
     expect(unknown).toEqual([]);
   });
 
-  it('still names real operations and queries, not only placeholders', () => {
+  it('names the new command tools, not the removed op_* tools', () => {
     const mentions = toolMentions(GUIDE);
 
     expect(mentions.length).toBeGreaterThan(10);
-    expect(mentions).toContain('op_question_setPrice');
-    expect(mentions).toContain('get_tree');
+    expect(mentions).toContain('question_set_type');
+    expect(mentions).toContain('question_set_content');
+    expect(mentions).toContain('get_guide');
+    expect(mentions.filter((name) => name.startsWith('op_'))).toEqual([]);
   });
 });
