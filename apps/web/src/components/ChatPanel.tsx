@@ -9,6 +9,7 @@ import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
 import { useChatState, type ChatStore } from '../chat/chat-store.js';
+import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import type {
   ChatItem,
   ChatNodeRef,
@@ -235,6 +236,7 @@ export function ChatPanel({
   const index = useMemo(() => buildIndex(tree), [tree]);
   const profile = state.profiles.find((candidate) => candidate.id === state.selectedProfileId);
   const canStart = docId !== null && profile !== undefined && profile.installed;
+  const permission = state.permissions[0] ?? null;
 
   useEffect(() => {
     void store.loadProfiles();
@@ -251,7 +253,17 @@ export function ChatPanel({
       return;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && store.getState().status === 'thinking') {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      const current = store.getState();
+      if (current.permissions.length > 0) {
+        // Closing the permission dialog refuses the request (INV-A7).
+        event.preventDefault();
+        void store.denyPermission();
+        return;
+      }
+      if (current.status === 'thinking') {
         event.preventDefault();
         void store.cancel();
       }
@@ -490,6 +502,14 @@ export function ChatPanel({
           </div>
         </div>
       </div>
+      {permission === null ? null : (
+        <PermissionDialog
+          request={permission}
+          agentTitle={profile?.title ?? t('agent')}
+          onSelect={(optionId) => void store.answerPermission(optionId)}
+          onClose={() => void store.denyPermission()}
+        />
+      )}
     </aside>
   );
 }

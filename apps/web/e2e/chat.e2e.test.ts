@@ -15,6 +15,7 @@ import { demoPackageBytes } from './demo-package.js';
  * stream.
  */
 const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A05`;
+const PERMISSION_ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A06`;
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const CLI = fileURLToPath(new URL('../../../packages/cli/dist/main.js', import.meta.url));
 const FAKE_AGENT = fileURLToPath(
@@ -38,16 +39,45 @@ const SCENARIO = [
   'end end_turn',
 ];
 
+const PERMISSION_SCENARIO = [
+  'say Сейчас посмотрю пакет и добавлю вопрос.',
+  `plan ${JSON.stringify([
+    { content: 'Прочитать структуру пакета', priority: 'high', status: 'completed' },
+    { content: 'Добавить вопрос про Прагу', priority: 'medium', status: 'in_progress' },
+  ])}`,
+  `permission ${JSON.stringify({
+    title: 'question.add',
+    rawInput: { round: 1, theme: 'Прага', price: 300 },
+    content: [
+      {
+        type: 'content',
+        content: {
+          type: 'text',
+          text: 'Добавить вопрос в тему «Прага» — так вы просили в задании.',
+        },
+      },
+    ],
+  })}`,
+  `tool op_question_add ${JSON.stringify({
+    theme: { path: 'r1.t1' },
+    price: 600,
+    text: 'Какой пражский мост украшают тридцать статуй?',
+    answers: ['Карлов мост'],
+  })}`,
+  'say Добавил вопрос про Прагу в тему и проверил пакет.',
+  'end end_turn',
+];
+
 let server: ChildProcess | null = null;
 let dataDir = '';
 let baseUrl = '';
 
-async function startServer(): Promise<string> {
-  dataDir = await mkdtemp(join(tmpdir(), 'siqraft-a05-'));
+async function startServer(steps: readonly string[] = SCENARIO, name = 'a05'): Promise<string> {
+  dataDir = await mkdtemp(join(tmpdir(), `siqraft-${name}-`));
   const packageFile = join(dataDir, 'prague.siq');
   await writeFile(packageFile, demoPackageBytes());
   const scenarioFile = join(dataDir, 'scenario.json');
-  await writeFile(scenarioFile, `${JSON.stringify(SCENARIO, null, 2)}\n`, 'utf8');
+  await writeFile(scenarioFile, `${JSON.stringify(steps, null, 2)}\n`, 'utf8');
   const agentsDir = join(dataDir, 'siqraft');
   await mkdir(agentsDir, { recursive: true });
   await writeFile(
@@ -132,6 +162,39 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   });
 }
 
+async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await mkdir(PERMISSION_ARTIFACTS_DIR, { recursive: true });
+  await prepare(page, theme);
+  await page.goto(baseUrl);
+  await expect(page.getByTestId('editor-pane')).toBeVisible();
+
+  const agent = page.getByLabel('Агент', { exact: true });
+  await expect(agent.locator('option', { hasText: 'Fake ACP' })).toHaveCount(1);
+  await agent.selectOption({ label: 'Fake ACP' });
+  await page.getByRole('button', { name: 'Новый чат' }).click();
+
+  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  await expect(composer).toBeEnabled();
+  await composer.fill('Сделай вопрос про Прагу');
+  await composer.press('Enter');
+
+  const dialog = page.getByRole('dialog', { name: 'Агент просит разрешение' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('question.add');
+  await expect(dialog).toContainText('"price":300');
+  await expect(dialog).toContainText('Добавить вопрос в тему «Прага» — так вы просили в задании.');
+
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: `${PERMISSION_ARTIFACTS_DIR}/08-permission-${theme}.png`,
+    animations: 'disabled',
+  });
+
+  await page.getByRole('button', { name: 'Разрешить один раз' }).click();
+  await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
+  await expect(page.getByText('question.add', { exact: true })).toBeVisible();
+}
+
 async function stopServer(): Promise<void> {
   if (server !== null) {
     server.kill('SIGTERM');
@@ -160,4 +223,10 @@ test('real agent turn, light theme', async ({ page }) => {
 
 test('real agent turn, dark theme', async ({ page }) => {
   await runTurn(page, 'dark');
+});
+
+test('permission dialog, light theme', async ({ page }) => {
+  await stopServer();
+  baseUrl = await startServer(PERMISSION_SCENARIO, 'a06');
+  await runPermission(page, 'light');
 });
