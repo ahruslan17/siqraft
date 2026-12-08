@@ -23,6 +23,12 @@ const IPC = {
   openFile: 'desktop:open-file',
 } as const;
 
+/**
+ * E2E only: the Playwright suite cannot drive the native save dialog, so it
+ * pre-answers it with this path. Regular launches never set the variable.
+ */
+const E2E_SAVE_PATH_ENV = 'SIQRAFT_E2E_SAVE_PATH';
+
 let window: BrowserWindow | null = null;
 let server: RunningServer | null = null;
 let dirty = false;
@@ -199,6 +205,10 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(IPC.dialogSave, async (event, defaultName: unknown): Promise<string | null> => {
+    const e2ePath = process.env[E2E_SAVE_PATH_ENV];
+    if (e2ePath !== undefined && e2ePath !== '') {
+      return e2ePath;
+    }
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options = {
       title: menuLabels(app.getLocale()).dialogSaveTitle,

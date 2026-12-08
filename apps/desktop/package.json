@@ -6,7 +6,7 @@
   "main": "dist/main.js",
   "scripts": {
     "build:web": "npm --prefix ../web run build",
-    "build": "npm run build:web && tsc -b",
+    "build": "npm run build:web && tsc -b tsconfig.build.json",
     "dev": "npm run build && node scripts/launch.mjs",
     "start": "node scripts/launch.mjs",
     "smoke": "npm run build && xvfb-run -a node smoke/smoke.mjs",
