@@ -4,7 +4,35 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import type { PackageInput } from '@siqraft/core';
+import {
+  Doc,
+  MEDIA_CATEGORIES,
+  coreRegistry,
+  createEmptyPackage,
+  createIdGenerator,
+  dumpPackage,
+  validate,
+  walk,
+  type Issue,
+  type NodeId,
+  type OpCall,
+  type Package,
+  type PackageInput,
+} from '@siqraft/core';
+import {
+  FileBackend,
+  commandRegistry,
+  describeChanged,
+  describeCreated,
+  newIssues,
+  unwireOpCalls,
+  type BridgeApplyReport,
+  type BridgeIssue,
+  type BridgeMediaEntry,
+  type BridgeSnapshot,
+  type CommandBackend,
+  type CommandResult,
+} from '@siqraft/commands';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { LiveBackend } from './live.js';
@@ -42,15 +70,65 @@ const PACKAGE: PackageInput = {
   quality: false,
 };
 
+/** Same continuing sequence the server document uses (`DocumentService`). */
+function continuingIdGenerator(pkg: Package): () => NodeId {
+  let counter = 0;
+  walk(pkg, (node) => {
+    const match = /^n(\d+)$/u.exec(node.node.id);
+    if (match?.[1] !== undefined) {
+      counter = Math.max(counter, Number(match[1]));
+    }
+  });
+  return () => {
+    counter += 1;
+    return `n${counter}`;
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function opFromParams(params: unknown): OpCall {
+  if (!isRecord(params) || typeof params['op'] !== 'string') {
+    throw new Error('apply requires an op call');
+  }
+  return unwireOpCalls([{ op: params['op'], params: params['params'] }])[0] as OpCall;
+}
+
+function callsFromParams(params: unknown): OpCall[] {
+  if (!isRecord(params) || !Array.isArray(params['calls'])) {
+    throw new Error('applyMany requires calls');
+  }
+  return unwireOpCalls(params['calls']);
+}
+
+function toBridgeIssue(issue: Issue): BridgeIssue {
+  return {
+    code: issue.code,
+    severity: issue.severity,
+    path: issue.path,
+    message: issue.code,
+    params: { ...issue.params },
+    ...(issue.nodeId === undefined ? {} : { nodeId: issue.nodeId }),
+  };
+}
+
 /** Minimal bridge stand-in: records calls and answers with canned results. */
 class FakeBridge {
   readonly requests: RecordedRequest[] = [];
   private readonly server: Server;
   private readonly sockets = new Set<Socket>();
   private readonly directory: string;
+  /** When set, `snapshot`/`apply`/`applyMany` run against this real document. */
+  private readonly doc: Doc | undefined;
 
-  constructor(directory: string) {
+  constructor(directory: string, options: { readonly document?: boolean } = {}) {
     this.directory = directory;
+    if (options.document === true) {
+      const pkg = createEmptyPackage(createIdGenerator(), 'live');
+      this.doc = new Doc(pkg, coreRegistry, { newId: continuingIdGenerator(pkg) });
+    }
     this.server = createServer((socket) => {
       this.sockets.add(socket);
       socket.on('close', () => {
@@ -101,13 +179,65 @@ class FakeBridge {
         method: request.method,
         params: request.params,
       });
-      socket.write(encodeBridgeFrame(this.answer(request.token, request.method)));
+      socket.write(encodeBridgeFrame(this.answer(request.token, request.method, request.params)));
     });
   }
 
-  private answer(token: string, method: BridgeMethod): BridgeResponse {
+  private documentSnapshot(): BridgeSnapshot {
+    const doc = this.requireDocument();
+    const media = {} as Record<(typeof MEDIA_CATEGORIES)[number], BridgeMediaEntry[]>;
+    for (const category of MEDIA_CATEGORIES) {
+      media[category] = doc.pkg.media[category].map((entry) => ({
+        name: entry.name,
+        size: entry.size,
+      }));
+    }
+    const { media: ignoredMedia, unknownEntries: ignoredUnknown, ...rest } = doc.pkg;
+    void ignoredMedia;
+    void ignoredUnknown;
+    return { package: rest, media };
+  }
+
+  /** Runs the calls exactly like the server bridge: one atomic `batch` op. */
+  private applyDocument(calls: readonly OpCall[]): BridgeApplyReport {
+    const doc = this.requireDocument();
+    const before = doc.pkg;
+    const beforeIssues = validate(before);
+    const result =
+      calls.length === 1
+        ? doc.apply(calls[0] as OpCall, { author: 'agent:test' })
+        : doc.apply({ op: 'batch', params: { ops: calls } }, { author: 'agent:test' });
+    const after = doc.pkg;
+    const created = calls.length === 1 ? describeCreated(result.created, before, after) : undefined;
+    return {
+      changed: describeChanged(before, after, result.changed),
+      ...(created === undefined ? {} : { created }),
+      issues: newIssues(beforeIssues, validate(after)).map(toBridgeIssue),
+    };
+  }
+
+  private requireDocument(): Doc {
+    if (this.doc === undefined) {
+      throw new Error('The fake bridge has no document');
+    }
+    return this.doc;
+  }
+
+  private answer(token: string, method: BridgeMethod, params: unknown): BridgeResponse {
     if (token === 'foreign') {
       return { ok: false, error: { code: 'auth.denied', message: 'Unknown token' } };
+    }
+
+    if (this.doc !== undefined) {
+      if (method === 'snapshot') {
+        return { ok: true, result: this.documentSnapshot() };
+      }
+      if (method === 'apply') {
+        return { ok: true, result: this.applyDocument([opFromParams(params)]) };
+      }
+      if (method === 'applyMany') {
+        return { ok: true, result: this.applyDocument(callsFromParams(params)) };
+      }
     }
 
     switch (method) {
@@ -151,19 +281,29 @@ interface Harness {
   readonly server: ReturnType<typeof createMcpServer>;
   readonly bridge: FakeBridge;
   readonly directory: string;
+  readonly backend: LiveBackend;
 }
 
 const open: Harness[] = [];
 
 async function connect(
   token: string,
-  options: { readonly dryRun?: boolean; readonly strict?: boolean } = {},
+  options: {
+    readonly dryRun?: boolean;
+    readonly strict?: boolean;
+    readonly document?: boolean;
+  } = {},
 ): Promise<Harness> {
   const directory = mkdtempSync(join(tmpdir(), 'siqraft-live-'));
-  const bridge = new FakeBridge(directory);
+  const bridge = new FakeBridge(directory, { document: options.document === true });
   await bridge.start();
 
-  const backend = await LiveBackend.open({ endpoint: bridge.endpoint, token, ...options });
+  const backend = await LiveBackend.open({
+    endpoint: bridge.endpoint,
+    token,
+    ...(options.dryRun === true ? { dryRun: true } : {}),
+    ...(options.strict === true ? { strict: true } : {}),
+  });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createMcpServer(backend);
   await server.connect(serverTransport);
@@ -171,7 +311,7 @@ async function connect(
   const client = new Client({ name: 'siqraft-live-test', version: '0.0.0' });
   await client.connect(clientTransport);
 
-  const harness = { client, server, bridge, directory };
+  const harness = { client, server, bridge, directory, backend };
   open.push(harness);
   return harness;
 }
@@ -191,6 +331,27 @@ afterEach(async () => {
 
 function structured<T>(result: { structuredContent?: unknown }): T {
   return result.structuredContent as T;
+}
+
+async function call(
+  harness: Harness,
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<void> {
+  const result = await harness.client.callTool({ name, arguments: args });
+  expect(result.isError).toBeUndefined();
+}
+
+async function runCommand(
+  backend: CommandBackend,
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<CommandResult> {
+  const definition = commandRegistry.get(name);
+  if (definition === undefined) {
+    throw new Error(`Unknown command: ${name}`);
+  }
+  return commandRegistry.run(definition, backend, args);
 }
 
 describe('MCP live backend', () => {
@@ -243,6 +404,60 @@ describe('MCP live backend', () => {
     expect(groups).toHaveLength(1);
     expect((groups[0]?.params as { readonly calls: readonly unknown[] }).calls).toHaveLength(2);
     expect(harness.bridge.requests.some((request) => request.method === 'apply')).toBe(false);
+  });
+
+  it('replaces the final round in one live apply and matches the file dump (SQ-K12)', async () => {
+    const harness = await connect('token', { document: true });
+    const file = FileBackend.open({ file: join(harness.directory, 'live.siq'), create: true });
+
+    const builds = [
+      { live: 'round_add', cli: 'round add', args: { name: 'Round One' } },
+      { live: 'theme_add', cli: 'theme add', args: { round: 'r1', name: 'Theme A' } },
+      {
+        live: 'question_add',
+        cli: 'question add',
+        args: { theme: 'r1.t1', price: 100, text: 'Question one?', answers: ['One'] },
+      },
+      { live: 'round_add', cli: 'round add', args: { name: 'Round Two' } },
+      { live: 'theme_add', cli: 'theme add', args: { round: 'r2', name: 'Theme B' } },
+      {
+        live: 'question_add',
+        cli: 'question add',
+        args: { theme: 'r2.t1', price: 200, text: 'Question two?', answers: ['Two'] },
+      },
+      { live: 'round_add', cli: 'round add', args: { name: 'Old Final', final: true } },
+      { live: 'theme_add', cli: 'theme add', args: { round: 'r3', name: 'Old theme' } },
+      {
+        live: 'question_add',
+        cli: 'question add',
+        args: { theme: 'r3.t1', price: 300, text: 'Old final?', answers: ['Old'] },
+      },
+    ] as const;
+    for (const build of builds) {
+      await call(harness, build.live, build.args);
+      await runCommand(file, build.cli, build.args);
+    }
+
+    const steps = [
+      { cmd: 'round_remove', args: { ref: 'r3' } },
+      { cmd: 'round_add', args: { name: 'New Final', final: true }, as: 'f' },
+      { cmd: 'theme_add', args: { round: '$f', name: 'New theme' } },
+      {
+        cmd: 'question_add',
+        args: { theme: '$f.t1', price: 500, text: 'New final?', answers: ['New'] },
+      },
+    ];
+
+    const live = await harness.client.callTool({ name: 'apply', arguments: { steps } });
+    expect(live.isError).toBeUndefined();
+    const fileResult = await runCommand(file, 'apply', { steps });
+    expect(fileResult.kind).toBe('mutation');
+
+    expect(dumpPackage(harness.backend.pkg)).toBe(dumpPackage(file.pkg));
+    const final = harness.backend.pkg.rounds.at(-1);
+    expect(final?.name).toBe('New Final');
+    expect(final?.type).toBe('final');
+    expect(final?.themes[0]?.questions[0]?.right).toEqual(['New']);
   });
 
   it('runs inline steps locally on --dry-run without touching the bridge', async () => {

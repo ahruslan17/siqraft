@@ -5,6 +5,7 @@ import {
   coreQueries,
   OpError,
   type Issue,
+  type NodeId,
   type OpCall,
   type Package,
   type QueryCall,
@@ -26,7 +27,7 @@ import {
   type MutationStepReport,
 } from './command.js';
 import { CommandError } from './errors.js';
-import { applyOpCalls } from './ops-transport.js';
+import { applyOpCalls, createPackageIdGenerator } from './ops-transport.js';
 import {
   dedupeRefs,
   describeChanged,
@@ -120,9 +121,18 @@ function substituteReferences(
 class TransactionBackend implements CommandBackend {
   private model: Package;
   private readonly calls: OpCall[] = [];
+  /**
+   * One continuing sequence for every step. Reseeding it from the model after
+   * each step would reuse the ids of nodes removed earlier in the same script,
+   * while the live document never reuses an id (INV-K5, SQ-K12).
+   */
+  private readonly newId: () => NodeId;
+  /** Nodes this transaction created; their ids are local to the simulation. */
+  private readonly createdIds = new Set<NodeId>();
 
   constructor(private readonly inner: CommandBackend) {
     this.model = inner.pkg;
+    this.newId = createPackageIdGenerator(inner.pkg);
   }
 
   get pkg(): Package {
@@ -147,7 +157,7 @@ class TransactionBackend implements CommandBackend {
 
     let applied;
     try {
-      applied = applyOpCalls(pkgBefore, calls, { baseDir: process.cwd() });
+      applied = applyOpCalls(pkgBefore, calls, { baseDir: process.cwd(), newId: this.newId });
     } catch (error) {
       if (error instanceof OpError) {
         throw translateOpError(pkgBefore, error);
@@ -156,6 +166,11 @@ class TransactionBackend implements CommandBackend {
     }
 
     this.model = applied.pkg;
+    for (const result of applied.results) {
+      if (result.created !== undefined && 'id' in result.created) {
+        this.createdIds.add(result.created.id);
+      }
+    }
     const after = await this.issues();
     const changed = dedupeRefs(
       applied.results.flatMap((result) => describeChanged(pkgBefore, this.model, result.changed)),
@@ -232,12 +247,52 @@ class TransactionBackend implements CommandBackend {
 
   /** The accumulated op script, committed once after every step succeeds. */
   script(): readonly OpCall[] {
-    return this.calls;
+    if (this.createdIds.size === 0) {
+      return this.calls;
+    }
+    const index = pathIndex(this.model);
+    return this.calls.map((call) => rewriteCreatedRefs(call, this.createdIds, index) as OpCall);
   }
 
   private async issues(): Promise<Issue[]> {
     return Promise.resolve(this.inner.validate(this.model));
   }
+}
+
+/**
+ * Replaces id-only references to nodes created in this transaction with their
+ * paths. The live document assigns ids from its own continuing sequence, which
+ * can start higher than the simulation's after earlier removals; a path is
+ * resolved against the document when the batch runs (SQ-K12, INV-K5).
+ */
+function rewriteCreatedRefs(
+  value: unknown,
+  createdIds: ReadonlySet<NodeId>,
+  paths: ReadonlyMap<NodeId, string>,
+): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => rewriteCreatedRefs(item, createdIds, paths));
+  }
+  if (isRecord(value)) {
+    const prototype = Object.getPrototypeOf(value) as unknown;
+    if (prototype !== Object.prototype && prototype !== null) {
+      // Byte arrays and other class instances are parameters, not node refs.
+      return value;
+    }
+    const id = value['id'];
+    if (typeof id === 'string' && createdIds.has(id) && Object.keys(value).length === 1) {
+      const path = paths.get(id);
+      if (path !== undefined) {
+        return { path };
+      }
+    }
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      result[key] = rewriteCreatedRefs(item, createdIds, paths);
+    }
+    return result;
+  }
+  return value;
 }
 
 const stepSchema = z.strictObject({
