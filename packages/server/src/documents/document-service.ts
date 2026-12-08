@@ -17,6 +17,7 @@ import {
 } from '@siqraft/core';
 
 import type { PackageCodec } from './codec.js';
+import { renameWithRetry } from './atomic-write.js';
 import type { FsAdapter } from './fs-adapter.js';
 
 export interface DocHandle {
@@ -639,17 +640,19 @@ export class DocumentService {
     try {
       await this.fs.writeFile(temp, bytes);
       await this.fs.fsync(temp);
-      await this.fs.rename(temp, path);
+      await renameWithRetry(this.fs, temp, path);
     } catch (error) {
       await safeUnlink(this.fs, temp);
       throw error;
     }
 
-    try {
-      await this.fs.fsync(directory);
-    } catch {
-      // Directory fsync is not available on every platform; rename already
-      // made the new file visible.
+    if (process.platform !== 'win32') {
+      try {
+        await this.fs.fsync(directory);
+      } catch {
+        // Directory fsync is not available on every platform; rename already
+        // made the new file visible. Windows forbids opening a directory.
+      }
     }
   }
 

@@ -81,9 +81,13 @@ class MemoryFs implements FsAdapter {
     await Promise.resolve();
     this.check('mkdir', path);
     let current = path;
-    while (current !== '/' && current !== '') {
+    for (;;) {
       this.dirs.add(current);
-      current = dirname(current);
+      const parent = dirname(current);
+      if (parent === current) {
+        break;
+      }
+      current = parent;
     }
     this.dirs.add('/');
   }
