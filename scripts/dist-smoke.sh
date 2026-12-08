@@ -16,6 +16,11 @@ ARTIFACTS_DIR=${ARTIFACTS_DIR:-"$HOME/personal/siqraft/Artifacts/P04"}
 UBUNTU_IMAGES=${UBUNTU_IMAGES:-"22.04 24.04"}
 FIXTURE="$REPO_ROOT/fixtures/si/test.siq"
 SMOKE_TIMEOUT_SECONDS=${SMOKE_TIMEOUT_SECONDS:-60}
+APP_VERSION=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' "$REPO_ROOT/package.json" | head -n 1)
+if [ -z "$APP_VERSION" ]; then
+  echo "dist-smoke: cannot read the version from package.json" >&2
+  exit 1
+fi
 # Chromium's sandbox needs unprivileged user namespaces; Docker's default
 # seccomp profile blocks them even when the host kernel allows userns.
 CONTAINER_SECURITY_OPT=${CONTAINER_SECURITY_OPT:-"seccomp=unconfined"}
@@ -71,16 +76,8 @@ step "apt-get update"
 apt-get update -qq
 
 step "install xvfb and $DEB_NAME"
-# libgbm is an Electron runtime dependency that the .deb does not declare (P02).
-# Install the real ALSA package explicitly: on 24.04 the `libasound2` dependency
-# alternative would otherwise be satisfied by the OSS4 virtual provider, which
-# lacks the symbols Electron links against.
-alsa=libasound2
-if [ "$UBUNTU_VERSION" = "24.04" ]; then
-  alsa=libasound2t64
-fi
-apt-get install -y --no-install-recommends xvfb xauth libgbm1 "$alsa"
-apt-get install -y --no-install-recommends "/repo/dist/$DEB_NAME"
+# Only the package: Electron runtime dependencies must come from deb.depends.
+apt-get install -y --no-install-recommends xvfb xauth "/repo/dist/$DEB_NAME"
 
 useradd --create-home --shell /bin/bash smoke
 mkdir -p /work/fixtures/si
@@ -129,8 +126,23 @@ run_smoke() {
   echo "PASS $label"
 }
 
+step "CLI ($IMAGE_LABEL)"
+cli_status=0
+cli_output=$(runuser -u smoke -- env HOME=/home/smoke timeout 30 \
+  /usr/bin/siqraft --version 2>&1) || cli_status=$?
+printf '%s\n' "$cli_output"
+if [ "$cli_status" -ne 0 ]; then
+  echo "FAIL CLI $IMAGE_LABEL: exit $cli_status" >&2
+  exit 1
+fi
+if [ "$cli_output" != "$APP_VERSION" ]; then
+  echo "FAIL CLI $IMAGE_LABEL: expected '$APP_VERSION', got '$cli_output'" >&2
+  exit 1
+fi
+echo "PASS CLI $IMAGE_LABEL: $cli_output"
+
 step "deb smoke ($IMAGE_LABEL)"
-run_smoke "deb $IMAGE_LABEL" /usr/bin/siqraft --smoke fixtures/si/test.siq
+run_smoke "deb $IMAGE_LABEL" /usr/bin/siqraft-desktop --smoke fixtures/si/test.siq
 
 step "AppImage smoke ($IMAGE_LABEL)"
 run_smoke "AppImage $IMAGE_LABEL" "$appimage" --appimage-extract-and-run --smoke fixtures/si/test.siq
@@ -170,6 +182,7 @@ for version in $UBUNTU_IMAGES; do
     -e "APPIMAGE_NAME=$(basename "$appimage")" \
     -e "IMAGE_LABEL=$image" \
     -e "UBUNTU_VERSION=$version" \
+    -e "APP_VERSION=$APP_VERSION" \
     -e "SMOKE_TIMEOUT=$SMOKE_TIMEOUT_SECONDS" \
     "$image" bash -s < "$tmp/container.sh" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}

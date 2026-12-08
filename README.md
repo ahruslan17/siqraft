@@ -23,7 +23,7 @@ Siqraft — независимый проект, не связанный с ав
 ## Установка на Linux (Ubuntu 22.04 / 24.04)
 
 Собираются два пакета: `.deb` и AppImage. Оба ставят приложение `Siqraft`, иконки,
-ассоциацию `.siq` (MIME `application/x-siq`) и CLI `siqraft`
+ассоциацию `.siq` (MIME `application/x-siq`), GUI `siqraft-desktop` и CLI `siqraft`
 (`siqraft mcp --file package.siq`, `siqraft serve`).
 
 ### `.deb`
@@ -36,9 +36,11 @@ sudo apt install ./siqraft_<версия>_amd64.deb
 иконки — в `/usr/share/icons/hicolor`, описание MIME-типа — в
 `/usr/share/mime/packages`. Post-install script ставит профиль AppArmor (Ubuntu 24.04)
 и, если в системе нет непривилегированных user namespaces, включает SUID на
-`chrome-sandbox`; CLI доступен как `/usr/bin/siqraft`.
+`chrome-sandbox`; GUI запускается командой `siqraft-desktop` (или из меню приложений),
+а CLI доступен как `/usr/bin/siqraft`.
 
-Зависимости: `libgtk-3-0`, `libnss3`, `libxss1`, `libasound2` (или `libasound2t64`).
+Зависимости: `libgtk-3-0`, `libnss3`, `libxss1`, `libgbm1`, `libasound2t64` (или
+`libasound2`).
 
 ### AppImage
 
