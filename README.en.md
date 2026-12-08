@@ -24,8 +24,8 @@ SIQuester. Format compatibility is checked with the reference SIPackages library
 ## Install on Linux (Ubuntu 22.04 / 24.04)
 
 Two packages are built: `.deb` and AppImage. Both install the `Siqraft` app,
-icons, the `.siq` association (MIME `application/x-siq`) and the `siqraft` CLI
-(`siqraft mcp --file package.siq`, `siqraft serve`).
+icons, the `.siq` association (MIME `application/x-siq`), the `siqraft-desktop`
+GUI and the `siqraft` CLI (`siqraft mcp --file package.siq`, `siqraft serve`).
 
 ### `.deb`
 
@@ -37,10 +37,12 @@ The package installs the app to `/opt/Siqraft`, the desktop entry to
 `/usr/share/applications`, icons to `/usr/share/icons/hicolor`, and the MIME
 description to `/usr/share/mime/packages`. The post-install script installs an
 AppArmor profile (Ubuntu 24.04) and, when the system lacks unprivileged user
-namespaces, enables SUID on `chrome-sandbox`; the CLI is available as
+namespaces, enables SUID on `chrome-sandbox`; the GUI runs as
+`siqraft-desktop` (or from the application menu), and the CLI is available as
 `/usr/bin/siqraft`.
 
-Dependencies: `libgtk-3-0`, `libnss3`, `libxss1`, `libasound2` (or `libasound2t64`).
+Dependencies: `libgtk-3-0`, `libnss3`, `libxss1`, `libgbm1`, `libasound2t64` (or
+`libasound2`).
 
 ### AppImage
 

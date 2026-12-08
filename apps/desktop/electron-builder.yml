@@ -38,7 +38,7 @@ linux:
   target:
     - deb
     - AppImage
-  executableName: siqraft
+  executableName: siqraft-desktop
   category: Game
   icon: icons
   synopsis: SIGame package editor
@@ -56,12 +56,15 @@ deb:
     - libgtk-3-0
     - libnss3
     - libxss1
-    - libasound2 | libasound2t64
-
-# `deb.afterInstall` is left unset on purpose: electron-builder's default script
-# registers /usr/bin/siqraft, installs the bundled AppArmor profile (Ubuntu 24.04)
-# and gives chrome-sandbox the SUID bit when user namespaces are unavailable.
-# Our own script would have dropped those steps.
+    - libgbm1
+    # t64 first: on Ubuntu 24.04 plain `libasound2` is provided by the OSS4
+    # package, which lacks the ALSA symbols Electron links against.
+    - libasound2t64 | libasound2
+  # The custom scripts repeat electron-builder's default steps (alternatives
+  # link, chrome-sandbox SUID, AppArmor profile) and add /usr/bin/siqraft for
+  # the CLI wrapper; GUI stays `siqraft-desktop`.
+  afterInstall: build/linux/after-install.sh.tpl
+  afterRemove: build/linux/after-remove.sh.tpl
 
 appImage:
   artifactName: Siqraft-${version}.${ext}

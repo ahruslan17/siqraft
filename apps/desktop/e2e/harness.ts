@@ -16,7 +16,7 @@ import WebSocket, { type RawData } from 'ws';
 import { E2E_ELECTRON_ARGS } from '../playwright.config.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const APP_EXECUTABLE = join(REPO_ROOT, 'dist/linux-unpacked/siqraft');
+const APP_EXECUTABLE = join(REPO_ROOT, 'dist/linux-unpacked/siqraft-desktop');
 const ORACLE_DLL = join(REPO_ROOT, 'tools/oracle/bin/Release/net10.0/oracle.dll');
 export const FAKE_AGENT = join(REPO_ROOT, 'packages/server/test-agent/fake-acp-agent.ts');
 
