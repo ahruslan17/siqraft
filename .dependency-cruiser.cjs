@@ -15,8 +15,9 @@ module.exports = {
     {
       name: 'core-no-node-builtins',
       severity: 'error',
-      comment: 'INV-M6: packages/core must stay platform-independent (no node:* imports).',
-      from: { path: '^packages/core/' },
+      comment:
+        'INV-M6: packages/core must stay platform-independent (no node:* imports); tests and test utilities may use them.',
+      from: { path: '^packages/core/', pathNot: '\\.test\\.ts$|/test-utils' },
       to: { dependencyTypes: ['core'] },
     },
     {
@@ -79,8 +80,9 @@ module.exports = {
     {
       name: 'web-no-node-builtins',
       severity: 'error',
-      comment: 'INV-M6: apps/web runs in the browser and must not import node:* built-ins.',
-      from: { path: '^apps/web/' },
+      comment:
+        'INV-M6: apps/web runs in the browser and must not import node:* built-ins; tests may use them.',
+      from: { path: '^apps/web/', pathNot: '\\.test\\.ts$|/test-utils' },
       to: { dependencyTypes: ['core'] },
     },
     {
