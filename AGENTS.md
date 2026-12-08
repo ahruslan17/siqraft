@@ -34,9 +34,9 @@ Node 22 (см. `.nvmrc`), npm workspaces. Зависимости ставятс�
 | `make depcruise` | проверка границ пакетов и INV-M6 |
 | `make test` | unit-тесты (vitest) |
 | `make fmt` | Prettier: отформатировать |
-| `make fmt:check` | Prettier: проверить форматирование |
+| `make fmt-check` | Prettier: проверить форматирование |
 
-`make oracle-test`, `make e2e`, `make dist-linux` появятся в тикетах R5, W/A.
+`make oracle-test`, `make e2e`, `make dist-linux` появятся в тикетах T02, D10, P02.
 
 ## Правила
 
