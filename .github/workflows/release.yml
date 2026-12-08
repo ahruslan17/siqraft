@@ -72,6 +72,8 @@ jobs:
       - name: Oracle tests
         run: make oracle-test
       - name: Build Linux packages
+        env:
+          SIQRAFT_COMMIT: ${{ github.sha }}
         run: npm run dist:linux
       - name: Packaged desktop e2e
         run: make e2e-desktop
@@ -121,6 +123,8 @@ jobs:
         run: npm run check
 
       - name: Build Windows installer
+        env:
+          SIQRAFT_COMMIT: ${{ github.sha }}
         run: npm run dist:win
 
       - name: Packaged smoke

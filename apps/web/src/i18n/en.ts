@@ -1,9 +1,10 @@
+import { versionLabel } from '../about/info.js';
 import type { MessageKey } from './ru.js';
 
 /** English UI strings; keys mirror `ru.ts` one for one. */
 export const en: Record<MessageKey, string> = {
   appName: 'Siqraft',
-  appVersion: 'v0.1 · Ubuntu',
+  appVersion: versionLabel(),
   untitledPack: 'Untitled',
   unsaved: 'unsaved',
   authorPackage: 'Package author',

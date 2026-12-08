@@ -1,7 +1,9 @@
+import { versionLabel } from '../about/info.js';
+
 /** Russian UI strings. Every visible string goes through an i18n key. */
 export const ru = {
   appName: 'Siqraft',
-  appVersion: 'v0.1 · Ubuntu',
+  appVersion: versionLabel(),
   untitledPack: 'Без названия',
   unsaved: 'не сохранено',
   authorPackage: 'Автор пакета',
