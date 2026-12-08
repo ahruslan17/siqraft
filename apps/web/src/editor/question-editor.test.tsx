@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { InProcessBackend } from '../backend/in-process.js';
+import { I18nProvider } from '../i18n/index.js';
+import { BackendDocStore } from '../store/store.js';
+import { EditorPane } from './EditorPane.js';
+import { answerOptionsOf, questionContentItems } from './helpers.js';
+
+function questionOf(store: BackendDocStore) {
+  const question = store.getState().snapshot?.rounds[0]?.themes[0]?.questions[0];
+  if (question === undefined) {
+    throw new Error('The test package has no question');
+  }
+  return question;
+}
+
+async function setup(): Promise<{ store: BackendDocStore; backend: InProcessBackend }> {
+  const backend = new InProcessBackend();
+  const store = new BackendDocStore();
+  store.attach(backend);
+  await store.newPackage();
+  await store.apply({ op: 'round.add', params: { name: 'Раунд 1' } });
+  await store.apply({ op: 'theme.add', params: { round: { path: 'r1' }, name: 'Прага' } });
+  await store.apply({
+    op: 'question.add',
+    params: {
+      theme: { path: 'r1.t1' },
+      price: 300,
+      text: 'Какой пражский замок самый большой?',
+      answers: ['Пражский Град'],
+    },
+  });
+  await waitFor(() => {
+    expect(store.getState().snapshot?.rounds[0]?.themes[0]?.questions[0]).toBeDefined();
+  });
+
+  const id = questionOf(store).id;
+  store.select(id);
+  render(
+    <I18nProvider>
+      <EditorPane store={store} />
+    </I18nProvider>,
+  );
+  await screen.findByTestId('question-editor');
+  return { store, backend };
+}
+
+async function commitPrice(user: ReturnType<typeof userEvent.setup>, value: string): Promise<void> {
+  const price = screen.getByTestId('question-price');
+  await user.clear(price);
+  await user.type(price, value);
+  await user.tab();
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('siqraft.lang', 'ru');
+});
+
+describe('QuestionEditor', () => {
+  it('applies price, type and text edits as operations and updates the snapshot', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    await commitPrice(user, '500');
+    await waitFor(() => {
+      expect(questionOf(store).price).toBe(500);
+    });
+
+    await user.selectOptions(screen.getByTestId('question-type'), 'secret');
+    await waitFor(() => {
+      expect(questionOf(store).type).toBe('secret');
+    });
+
+    const text = screen.getByTestId('content-text-0');
+    await user.clear(text);
+    await user.type(text, 'Новый текст вопроса');
+    await user.tab();
+    await waitFor(() => {
+      expect(questionContentItems(questionOf(store))[0]?.value).toBe('Новый текст вопроса');
+    });
+
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('undoes a price change with one step', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    await commitPrice(user, '500');
+    await waitFor(() => {
+      expect(questionOf(store).price).toBe(500);
+    });
+
+    await store.undo();
+    await waitFor(() => {
+      expect(questionOf(store).price).toBe(300);
+    });
+  });
+
+  it('adds and removes answers through question.setAnswers', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    await user.click(screen.getByTestId('add-wrong-answer'));
+    const wrong = screen.getByTestId('wrong-answer-0');
+    await user.type(wrong, 'Вышеград');
+    await user.tab();
+    await waitFor(() => {
+      expect(questionOf(store).wrong).toEqual(['Вышеград']);
+    });
+
+    await store.undo();
+    await waitFor(() => {
+      expect(questionOf(store).wrong).toEqual([]);
+    });
+
+    await user.click(screen.getByTestId('add-right-answer'));
+    const right = screen.getByTestId('right-answer-1');
+    await user.type(right, 'Градчаны');
+    await user.tab();
+    await waitFor(() => {
+      expect(questionOf(store).right).toEqual(['Пражский Град', 'Градчаны']);
+    });
+  });
+
+  it('edits select answer options through question.setAnswerType', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    await user.selectOptions(screen.getByTestId('answer-type'), 'select');
+    await waitFor(() => {
+      expect(screen.getByTestId('add-answer-option')).toBeTruthy();
+    });
+
+    await user.click(screen.getByTestId('add-answer-option'));
+    await user.type(screen.getByTestId('answer-option-0'), 'Прага');
+    await user.tab();
+    await waitFor(() => {
+      expect(answerOptionsOf(questionOf(store))).toEqual(['Прага']);
+    });
+
+    await user.click(screen.getByTestId('add-answer-option'));
+    await user.type(screen.getByTestId('answer-option-1'), 'Брно');
+    await user.tab();
+    await waitFor(() => {
+      expect(answerOptionsOf(questionOf(store))).toEqual(['Прага', 'Брно']);
+    });
+
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('shows validator issues of the selected question', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    await commitPrice(user, '-1');
+    await waitFor(() => {
+      expect(questionOf(store).price).toBe(-1);
+    });
+
+    await store.validate();
+    await waitFor(() => {
+      expect(screen.getByTestId('question-issues')).toBeTruthy();
+    });
+    expect(screen.getByTestId('question-issues').textContent).toContain('Пустая клетка');
+  });
+});
