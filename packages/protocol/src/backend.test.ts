@@ -37,6 +37,7 @@ describe('Backend', () => {
       (params: EventParams<'doc.changed'>) => void
     >();
     expect(Object.keys(EVENTS).sort()).toEqual([
+      'agent.models',
       'agent.permission',
       'agent.update',
       'doc.changed',

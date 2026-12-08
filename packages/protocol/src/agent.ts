@@ -42,3 +42,23 @@ export const ContentBlockSchema = z.looseObject({ type: z.string().min(1) });
 
 /** ACP `session/update`; `update` is forwarded to the chat panel unchanged. */
 export const SessionUpdateSchema = z.looseObject({ sessionUpdate: z.string().min(1) });
+
+/** One selectable model in the chat header. */
+export const AgentModelSchema = z.strictObject({
+  id: z.string().min(1),
+  name: z.string(),
+});
+
+/** Models grouped by provider, e.g. «OpenCode Go», «Свой API» (H03). */
+export const AgentModelGroupSchema = z.strictObject({
+  id: z.string().min(1),
+  name: z.string(),
+  models: z.array(AgentModelSchema),
+});
+
+/** `agent.models` payload: the model selector state after `session/new`. */
+export const AgentModelsSchema = z.strictObject({
+  sessionId: z.string().min(1),
+  groups: z.array(AgentModelGroupSchema),
+  selected: z.string().min(1).optional(),
+});

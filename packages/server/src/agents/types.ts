@@ -1,19 +1,35 @@
 import type { EventParams } from '@siqraft/protocol';
 
 /**
- * One launchable agent. Built-in and custom profiles are data (D-9); A04 adds
- * detection and install hints on top of this shape.
+ * Launch data for the single built-in agent. The command is the pinned
+ * OpenCode binary; there is no profile registry and no custom agents (H03).
  */
 export interface AgentProfile {
   readonly id: string;
   readonly title: string;
   readonly command: string;
   readonly args?: readonly string[];
-  readonly env?: Readonly<Record<string, string>>;
 }
 
+/** Custom OpenAI-compatible provider from the settings screen (H02). */
+export interface AgentCustomProvider {
+  readonly baseURL: string;
+  readonly models: readonly string[];
+  readonly selectedModel?: string;
+}
+
+/** What config generation needs from settings; keys travel only in env (INV-A1). */
+export interface AgentLaunchSettings {
+  readonly custom?: AgentCustomProvider;
+  readonly websearch: { readonly enabled: boolean };
+  readonly opencodeApiKey?: string;
+  readonly providerApiKey?: string;
+}
+
+export type AgentSettingsReader = () => Promise<AgentLaunchSettings>;
+
 /** Events the manager pushes towards the UI transport. */
-export const AGENT_EVENT_NAMES = ['agent.update', 'agent.permission'] as const;
+export const AGENT_EVENT_NAMES = ['agent.update', 'agent.permission', 'agent.models'] as const;
 
 export type AgentEventName = (typeof AGENT_EVENT_NAMES)[number];
 

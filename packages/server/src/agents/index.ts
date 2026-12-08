@@ -10,30 +10,41 @@ export {
 export { AgentError, type AgentErrorCode } from './errors.js';
 export { agentMethods, type AgentMethodHandlers, type AgentMethodName } from './methods.js';
 export {
-  agentProfileMethods,
-  type AgentProfileMethodHandlers,
-  type AgentProfileMethodName,
-} from './profile-methods.js';
+  clearOpencodeHashCache,
+  defaultOpencodeBinaryPath,
+  defaultOpencodeLockPath,
+  resolveOpencodeBinary,
+  sha256File,
+  sha256FileCached,
+  type OpencodeBinary,
+  type ResolveOpencodeBinaryOptions,
+} from './binary.js';
 export {
-  AgentProfiles,
-  BUILTIN_AGENT_PROFILES,
-  CustomProfileStore,
-  DEFAULT_DETECT_TIMEOUT_MS,
-  detectAgent,
-  type AgentDetectResult,
-  type AgentDetectSpec,
-  type AgentInstallText,
-  type AgentProfileView,
-  type AgentProfilesOptions,
-  type BuiltinAgentProfile,
-  type DetectAgentOptions,
-  type SaveCustomProfileInput,
-} from './profiles.js';
+  SIQRAFT_AGENT_ID,
+  SIQRAFT_AGENT_SYSTEM,
+  SIQRAFT_PROVIDER_ID,
+  SIQRAFT_PROVIDER_KEY_ENV,
+  buildOpencodeConfig,
+  writeOpencodeConfig,
+  type OpencodeConfig,
+} from './config.js';
+export {
+  agentDirectories,
+  buildAgentEnvironment,
+  type AgentDirectories,
+  type AgentEnvironmentOptions,
+  type AgentKeys,
+} from './environment.js';
+export { modelSelection, type ModelEntry, type ModelGroup, type ModelSelection } from './models.js';
+export { OPENCODE_BINARY_SHA256, OPENCODE_VERSION } from './opencode-lock.js';
 export {
   AGENT_EVENT_NAMES,
+  type AgentCustomProvider,
   type AgentEventEmitter,
   type AgentEventName,
+  type AgentLaunchSettings,
   type AgentProfile,
   type AgentSessionInfo,
   type AgentSessionStatus,
+  type AgentSettingsReader,
 } from './types.js';

@@ -200,6 +200,13 @@ export class RemoteBackend implements UiBackend {
     return this.call('agent.cancel', params);
   }
 
+  // TODO(H04): the model selector arrives with the chat header work.
+  async 'agent.setModel'(
+    params: MethodParams<'agent.setModel'>,
+  ): Promise<MethodResult<'agent.setModel'>> {
+    return this.call('agent.setModel', params);
+  }
+
   async 'agent.permission.answer'(
     params: MethodParams<'agent.permission.answer'>,
   ): Promise<MethodResult<'agent.permission.answer'>> {

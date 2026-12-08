@@ -39,6 +39,12 @@ export function createServeCommand(): Command {
         dataDir: defaultDataDir(),
         port,
         secrets,
+        ...(process.env['SIQRAFT_OPENCODE_BIN'] === undefined
+          ? {}
+          : { opencodeBinaryPath: process.env['SIQRAFT_OPENCODE_BIN'] }),
+        ...(process.env['SIQRAFT_OPENCODE_LOCK'] === undefined
+          ? {}
+          : { opencodeLockPath: process.env['SIQRAFT_OPENCODE_LOCK'] }),
         ...(file === undefined ? {} : { openPath: resolve(file) }),
       });
 

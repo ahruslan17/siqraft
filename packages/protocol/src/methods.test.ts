@@ -161,6 +161,10 @@ const validCases: Record<MethodName, Case> = {
     params: { sessionId: 's1' },
     result: {},
   },
+  'agent.setModel': {
+    params: { sessionId: 's1', model: 'opencode-go/kimi-k3' },
+    result: {},
+  },
   'agent.permission.answer': {
     params: {
       sessionId: 's1',
@@ -216,6 +220,7 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
     },
   ],
   'agent.cancel': [{ sessionId: '' }],
+  'agent.setModel': [{ sessionId: 's1', model: '' }, { sessionId: 's1' }],
   'agent.permission.answer': [
     { sessionId: 's1', requestId: 'r1', outcome: { outcome: 'selected' } },
   ],
