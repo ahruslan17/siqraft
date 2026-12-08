@@ -60,6 +60,19 @@ function textItem(value: string): ContentItem {
   };
 }
 
+/**
+ * Price of a new question when `price` is omitted: the most expensive question
+ * in the theme plus 100, or 100 in an empty theme. Final-round questions cost 0.
+ * The invalid price -1 is ignored rather than counted as the cheapest one.
+ */
+function nextQuestionPrice(roundType: string, theme: Theme): number {
+  if (roundType === 'final') {
+    return 0;
+  }
+  const prices = theme.questions.map((question) => question.price).filter((price) => price >= 0);
+  return prices.length === 0 ? 100 : Math.max(...prices) + 100;
+}
+
 export const roundAddOp = defineOp({
   name: 'round.add',
   description: 'Add an empty round. `index` is a 0-based insertion position; the default appends.',
@@ -313,6 +326,8 @@ export const questionAddOp = defineOp({
   name: 'question.add',
   description:
     'Add a question to a theme. `index` is 0-based and defaults to append. ' +
+    'Without `price` a standard-round question costs the most expensive question ' +
+    'in the theme plus 100 (100 in an empty theme); final-round questions cost 0. ' +
     '`text` becomes the question content param, `answers` become right answers.',
   params: QuestionAddParams,
   apply(pkg, params, ctx) {
@@ -325,7 +340,7 @@ export const questionAddOp = defineOp({
     );
     const question: Question = {
       id: ctx.newId(),
-      price: params.price ?? 0,
+      price: params.price ?? nextQuestionPrice(pkg.rounds[roundIndex]?.type ?? '', theme.node),
       type: params.type ?? '',
       info: emptyInfo(),
       script: null,

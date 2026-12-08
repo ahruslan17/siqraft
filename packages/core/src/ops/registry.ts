@@ -5,6 +5,7 @@ import { createBatchOp } from './batch.js';
 import { internalOps } from './internal.js';
 import { internalMediaOps, mediaOps } from './media/media.js';
 import { packageOps } from './package/package.js';
+import { questionOps } from './question/index.js';
 import { structuralOps } from './structural.js';
 import type { OpCall, OpContext, OpDef, OpResult, Registry } from './types.js';
 
@@ -73,6 +74,7 @@ export function createRegistry(defs: AnyOpDef[]): Registry {
  */
 export const coreRegistry: Registry = createRegistry([
   ...structuralOps,
+  ...questionOps,
   ...mediaOps,
   ...packageOps,
   ...internalOps,
