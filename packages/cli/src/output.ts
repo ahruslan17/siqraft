@@ -48,12 +48,18 @@ export function resolveLang(explicit: string | undefined): Lang {
   return languageOf(requested) ?? DEFAULT_LANGUAGE;
 }
 
-function environmentLanguage(): string | undefined {
+/** First non-empty variable, POSIX precedence: LC_ALL, LC_MESSAGES, LANG. */
+function localeLanguage(): string | undefined {
   const env = process.env;
-  const siqraft = env['SIQRAFT_LANG'];
+  return [env['LC_ALL'], env['LC_MESSAGES'], env['LANG']].find(
+    (value) => value !== undefined && value !== '',
+  );
+}
+
+function environmentLanguage(): string | undefined {
+  const siqraft = process.env['SIQRAFT_LANG'];
   if (siqraft !== undefined && siqraft !== '') {
     return siqraft;
   }
-  const locale = env['LC_ALL'] ?? env['LANG'];
-  return locale === undefined || locale === '' ? undefined : locale;
+  return localeLanguage();
 }
