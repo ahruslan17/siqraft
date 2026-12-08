@@ -79,7 +79,7 @@ const validCases: Record<MethodName, Case> = {
     result: { profiles: [] },
   },
   'agent.start': {
-    params: { profileId: 'claude-code' },
+    params: { profileId: 'claude-code', docId: 'doc1' },
     result: { sessionId: 's1' },
   },
   'agent.prompt': {
