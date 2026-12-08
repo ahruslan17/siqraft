@@ -25,6 +25,19 @@ interface RunOptions {
   readonly env?: NodeJS.ProcessEnv;
 }
 
+/**
+ * Locale variables never leak from the runner: every test states its own value
+ * or inherits the neutral default. Empty strings stay empty on purpose.
+ */
+function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of ['LC_ALL', 'LC_MESSAGES', 'LANG', 'SIQRAFT_LANG']) {
+    delete env[key];
+  }
+  env['LANG'] = 'C.UTF-8';
+  return { ...env, ...overrides };
+}
+
 function run(args: readonly string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve) => {
     execFile(
@@ -32,7 +45,7 @@ function run(args: readonly string[], options: RunOptions = {}): Promise<RunResu
       [CLI, ...args],
       {
         cwd: options.cwd,
-        env: { ...process.env, LANG: 'C.UTF-8', ...options.env },
+        env: testEnv(options.env),
         encoding: 'utf8',
       },
       (error, stdout, stderr) => {
@@ -235,6 +248,38 @@ describe('siqraft CLI', () => {
     const badLang = await run(['validate', FIXTURE, '--lang', 'de', '--json']);
     expect(badLang.code).toBe(2);
     expect(parseJson<ErrorBody>(badLang).error.code).toBe('args.lang');
+  });
+
+  it('follows the POSIX locale order and treats empty variables as unset', async () => {
+    // LC_ALL wins over LC_MESSAGES and LANG.
+    const lcAllWins = await run(['validate', FIXTURE], {
+      env: { LC_ALL: 'en_US.UTF-8', LC_MESSAGES: 'ru_RU.UTF-8', LANG: 'ru_RU.UTF-8' },
+    });
+    expect(lcAllWins.stdout).toContain('warning:');
+
+    // Empty LC_ALL falls through to LC_MESSAGES.
+    const emptyLcAll = await run(['validate', FIXTURE], {
+      env: { LC_ALL: '', LC_MESSAGES: 'ru_RU.UTF-8', LANG: 'en_US.UTF-8' },
+    });
+    expect(emptyLcAll.stdout).toContain('предупреждение');
+
+    // Empty LC_ALL and LC_MESSAGES fall through to LANG.
+    const emptyBoth = await run(['validate', FIXTURE], {
+      env: { LC_ALL: '', LC_MESSAGES: '', LANG: 'ru_RU.UTF-8' },
+    });
+    expect(emptyBoth.stdout).toContain('предупреждение');
+
+    // An empty SIQRAFT_LANG is unset too and does not block the locale.
+    const emptySiqraft = await run(['validate', FIXTURE], {
+      env: { SIQRAFT_LANG: '', LANG: 'ru_RU.UTF-8' },
+    });
+    expect(emptySiqraft.stdout).toContain('предупреждение');
+
+    // The first non-empty locale may be unsupported: English, not a later value.
+    const unsupported = await run(['validate', FIXTURE], {
+      env: { LC_ALL: 'cs_CZ.UTF-8', LC_MESSAGES: 'ru_RU.UTF-8', LANG: 'ru_RU.UTF-8' },
+    });
+    expect(unsupported.stdout).toContain('warning:');
   });
 
   it('creates packages with new and reads them back', async () => {
