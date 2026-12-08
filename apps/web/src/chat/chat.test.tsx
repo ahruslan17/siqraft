@@ -354,6 +354,27 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
+  it('starts the session on the first send when a model is connected', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+
+    const composer = await screen.findByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+    await waitFor(() => expect(composer.disabled).toBe(false));
+    expect(backend.starts).toHaveLength(0);
+
+    await user.type(composer, 'Сделай тему');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(backend.starts).toEqual([{ docId: 'doc-1' }]));
+    await waitFor(() => expect(backend.prompts).toHaveLength(1));
+    expect(backend.prompts[0]?.prompt).toEqual([{ type: 'text', text: 'Сделай тему' }]);
+    expect(backend.starts).toHaveLength(1);
+
+    store.dispose();
+  });
+
   it('fills the composer with every quick task without sending it', async () => {
     const user = userEvent.setup();
     const backend = new FakeChatBackend();

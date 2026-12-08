@@ -256,10 +256,40 @@ export class ChatStore {
     }
   }
 
-  async send(text: string, context?: MethodParams<'agent.prompt'>['context']): Promise<void> {
+  /** Starts a session for the first prompt; `newChat` is the explicit path. */
+  async startIfNeeded(docId: string | null): Promise<boolean> {
+    if (this.state.sessionId !== null) {
+      return true;
+    }
+    if (docId === null || !this.state.hasModel) {
+      return false;
+    }
+    await this.newChat(docId);
+    return this.state.sessionId !== null;
+  }
+
+  async send(
+    text: string,
+    context?: MethodParams<'agent.prompt'>['context'],
+    docId?: string | null,
+  ): Promise<void> {
     const prompt = text.trim();
     if (prompt === '' || this.state.unavailable) {
       return;
+    }
+    if (this.state.sessionId === null) {
+      const started = await this.startIfNeeded(docId ?? null);
+      if (!started) {
+        if (this.state.error === null) {
+          this.set({
+            error: {
+              text: docId === undefined || docId === null ? 'chatNoDocument' : 'chatNeedModel',
+              detail: null,
+            },
+          });
+        }
+        return;
+      }
     }
     const sessionId = this.state.sessionId;
     if (sessionId === null) {

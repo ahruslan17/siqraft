@@ -294,6 +294,12 @@ export function ChatPanel({
   const [modelMenu, setModelMenu] = useState(false);
   const index = useMemo(() => buildIndex(tree), [tree]);
   const canStart = docId !== null && state.hasModel;
+  const composerDisabled =
+    state.unavailable ||
+    !canStart ||
+    state.status === 'loading' ||
+    state.status === 'starting' ||
+    state.status === 'thinking';
   const agentName = t('agentTitle');
   const mentionMatches = useMemo(() => {
     if (mention === null) {
@@ -384,8 +390,8 @@ export function ChatPanel({
     setDraft('');
     setMention(null);
     setMentions([]);
-    void store.send(text, node === null && mentions.length === 0 ? undefined : context);
-  }, [draft, mentions, node, store]);
+    void store.send(text, node === null && mentions.length === 0 ? undefined : context, docId);
+  }, [draft, mentions, node, store, docId]);
 
   useEffect(() => {
     if (!open) {
@@ -622,8 +628,11 @@ export function ChatPanel({
               key={task.id}
               type="button"
               className={ui.chip}
-              disabled={state.sessionId === null || state.status === 'thinking'}
-              onClick={() => setDraft(quickTaskText(task.id, lang, node))}
+              disabled={composerDisabled}
+              onClick={() => {
+                setDraft(quickTaskText(task.id, lang, node));
+                void store.startIfNeeded(docId);
+              }}
             >
               {t(task.labelKey)}
             </button>
@@ -664,9 +673,7 @@ export function ChatPanel({
             <textarea
               value={draft}
               placeholder={t('composerPlaceholder')}
-              disabled={
-                state.unavailable || state.sessionId === null || state.status === 'thinking'
-              }
+              disabled={composerDisabled}
               onChange={(event) => {
                 const value = event.target.value;
                 setDraft(value);
@@ -712,12 +719,7 @@ export function ChatPanel({
               type="button"
               className={styles.send}
               onClick={submit}
-              disabled={
-                state.unavailable ||
-                state.sessionId === null ||
-                state.status === 'thinking' ||
-                draft.trim() === ''
-              }
+              disabled={composerDisabled || draft.trim() === ''}
               title={t('send')}
               aria-label={t('send')}
             >
