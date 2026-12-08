@@ -22,7 +22,7 @@ export function aboutInfo(): DesktopAboutInfo {
   const sessionsDir = join(dataDir, 'sessions');
   return {
     version: app.getVersion(),
-    commit: process.env['SIQRAFT_COMMIT'] ?? 'dev',
+    commit: process.env['SIQRAFT_COMMIT'] ?? '',
     dataDir,
     // Agent logs live next to each session working folder as `agent.log`.
     logsDir: sessionsDir,

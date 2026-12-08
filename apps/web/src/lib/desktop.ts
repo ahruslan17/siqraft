@@ -6,6 +6,9 @@
 export type DesktopMenuCommand =
   'file.new' | 'file.open' | 'file.save' | 'file.saveAs' | 'edit.undo' | 'edit.redo' | 'help.about';
 
+/** Human-readable platform label supplied by the Electron preload (INV-R1). */
+export type DesktopPlatform = 'Linux' | 'Windows' | 'macOS';
+
 /** Paths and build identifiers supplied by the Electron main process. */
 export interface DesktopAboutInfo {
   readonly version: string;
@@ -16,6 +19,8 @@ export interface DesktopAboutInfo {
 }
 
 export interface SiqraftDesktopApi {
+  /** Platform label from `process.platform`, e.g. `Linux` (INV-R1). */
+  readonly platform: DesktopPlatform;
   /** Native open dialog; resolves to an absolute path or `null` on cancel. */
   readonly openDialog: () => Promise<string | null>;
   /** Native save dialog; resolves to an absolute path or `null` on cancel. */
@@ -49,6 +54,14 @@ export interface DesktopHandlers {
 
 export function getDesktopApi(): SiqraftDesktopApi | null {
   return window.siqraftDesktop ?? null;
+}
+
+/**
+ * Platform shown next to the version in the desktop app. `null` in the browser
+ * (`siqraft serve` and the standalone Web build), where there is no preload.
+ */
+export function getDesktopPlatform(): DesktopPlatform | null {
+  return getDesktopApi()?.platform ?? null;
 }
 
 /**

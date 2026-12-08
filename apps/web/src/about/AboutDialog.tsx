@@ -70,6 +70,10 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
 
   const version = info?.version ?? APP_VERSION;
   const commit = info?.commit ?? APP_COMMIT;
+  const versions =
+    commit === ''
+      ? t('aboutVersion', { version })
+      : `${t('aboutVersion', { version })} · ${t('aboutCommit', { commit })}`;
 
   const run = (action: () => Promise<void>): void => {
     action().catch(() => {
@@ -107,9 +111,7 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
           </button>
         </div>
 
-        <p className={styles.versions}>
-          {t('aboutVersion', { version })} · {t('aboutCommit', { commit })}
-        </p>
+        <p className={styles.versions}>{versions}</p>
 
         <p className={styles.disclaimer}>{t('aboutSIGame')}</p>
 
