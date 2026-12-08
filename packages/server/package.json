@@ -13,5 +13,11 @@
   },
   "scripts": {
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@siqraft/core": "0.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7"
   }
 }
