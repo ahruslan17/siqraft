@@ -52,7 +52,8 @@ export const METHODS = {
     }),
     result: z.strictObject({
       path: z.string().min(1),
-      bytes: Base64Schema,
+      // Remote clients already have the file on disk; only InProcess needs bytes.
+      bytes: Base64Schema.optional(),
       issues: z.array(IssueSchema),
     }),
   },
@@ -91,6 +92,19 @@ export const METHODS = {
   'doc.history': {
     params: DocRef,
     result: z.array(JournalEntrySchema),
+  },
+  'doc.list': {
+    params: z.strictObject({}),
+    result: z.strictObject({
+      docs: z.array(
+        z.strictObject({
+          docId: DocIdSchema,
+          name: z.string(),
+          path: z.string().min(1).optional(),
+          dirty: z.boolean(),
+        }),
+      ),
+    }),
   },
   'doc.query': {
     params: z.strictObject({ docId: DocIdSchema, call: QueryCallSchema }),

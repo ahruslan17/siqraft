@@ -58,6 +58,10 @@ const validCases: Record<MethodName, Case> = {
     params: { docId: 'doc1' },
     result: [createJournalEntry()],
   },
+  'doc.list': {
+    params: {},
+    result: { docs: [{ docId: 'doc1', name: 'Package', path: '/tmp/package.siq', dirty: false }] },
+  },
   'doc.query': {
     params: { docId: 'doc1', call: { query: 'tree', params: { depth: 2 } } },
     result: { id: 'n1', children: [] },
@@ -115,6 +119,7 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   'doc.redo': [{ docId: 'doc1', extra: true }],
   'doc.revertGroup': [{ docId: 'doc1' }],
   'doc.history': [{ docId: null }],
+  'doc.list': [{ extra: true }],
   'doc.query': [{ docId: 'doc1', call: { query: '', params: {} } }],
   'doc.validate': [{ docId: [] }],
   'media.get': [{ docId: 'doc1', category: 'Images' }],

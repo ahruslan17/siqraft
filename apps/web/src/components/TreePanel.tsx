@@ -107,7 +107,24 @@ export function TreePanel({ pkg, selectedId, onSelect }: TreePanelProps) {
       </div>
 
       <div className={`${ui.paneBody} ${styles.list}`}>
+        <button
+          type="button"
+          className={[
+            styles.node,
+            styles.nodePackage,
+            pkg.id === selectedId ? styles.nodeSelected : '',
+          ].join(' ')}
+          data-testid="tree-package"
+          onClick={() => onSelect(pkg.id)}
+        >
+          <span className={styles.caret}>
+            <Icon name="pack" size={13} />
+          </span>
+          <span className={styles.text}>{pkg.name}</span>
+        </button>
+
         {visible.map(({ round, themes }) => {
+          const roundPath = `r${pkg.rounds.indexOf(round) + 1}`;
           const roundOpen = normalized !== '' || expanded.has(round.id);
           const questionCount = round.themes.reduce(
             (total, theme) => total + theme.questions.length,
@@ -122,6 +139,7 @@ export function TreePanel({ pkg, selectedId, onSelect }: TreePanelProps) {
                   styles.nodeRound,
                   round.id === selectedId ? styles.nodeSelected : '',
                 ].join(' ')}
+                data-testid={`tree-round-${roundPath}`}
                 onClick={() => onSelect(round.id)}
               >
                 <span
@@ -153,6 +171,7 @@ export function TreePanel({ pkg, selectedId, onSelect }: TreePanelProps) {
                             styles.nodeTheme,
                             theme.id === selectedId ? styles.nodeSelected : '',
                           ].join(' ')}
+                          data-testid={`tree-theme-${roundPath}.t${round.themes.indexOf(theme) + 1}`}
                           onClick={() => onSelect(theme.id)}
                         >
                           <span

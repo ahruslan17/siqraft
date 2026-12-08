@@ -146,6 +146,10 @@ export class RemoteBackend implements UiBackend {
     return this.call('doc.history', params);
   }
 
+  async 'doc.list'(params: MethodParams<'doc.list'>): Promise<MethodResult<'doc.list'>> {
+    return this.call('doc.list', params);
+  }
+
   async 'doc.query'(params: MethodParams<'doc.query'>): Promise<MethodResult<'doc.query'>> {
     return this.call('doc.query', params);
   }
