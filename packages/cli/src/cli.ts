@@ -28,6 +28,7 @@ import {
 } from './format.js';
 import { createPackage } from './new-package.js';
 import { loadPackage, splitWarnings } from './package-file.js';
+import { createServeCommand } from './serve.js';
 
 interface OutputOptions {
   readonly json?: boolean;
@@ -326,6 +327,8 @@ export function createProgram(): Command {
   ).action((file: string, options: ValidateOptions) => {
     handle(options, () => cmdValidate(file, options));
   });
+
+  program.addCommand(createServeCommand());
 
   return program;
 }

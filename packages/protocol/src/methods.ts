@@ -52,7 +52,8 @@ export const METHODS = {
     }),
     result: z.strictObject({
       path: z.string().min(1),
-      bytes: Base64Schema,
+      // Remote clients already have the file on disk; only InProcess needs bytes.
+      bytes: Base64Schema.optional(),
       issues: z.array(IssueSchema),
     }),
   },
