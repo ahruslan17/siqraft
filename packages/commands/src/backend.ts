@@ -10,6 +10,7 @@ import {
   readPackage,
   validate,
   writePackage,
+  type Author,
   type ContainerWarning,
   type Issue,
   type MediaCategory,
@@ -19,7 +20,7 @@ import {
   type XmlWarning,
 } from '@siqraft/core';
 
-import { CommandError, notImplemented } from './errors.js';
+import { CommandError } from './errors.js';
 import { applyOpCalls } from './ops-transport.js';
 import { writePackageFile } from './package-file.js';
 import { describeChanged, describeCreated, type CreatedRefView, type NodeRefView } from './refs.js';
@@ -33,6 +34,8 @@ export interface ApplyReport {
   readonly created?: CreatedRefView;
   /** Problems introduced by this call; earlier problems are not repeated. */
   readonly issues: readonly Issue[];
+  /** True when the call only touched the local snapshot (`--dry-run`). */
+  readonly dryRun?: boolean;
 }
 
 /** Bytes and final name of one media file to install. */
@@ -47,19 +50,60 @@ export interface MediaGetInput {
   readonly name: string;
 }
 
+/** One journal entry as `history` reports it (docs/cli.md, `Document`). */
+export interface HistoryEntryView {
+  readonly seq: number;
+  readonly author: Author;
+  readonly group: string;
+  readonly label?: string;
+  readonly changed: readonly NodeRefView[];
+}
+
+export interface HistoryQuery {
+  readonly limit?: number;
+  readonly author?: string;
+}
+
+export interface SaveInput {
+  /** Target path; defaults to the file of a file backend or the document path of a live one. */
+  readonly path?: string;
+  /** Write even when validation finds errors. */
+  readonly allowErrors?: boolean;
+}
+
+export interface SaveReport {
+  readonly path: string;
+  readonly saved: boolean;
+  readonly issues: readonly Issue[];
+}
+
+/** Result of one `undo`/`redo`/`revert` call: what the journal stepped over. */
+export interface HistoryReport {
+  readonly seq: number;
+  readonly changed: readonly NodeRefView[];
+  readonly issues: readonly Issue[];
+}
+
 /**
  * Everything a command needs from a document, independent of where it lives.
- * Live implementations land in K06; media methods in K04.
+ * `history`/`undo`/`redo`/`revert` exist only for live documents; the file
+ * backend answers `history.fileMode` because no journal survives a call.
  */
 export interface CommandBackend {
   /** Current in-memory model; commands resolve refs against it. */
   readonly pkg: Package;
+  /** True when mutations are applied to a local copy and never sent. */
+  readonly dryRun?: boolean;
   apply(call: OpCall | readonly OpCall[]): MaybePromise<ApplyReport>;
   query(call: QueryCall): MaybePromise<unknown>;
   /** Validate the current model, or one explicit transaction state (`apply`). */
   validate(pkg?: Package): MaybePromise<Issue[]>;
-  history(): never;
-  save(): never;
+  history(options?: HistoryQuery): MaybePromise<readonly HistoryEntryView[]>;
+  undo(): MaybePromise<HistoryReport | undefined>;
+  redo(): MaybePromise<HistoryReport | undefined>;
+  revert(group: string): MaybePromise<HistoryReport | undefined>;
+  /** Write the document; a live backend asks the user first (INV-A6). */
+  save(options?: SaveInput): MaybePromise<SaveReport>;
   /** Install bytes; returns the actual (sanitized) name as `created`. */
   mediaAdd(input: MediaAddInput): MaybePromise<ApplyReport>;
   /** Read the bytes of one media file. */
@@ -67,9 +111,10 @@ export interface CommandBackend {
   /**
    * Replace the model and persist it once. `apply` runs every step against an
    * intermediate model and reaches the file only here, so a failing step
-   * leaves the file untouched.
+   * leaves the file untouched. `calls` is the accumulated op script that a
+   * live backend commits atomically through `applyMany`.
    */
-  commit(pkg: Package): MaybePromise<void>;
+  commit(pkg: Package, calls?: readonly OpCall[]): MaybePromise<void>;
 }
 
 export interface FileBackendOptions {
@@ -154,7 +199,7 @@ export class FileBackend implements CommandBackend {
   private readonly file: string;
   private readonly baseDir: string;
   private readonly strict: boolean;
-  private readonly dryRun: boolean;
+  private readonly dryRunMode: boolean;
 
   private constructor(
     pkg: Package,
@@ -169,7 +214,7 @@ export class FileBackend implements CommandBackend {
     this.packageBytes = packageBytes;
     this.baseDir = options.baseDir ?? process.cwd();
     this.strict = options.strict === true;
-    this.dryRun = options.dryRun === true;
+    this.dryRunMode = options.dryRun === true;
   }
 
   static open(options: FileBackendOptions): FileBackend {
@@ -190,6 +235,10 @@ export class FileBackend implements CommandBackend {
 
   get pkg(): Package {
     return this.model;
+  }
+
+  get dryRun(): boolean {
+    return this.dryRunMode;
   }
 
   apply(call: OpCall | readonly OpCall[]): ApplyReport {
@@ -218,7 +267,7 @@ export class FileBackend implements CommandBackend {
     );
 
     const errors = after.filter((issue) => issue.severity === 'error');
-    const shouldWrite = !this.dryRun && !(this.strict && errors.length > 0);
+    const shouldWrite = !this.dryRunMode && !(this.strict && errors.length > 0);
     if (shouldWrite && calls.length > 0) {
       writePackageFile(this.file, this.pkg);
       this.packageBytes = writePackage(this.pkg).byteLength;
@@ -260,17 +309,44 @@ export class FileBackend implements CommandBackend {
   }
 
   history(): never {
-    throw notImplemented('The history log', 'K06');
+    throw new CommandError('history.fileMode', 'A `.siq` file has no journal between CLI calls.', {
+      hint: 'Undo, redo and revert work on a document open in the app; open it and use SIQRAFT_LIVE.',
+      see: 'siqraft help history',
+    });
   }
 
-  save(): never {
-    throw notImplemented('Saving through the command backend', 'K06');
+  undo(): never {
+    return this.history();
   }
 
-  commit(pkg: Package): void {
+  redo(): never {
+    return this.history();
+  }
+
+  revert(): never {
+    return this.history();
+  }
+
+  save(options: SaveInput = {}): SaveReport {
+    const target = options.path ?? this.file;
+    const issues = this.validate(this.pkg);
+    const errors = issues.filter((issue) => issue.severity === 'error');
+    if (errors.length > 0 && options.allowErrors !== true) {
+      return { path: target, saved: false, issues };
+    }
+    if (!this.dryRunMode) {
+      writePackageFile(target, this.pkg);
+      this.packageBytes = writePackage(this.pkg).byteLength;
+      this.warnings = [];
+    }
+    return { path: target, saved: !this.dryRunMode, issues };
+  }
+
+  commit(pkg: Package, calls?: readonly OpCall[]): void {
+    void calls;
     const blocked = this.strict && this.validate(pkg).some((issue) => issue.severity === 'error');
     this.model = pkg;
-    if (this.dryRun || blocked) {
+    if (this.dryRunMode || blocked) {
       return;
     }
     writePackageFile(this.file, pkg);

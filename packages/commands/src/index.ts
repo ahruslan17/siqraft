@@ -7,10 +7,44 @@ export {
   type ApplyReport,
   type CommandBackend,
   type FileBackendOptions,
+  type HistoryEntryView,
+  type HistoryQuery,
+  type HistoryReport,
   type MaybePromise,
   type MediaAddInput,
   type MediaGetInput,
+  type SaveInput,
+  type SaveReport,
 } from './backend.js';
+export { requestBridge, type BridgeClientOptions } from './bridge-client.js';
+export {
+  BRIDGE_METHODS,
+  MAX_BRIDGE_FRAME_BYTES,
+  BridgeCallError,
+  BridgeProtocolError,
+  encodeBridgeFrame,
+  isBridgeMethod,
+  parseBridgeRequest,
+  parseBridgeResponse,
+  unwireOpCalls,
+  wireOpCalls,
+  type BridgeApplyReport,
+  type BridgeConfirm,
+  type BridgeConfirmRequest,
+  type BridgeErrorBody,
+  type BridgeHistoryChange,
+  type BridgeHistoryEntry,
+  type BridgeHistoryOptions,
+  type BridgeIssue,
+  type BridgeMediaEntry,
+  type BridgeMethod,
+  type BridgeRequest,
+  type BridgeResponse,
+  type BridgeSaveOptions,
+  type BridgeSaveReport,
+  type BridgeSnapshot,
+} from './bridge-protocol.js';
+export { LiveCommandBackend, type LiveCommandBackendOptions } from './live-backend.js';
 export {
   commandCliName,
   commandMcpName,
@@ -35,6 +69,14 @@ export {
   type CommandExitCode,
 } from './errors.js';
 export { GUIDE_TEXT } from './guide.js';
+export {
+  historyCommand,
+  historyCommandDefinitions,
+  redoCommand,
+  revertCommand,
+  saveCommand,
+  undoCommand,
+} from './history.js';
 export {
   applyOpCalls,
   createPackageIdGenerator,

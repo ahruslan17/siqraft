@@ -47,6 +47,11 @@ describe('command registry', () => {
       'media rename',
       'media remove',
       'media get',
+      'history',
+      'undo',
+      'redo',
+      'revert',
+      'save',
       'apply',
     ]);
 

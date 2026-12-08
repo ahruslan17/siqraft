@@ -3,7 +3,9 @@ import {
   commandCliName,
   type CommandDefinition,
   type CommandResult,
+  type HistoryEntryView,
   type MutationStepReport,
+  type SaveReport,
 } from '@siqraft/commands';
 
 import { CliError } from './errors.js';
@@ -44,9 +46,33 @@ export function formatReadResult(
         lang,
       );
     }
+    case 'history':
+      return formatHistory(data as readonly HistoryEntryView[]);
     default:
       return JSON.stringify(data, null, 2);
   }
+}
+
+function formatHistory(entries: readonly HistoryEntryView[]): string {
+  if (entries.length === 0) {
+    return 'Journal is empty.';
+  }
+  return entries
+    .map((entry) => {
+      const changed =
+        entry.changed.length === 0
+          ? 'nothing'
+          : entry.changed.map((ref) => ref.path || ref.id).join(', ');
+      const label = entry.label === undefined ? '' : ` — ${entry.label}`;
+      return `${String(entry.seq)}  ${entry.author}  ${entry.group}${label}\n   changed: ${changed}`;
+    })
+    .join('\n');
+}
+
+function formatSave(report: SaveReport): string {
+  const first = report.saved ? `Saved: ${report.path}` : `Not saved: ${report.path}`;
+  const errors = report.issues.filter((issue) => issue.severity === 'error').length;
+  return errors === 0 ? first : `${first} (${String(errors)} validation errors)`;
 }
 
 /** Writes the result and returns the INV-C1 exit code. */
@@ -76,6 +102,7 @@ export function outputResult(
           changed: result.changed,
           ...(result.created === undefined ? {} : { created: result.created }),
           ...(result.steps === undefined ? {} : { steps: result.steps }),
+          ...(result.dryRun === true ? { dryRun: true } : {}),
           issues: result.issues,
         });
         return 0;
@@ -87,6 +114,10 @@ export function outputResult(
       writeText(formatReadResult(definition, result.data, options));
       return 0;
     case 'issues': {
+      if (commandCliName(definition) === 'save') {
+        writeText(formatSave(result.data as SaveReport));
+        return result.issues.some((issue) => issue.severity === 'error') ? 1 : 0;
+      }
       const lang = resolveLang(options.lang);
       writeText(formatIssues(result.issues, lang === 'ru' ? messagesRu : messagesEn, lang));
       return result.issues.some((issue) => issue.severity === 'error') ? 1 : 0;
@@ -133,15 +164,16 @@ function formatMutation(result: Extract<CommandResult, { kind: 'mutation' }>): s
       ? 'No new issues.'
       : `New issues: ${String(result.issues.length)}; run validate for details.`;
 
+  const dryRun = result.dryRun === true ? ['Dry run: nothing was written.'] : [];
   if (result.steps === undefined || result.steps.length === 0) {
-    return [...parts, issues].join(' ');
+    return [...parts, ...dryRun, issues].join(' ');
   }
 
   const steps = ['Steps:'];
   for (const [index, step] of result.steps.entries()) {
     steps.push(`  ${String(index + 1)}. ${step.cmd} → ${stepLabel(step)}`);
   }
-  return [parts.join(' '), ...steps, issues].join('\n');
+  return [parts.join(' '), ...dryRun, ...steps, issues].join('\n');
 }
 
 export function missingArgument(name: string): CliError {

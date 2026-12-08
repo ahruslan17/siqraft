@@ -161,6 +161,7 @@ export async function mutate(
     changed: report.changed,
     ...(report.created === undefined ? {} : { created: report.created }),
     issues: report.issues,
+    ...(report.dryRun === true ? { dryRun: true } : {}),
   };
 }
 

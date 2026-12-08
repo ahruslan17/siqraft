@@ -113,6 +113,7 @@ function substituteReferences(
  */
 class TransactionBackend implements CommandBackend {
   private model: Package;
+  private readonly calls: OpCall[] = [];
 
   constructor(private readonly inner: CommandBackend) {
     this.model = inner.pkg;
@@ -122,8 +123,15 @@ class TransactionBackend implements CommandBackend {
     return this.model;
   }
 
+  get dryRun(): boolean {
+    return this.inner.dryRun === true;
+  }
+
   async apply(call: OpCall | readonly OpCall[]): Promise<ApplyReport> {
-    const calls = Array.isArray(call) ? call : [call as OpCall];
+    const calls: readonly OpCall[] = Array.isArray(call)
+      ? (call as readonly OpCall[])
+      : [call as OpCall];
+    this.calls.push(...calls);
     const pkgBefore = this.model;
     const before = await this.issues();
 
@@ -165,6 +173,18 @@ class TransactionBackend implements CommandBackend {
     });
   }
 
+  undo(): never {
+    return this.history();
+  }
+
+  redo(): never {
+    return this.history();
+  }
+
+  revert(): never {
+    return this.history();
+  }
+
   save(): never {
     throw new CommandError('apply.forbidden', '`save` cannot run inside apply.', {
       hint: '`apply` writes the file itself once every step succeeds.',
@@ -198,6 +218,11 @@ class TransactionBackend implements CommandBackend {
 
   commit(): never {
     throw new CommandError('internal', 'A transaction commits through its parent backend.');
+  }
+
+  /** The accumulated op script, committed once after every step succeeds. */
+  script(): readonly OpCall[] {
+    return this.calls;
   }
 
   private async issues(): Promise<Issue[]> {
@@ -469,7 +494,7 @@ export const applyCommand = defineCommand({
 
     const issues = newIssues(await backend.validate(), await backend.validate(transaction.pkg));
     const created = [...reports].reverse().find((report) => report.created !== undefined)?.created;
-    await backend.commit(transaction.pkg);
+    await backend.commit(transaction.pkg, transaction.script());
 
     const response: CommandResult = {
       kind: 'mutation',
@@ -477,6 +502,7 @@ export const applyCommand = defineCommand({
       ...(created === undefined ? {} : { created }),
       issues,
       steps: reports,
+      ...(backend.dryRun === true ? { dryRun: true } : {}),
       hint: `${String(reports.length)} steps applied as one transaction.`,
     };
     return response;

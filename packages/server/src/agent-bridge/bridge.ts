@@ -1,35 +1,48 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, readFile, realpath, rm } from 'node:fs/promises';
+import { chmod, mkdir, rm } from 'node:fs/promises';
 import { createServer, type Server, type Socket } from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 
 import {
+  MEDIA_CATEGORIES,
   coreQueries,
+  coreRegistry,
   validate,
   type Author,
+  type Issue,
   type MediaCategory,
+  type NodeId,
   type OpCall,
+  type Package,
+  type PackageInput,
   type QueryCall,
+  type CreatedRef,
 } from '@siqraft/core';
 import {
   MAX_BRIDGE_FRAME_BYTES,
   describeChanged,
-  describeCreated,
+  describeRef,
   encodeBridgeFrame,
+  issueMessage,
   newErrors,
   parseBridgeRequest,
-  toIssueView,
-  type ApplyReport,
+  pathIndex,
+  unwireOpCalls,
+  type BridgeApplyReport,
+  type BridgeConfirm,
   type BridgeErrorBody,
+  type BridgeHistoryChange,
+  type BridgeHistoryEntry,
+  type BridgeIssue,
   type BridgeMethod,
   type BridgeRequest,
   type BridgeResponse,
-  type IssueView,
+  type BridgeSaveReport,
+  type BridgeSnapshot,
 } from '@siqraft/mcp';
 
-import type { DocHandle, DocumentService } from '../documents/index.js';
+import type { DocHandle, DocumentService, HistoryResult } from '../documents/index.js';
 import { bridgeEndpoint } from './endpoint.js';
-import { isPathInside } from './session-path.js';
 
 /** One token binding: which agent session owns which document and turn group. */
 interface SessionBinding {
@@ -82,7 +95,14 @@ function opCallFrom(params: unknown): OpCall {
   if (typeof op !== 'string' || op === '') {
     throw new BridgeError('request.invalidParams', 'apply requires an op name');
   }
-  return { op, params: params['params'] };
+  return unwireOpCalls([{ op, params: params['params'] }])[0] as OpCall;
+}
+
+function callsFrom(params: unknown): OpCall[] {
+  if (!isRecord(params) || !Array.isArray(params['calls']) || params['calls'].length === 0) {
+    throw new BridgeError('request.invalidParams', 'applyMany requires a non-empty `calls` array');
+  }
+  return unwireOpCalls(params['calls']);
 }
 
 function queryCallFrom(params: unknown): QueryCall {
@@ -96,34 +116,80 @@ function queryCallFrom(params: unknown): QueryCall {
   return { query, params: params['params'] };
 }
 
-function mediaParamsFrom(params: unknown): {
+interface MediaParams {
   readonly category: MediaCategory;
   readonly name: string;
-  readonly path: string;
-} {
+}
+
+function mediaParamsFrom(params: unknown, method: string): MediaParams {
   if (!isRecord(params)) {
-    throw new BridgeError('request.invalidParams', 'mediaAddFromPath requires parameters');
+    throw new BridgeError('request.invalidParams', `${method} requires parameters`);
   }
   const category = params['category'];
   const name = params['name'];
-  const path = params['path'];
-  if (typeof category !== 'string' || typeof name !== 'string' || typeof path !== 'string') {
-    throw new BridgeError(
-      'request.invalidParams',
-      'mediaAddFromPath requires category, name and path',
-    );
+  if (typeof category !== 'string' || typeof name !== 'string' || name === '') {
+    throw new BridgeError('request.invalidParams', `${method} requires category and name`);
   }
-  return { category: category as MediaCategory, name, path };
+  if (!(MEDIA_CATEGORIES as readonly string[]).includes(category)) {
+    throw new BridgeError('request.invalidParams', `Unknown media category: ${category}`);
+  }
+  return { category: category as MediaCategory, name };
+}
+
+function mediaBytesFrom(params: unknown): MediaParams & { readonly bytes: Uint8Array } {
+  const media = mediaParamsFrom(params, 'mediaAdd');
+  const encoded = isRecord(params) ? params['bytes'] : undefined;
+  if (typeof encoded !== 'string') {
+    throw new BridgeError('request.invalidParams', 'mediaAdd requires base64 `bytes`');
+  }
+  return { ...media, bytes: new Uint8Array(Buffer.from(encoded, 'base64')) };
+}
+
+function wireIssue(issue: Issue): BridgeIssue {
+  return { ...issue, message: issueMessage(issue) };
+}
+
+function changedViews(
+  before: Package,
+  after: Package,
+  refs: Parameters<typeof describeChanged>[2],
+): BridgeApplyReport['changed'] {
+  return describeChanged(before, after, refs);
+}
+
+/** A continuing id generator for pure simulations; mirrors DocumentService. */
+function continuingIdGenerator(pkg: Package): () => NodeId {
+  let counter = 0;
+  const bump = (id: string): void => {
+    const match = /^n(\d+)$/u.exec(id);
+    if (match?.[1] !== undefined) {
+      counter = Math.max(counter, Number(match[1]));
+    }
+  };
+  bump(pkg.id);
+  for (const round of pkg.rounds) {
+    bump(round.id);
+    for (const theme of round.themes) {
+      bump(theme.id);
+      for (const question of theme.questions) {
+        bump(question.id);
+      }
+    }
+  }
+  return () => {
+    counter += 1;
+    return `n${counter}`;
+  };
 }
 
 /**
- * Server side of the live MCP bridge. It owns token bindings, the current turn
- * group and the transport; every mutation still goes through DocumentService,
- * so the document has one writer (INV-M1).
+ * Server side of the live MCP/CLI bridge. It owns token bindings, the current
+ * turn group and the transport; every mutation still goes through
+ * DocumentService, so the document has one writer (INV-M1).
  *
  * Access is granted only to a token issued for an agent session (INV-S5).
- * Media paths are resolved through `realpath` and must stay inside
- * `<dataDir>/sessions/<sessionId>` (INV-S6).
+ * Saving needs a UI confirmation through the injected `confirm` callback
+ * (INV-A6); the agent never receives a file path it did not get from the user.
  */
 export class AgentBridge {
   private readonly dataDir: string;
@@ -133,10 +199,16 @@ export class AgentBridge {
   private server: Server | undefined;
   private endpointValue: string | undefined;
   private endpointNamedPipe = false;
+  private confirm: BridgeConfirm | undefined;
 
   constructor(options: AgentBridgeOptions) {
     this.dataDir = options.dataDir;
     this.documents = options.documents;
+  }
+
+  /** Registers the UI confirmation dialog used by `save` (INV-A6). */
+  setConfirm(handler: BridgeConfirm | undefined): void {
+    this.confirm = handler;
   }
 
   /** The socket/pipe path; available after `start()`. */
@@ -333,78 +405,271 @@ export class AgentBridge {
     params: unknown,
   ): Promise<unknown> {
     switch (method) {
+      case 'snapshot':
+        return this.snapshot(binding);
       case 'apply':
         return this.applyCall(binding, opCallFrom(params));
+      case 'applyMany':
+        return this.applyMany(binding, callsFrom(params));
       case 'query':
         return this.queryCall(binding, queryCallFrom(params));
       case 'validate':
-        return this.validateDocument(binding);
-      case 'mediaAddFromPath':
-        return this.addMediaFromPath(binding, params);
+        return this.issues(binding);
+      case 'mediaAdd':
+        return this.addMedia(binding, mediaBytesFrom(params));
+      case 'mediaGet':
+        return this.getMedia(binding, mediaParamsFrom(params, 'mediaGet'));
+      case 'history':
+        return this.history(binding, params);
+      case 'undo':
+        return this.historyStep(binding, 'undo');
+      case 'redo':
+        return this.historyStep(binding, 'redo');
+      case 'revert':
+        return this.revertGroup(binding, params);
+      case 'save':
+        return this.save(binding, params);
       default:
         throw new BridgeError('request.unknownMethod', 'Unsupported bridge method');
     }
   }
 
-  private async applyCall(binding: SessionBinding, call: OpCall): Promise<ApplyReport> {
+  private snapshot(binding: SessionBinding): BridgeSnapshot {
+    const pkg = this.requireDocument(binding).doc.pkg;
+    const media = {} as Record<MediaCategory, readonly { name: string; size: number }[]>;
+    for (const category of MEDIA_CATEGORIES) {
+      media[category] = pkg.media[category].map((entry) => ({
+        name: entry.name,
+        size: entry.size,
+      }));
+    }
+    const { media: mediaField, unknownEntries: unknown, ...rest } = pkg;
+    void mediaField;
+    void unknown;
+    const input: PackageInput = rest;
+    return { package: input, media };
+  }
+
+  private async applyCall(binding: SessionBinding, call: OpCall): Promise<BridgeApplyReport> {
     const state = this.requireDocument(binding);
     const before = state.doc.pkg;
     const beforeIssues = validate(before);
     const result = await this.documents.apply(binding.docId, call, this.meta(binding));
     const after = state.doc.pkg;
 
-    const report: ApplyReport = {
-      changed: describeChanged(before, after, result.changed),
-      issues: newErrors(beforeIssues, validate(after)).map(toIssueView),
+    const report: BridgeApplyReport = {
+      changed: changedViews(before, after, result.changed),
+      issues: this.newWireIssues(beforeIssues, after),
     };
-    const created = describeCreated(result.created, before, after);
+    const created = this.createdView(result.created, before, after);
     return created === undefined ? report : { ...report, created };
+  }
+
+  private async applyMany(
+    binding: SessionBinding,
+    calls: readonly OpCall[],
+  ): Promise<BridgeApplyReport> {
+    const state = this.requireDocument(binding);
+    const before = state.doc.pkg;
+    const beforeIssues = validate(before);
+    const simulation = this.simulate(before, calls);
+
+    const result = await this.documents.apply(
+      binding.docId,
+      { op: 'batch', params: { ops: calls } },
+      this.meta(binding),
+    );
+    const after = state.doc.pkg;
+
+    const steps = simulation;
+    const last = [...steps].reverse().find((step) => step.created !== undefined)?.created;
+
+    return {
+      changed: changedViews(before, after, result.changed),
+      ...(last === undefined ? {} : { created: last }),
+      issues: this.newWireIssues(beforeIssues, after),
+      steps,
+    };
+  }
+
+  /** Pure per-step `created` calculation; ids follow the same sequence. */
+  private simulate(
+    pkg: Package,
+    calls: readonly OpCall[],
+  ): { readonly created?: NonNullable<BridgeApplyReport['created']> }[] {
+    const ctx = { newId: continuingIdGenerator(pkg) };
+    const before = pathIndex(pkg);
+    let current = pkg;
+    const steps: { readonly created?: NonNullable<BridgeApplyReport['created']> }[] = [];
+
+    for (const call of calls) {
+      const result = coreRegistry.apply(current, call, ctx);
+      const created = this.createdView(
+        result.created,
+        current,
+        result.pkg,
+        before,
+        pathIndex(result.pkg),
+      );
+      steps.push(created === undefined ? {} : { created });
+      current = result.pkg;
+    }
+    return steps;
   }
 
   private queryCall(binding: SessionBinding, call: QueryCall): unknown {
     return coreQueries.run(this.requireDocument(binding).doc.pkg, call);
   }
 
-  private validateDocument(binding: SessionBinding): IssueView[] {
-    return validate(this.requireDocument(binding).doc.pkg).map(toIssueView);
+  private issues(binding: SessionBinding): BridgeIssue[] {
+    return validate(this.requireDocument(binding).doc.pkg).map(wireIssue);
   }
 
-  private async addMediaFromPath(binding: SessionBinding, params: unknown): Promise<ApplyReport> {
-    const media = mediaParamsFrom(params);
-    const data = await this.readSessionFile(binding.sessionId, media.path);
+  private newWireIssues(before: readonly Issue[], after: Package): BridgeIssue[] {
+    return newErrors(before, validate(after)).map(wireIssue);
+  }
+
+  private async addMedia(
+    binding: SessionBinding,
+    media: MediaParams & { readonly bytes: Uint8Array },
+  ): Promise<BridgeApplyReport> {
     return this.applyCall(binding, {
       op: 'media.add',
-      params: { category: media.category, name: media.name, data },
+      params: { category: media.category, name: media.name, data: media.bytes },
     });
   }
 
-  private async readSessionFile(sessionId: string, filePath: string): Promise<Uint8Array> {
-    const rootPath = join(this.dataDir, 'sessions', sessionId);
-    let root: string;
-    try {
-      root = await realpath(rootPath);
-    } catch {
+  private getMedia(binding: SessionBinding, media: MediaParams): { readonly bytes: string } {
+    const pkg = this.requireDocument(binding).doc.pkg;
+    const entry = pkg.media[media.category].find((candidate) => candidate.name === media.name);
+    if (entry === undefined) {
       throw new BridgeError(
-        'media.pathOutsideSession',
-        `Session folder does not exist: ${rootPath}`,
+        'media.notFound',
+        `Media file not found: ${media.category}/${media.name}`,
       );
     }
+    return { bytes: Buffer.from(entry.data()).toString('base64') };
+  }
 
-    let target: string;
+  private history(binding: SessionBinding, params: unknown): BridgeHistoryEntry[] {
+    const options = isRecord(params) ? params : {};
+    const state = this.requireDocument(binding);
+    const index = pathIndex(state.doc.pkg);
+    const limit = typeof options['limit'] === 'number' ? options['limit'] : undefined;
+    const author = typeof options['author'] === 'string' ? options['author'] : undefined;
+
+    let entries = state.doc.entries().map<BridgeHistoryEntry>((entry) => ({
+      seq: entry.seq,
+      author: entry.author,
+      group: entry.group,
+      ...(entry.label === undefined ? {} : { label: entry.label }),
+      changed: entry.changed.map((ref) => describeRef(ref, index)),
+    }));
+
+    if (author !== undefined) {
+      entries = entries.filter((entry) => entry.author === author);
+    }
+    if (limit !== undefined && limit > 0) {
+      entries = entries.slice(-limit);
+    }
+    return entries;
+  }
+
+  private async historyStep(
+    binding: SessionBinding,
+    action: 'undo' | 'redo',
+  ): Promise<BridgeHistoryChange | null> {
+    const state = this.requireDocument(binding);
+    const before = state.doc.pkg;
+    const result =
+      action === 'undo'
+        ? await this.documents.undo(binding.docId, { author: this.author(binding) })
+        : await this.documents.redo(binding.docId, { author: this.author(binding) });
+    return result === undefined ? null : this.historyChange(before, state.doc.pkg, result);
+  }
+
+  private async revertGroup(
+    binding: SessionBinding,
+    params: unknown,
+  ): Promise<BridgeHistoryChange> {
+    const group = isRecord(params) ? params['group'] : undefined;
+    if (typeof group !== 'string' || group === '') {
+      throw new BridgeError('request.invalidParams', 'revert requires a `group` id');
+    }
+    const state = this.requireDocument(binding);
+    const before = state.doc.pkg;
+    const result = await this.documents.revertGroup(binding.docId, group, {
+      author: this.author(binding),
+    });
+    return this.historyChange(before, state.doc.pkg, result);
+  }
+
+  private historyChange(
+    before: Package,
+    after: Package,
+    result: HistoryResult,
+  ): BridgeHistoryChange {
+    return {
+      seq: result.seq,
+      author: result.author,
+      changed: changedViews(before, after, result.changed),
+    };
+  }
+
+  private async save(binding: SessionBinding, params: unknown): Promise<BridgeSaveReport> {
+    const options = isRecord(params) ? params : {};
+    const requested = typeof options['path'] === 'string' ? options['path'] : undefined;
+    const allowErrors = options['allowErrors'] === true;
+    const state = this.requireDocument(binding);
+    const target = requested ?? state.path;
+
+    const issues = validate(state.doc.pkg).map(wireIssue);
+    if (this.confirm !== undefined) {
+      const allowed = await this.confirm(binding.sessionId, {
+        kind: 'save',
+        ...(target === undefined ? {} : { path: target }),
+        issues,
+      });
+      if (!allowed) {
+        throw new BridgeError('save.denied', 'The user did not allow saving this document.');
+      }
+    } else {
+      throw new BridgeError('save.denied', 'No permission dialog is available for this document.');
+    }
+
+    if (target === undefined) {
+      throw new BridgeError('doc.noPath', 'Document has no path; save with --as');
+    }
+
     try {
-      target = await realpath(filePath);
-    } catch {
-      throw new BridgeError('media.pathNotFound', `Media file does not exist: ${filePath}`);
+      const result = await this.documents.save(binding.docId, {
+        path: target,
+        ...(allowErrors ? { force: true } : {}),
+      });
+      return { path: result.path, saved: true, issues: result.issues.map(wireIssue) };
+    } catch (error) {
+      if (error instanceof Error && (error as { code?: unknown }).code === 'doc.hasErrors') {
+        const failed = (error as { issues?: readonly Issue[] }).issues ?? [];
+        return { path: target, saved: false, issues: failed.map(wireIssue) };
+      }
+      throw error;
     }
+  }
 
-    if (!isPathInside(root, target)) {
-      throw new BridgeError(
-        'media.pathOutsideSession',
-        `Media path is outside the session folder: ${filePath}`,
-      );
+  private createdView(
+    created: CreatedRef | undefined,
+    before: Package,
+    after: Package,
+    beforeIndex = pathIndex(before),
+    afterIndex = pathIndex(after),
+  ): BridgeApplyReport['created'] {
+    if (created === undefined) {
+      return undefined;
     }
-
-    return readFile(target);
+    if ('category' in created) {
+      return created;
+    }
+    return describeRef(created, new Map([...beforeIndex, ...afterIndex]));
   }
 
   private requireDocument(binding: SessionBinding): DocHandle {
@@ -415,8 +680,12 @@ export class AgentBridge {
     return state;
   }
 
+  private author(binding: SessionBinding): Author {
+    return `agent:${binding.sessionId}`;
+  }
+
   private meta(binding: SessionBinding): { author: Author; group?: string; label?: string } {
-    const author: Author = `agent:${binding.sessionId}`;
+    const author = this.author(binding);
     if (binding.currentGroup === undefined) {
       return { author };
     }
