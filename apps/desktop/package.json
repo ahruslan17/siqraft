@@ -11,9 +11,10 @@
     "start": "node scripts/launch.mjs",
     "smoke": "npm run build && xvfb-run -a node smoke/smoke.mjs",
     "icons": "node scripts/icons.mjs",
+    "fetch:opencode": "node scripts/fetch-opencode.mjs",
     "pack:app": "node scripts/pack.mjs",
-    "dist:linux": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --linux",
-    "dist:win": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --win"
+    "dist:linux": "npm run fetch:opencode && npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --linux",
+    "dist:win": "npm run fetch:opencode && npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --win"
   },
   "dependencies": {
     "@siqraft/server": "0.1.0"

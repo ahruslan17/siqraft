@@ -1,0 +1,3 @@
+# Fetch output (`scripts/fetch-opencode.mjs`), never committed. The binary is
+# pinned by `opencode.lock.json`, not by the repository copy.
+opencode/

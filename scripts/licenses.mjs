@@ -10,9 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LOCK_FILE = join(ROOT, 'package-lock.json');
+const OPENCODE_LOCK = join(ROOT, 'apps/desktop/opencode.lock.json');
+const OPENCODE_LICENSE = join(ROOT, 'apps/desktop/licenses/opencode-LICENSE');
 const OUTPUTS = [
-  join(ROOT, 'apps/desktop/build/THIRD_PARTY_NOTICES.txt'),
-  join(ROOT, 'apps/web/public/third-party.txt'),
+  // The desktop package ships the OpenCode binary (H01), the static web build
+  // does not; keep the notice files honest about that difference.
+  { path: join(ROOT, 'apps/desktop/build/THIRD_PARTY_NOTICES.txt'), binaries: true },
+  { path: join(ROOT, 'apps/web/public/third-party.txt'), binaries: false },
 ];
 
 /** SPDX identifiers accepted without review. */
@@ -191,9 +195,48 @@ function render(packages) {
   ].join('\n');
 }
 
+/**
+ * Bundled native binaries are not npm packages, so their pinned version and
+ * vendored license are read from `opencode.lock.json` and `licenses/`.
+ */
+async function bundledBinaries() {
+  const lock = JSON.parse(await readFile(OPENCODE_LOCK, 'utf8'));
+  const text = await readFile(OPENCODE_LICENSE, 'utf8');
+  return [
+    {
+      name: 'opencode',
+      version: lock.version,
+      expression: 'MIT',
+      files: ['apps/desktop/licenses/opencode-LICENSE'],
+      text,
+    },
+  ];
+}
+
+function renderBinaries(binaries) {
+  if (binaries.length === 0) {
+    return '';
+  }
+  const sections = binaries.map((pkg) =>
+    [
+      '-'.repeat(80),
+      `${pkg.name} ${pkg.version}`,
+      `License: ${pkg.expression}`,
+      `Files: ${pkg.files.join(', ')}`,
+      '-'.repeat(80),
+      '',
+      pkg.text.trim(),
+      '',
+    ].join('\n'),
+  );
+  return ['', '-'.repeat(80), 'Bundled binaries', '-'.repeat(80), '', ...sections].join('\n');
+}
+
+const binaries = await bundledBinaries();
 const text = render(await productionPackages());
 for (const output of OUTPUTS) {
-  await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, text, 'utf8');
-  console.log(`licenses: wrote ${output}`);
+  const rendered = `${text}${output.binaries ? renderBinaries(binaries) : ''}`;
+  await mkdir(dirname(output.path), { recursive: true });
+  await writeFile(output.path, rendered, 'utf8');
+  console.log(`licenses: wrote ${output.path}`);
 }

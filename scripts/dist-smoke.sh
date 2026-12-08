@@ -21,6 +21,13 @@ if [ -z "$APP_VERSION" ]; then
   echo "dist-smoke: cannot read the version from package.json" >&2
   exit 1
 fi
+NODE=${NODE:-node}
+OPENCODE_LOCK="$REPO_ROOT/apps/desktop/opencode.lock.json"
+OPENCODE_VERSION=$("$NODE" -e 'const fs = require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).version)' "$OPENCODE_LOCK")
+if [ -z "$OPENCODE_VERSION" ]; then
+  echo "dist-smoke: cannot read the pinned OpenCode version from $OPENCODE_LOCK" >&2
+  exit 1
+fi
 # Chromium's sandbox needs unprivileged user namespaces; Docker's default
 # seccomp profile blocks them even when the host kernel allows userns.
 CONTAINER_SECURITY_OPT=${CONTAINER_SECURITY_OPT:-"seccomp=unconfined"}
@@ -141,6 +148,67 @@ if [ "$cli_output" != "$APP_VERSION" ]; then
 fi
 echo "PASS CLI $IMAGE_LABEL: $cli_output"
 
+# H01: the pinned OpenCode binary must be inside both packages, executable and
+# report exactly the version from opencode.lock.json. HOME/XDG_* are redirected
+# to a throwaway tree so a user's own OpenCode config cannot affect the run.
+step "opencode binary ($IMAGE_LABEL)"
+oc_tmp=$(mktemp -d /tmp/opencode-smoke.XXXXXX)
+mkdir -p "$oc_tmp/home" "$oc_tmp/config" "$oc_tmp/data" "$oc_tmp/cache" "$oc_tmp/state" "$oc_tmp/tmp"
+chown -R smoke:smoke "$oc_tmp"
+
+check_opencode_version() {
+  local label=$1 binary=$2
+  local output status=0
+  output=$(runuser -u smoke -- env -i \
+    HOME="$oc_tmp/home" \
+    XDG_CONFIG_HOME="$oc_tmp/config" \
+    XDG_DATA_HOME="$oc_tmp/data" \
+    XDG_CACHE_HOME="$oc_tmp/cache" \
+    XDG_STATE_HOME="$oc_tmp/state" \
+    TMPDIR="$oc_tmp/tmp" \
+    PATH=/usr/bin:/bin \
+    "$binary" --version 2>&1) || status=$?
+  printf '%s\n' "$output"
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL opencode $label: exit $status" >&2
+    return 1
+  fi
+  local got=${output#opencode }
+  got=${got#v}
+  if [ "$got" != "$OPENCODE_VERSION" ]; then
+    echo "FAIL opencode $label: expected '$OPENCODE_VERSION', got '$output'" >&2
+    return 1
+  fi
+  echo "PASS opencode $label: $output"
+}
+
+deb_opencode=$(dpkg -L siqraft 2>/dev/null | grep -E '^/opt/.*/resources/opencode/opencode$' | head -n 1 || true)
+if [ -z "$deb_opencode" ]; then
+  echo "FAIL opencode deb $IMAGE_LABEL: binary is not installed" >&2
+  exit 1
+fi
+if [ ! -x "$deb_opencode" ]; then
+  echo "FAIL opencode deb $IMAGE_LABEL: $deb_opencode is not executable" >&2
+  exit 1
+fi
+check_opencode_version "deb $IMAGE_LABEL" "$deb_opencode"
+
+appimage_extract=$(mktemp -d /tmp/opencode-appimage.XXXXXX)
+(cd "$appimage_extract" && "$appimage" --appimage-extract >/dev/null 2>&1)
+appimage_opencode="$appimage_extract/squashfs-root/resources/opencode/opencode"
+if [ ! -f "$appimage_opencode" ]; then
+  echo "FAIL opencode AppImage $IMAGE_LABEL: binary is not packaged" >&2
+  exit 1
+fi
+if [ ! -x "$appimage_opencode" ]; then
+  echo "FAIL opencode AppImage $IMAGE_LABEL: $appimage_opencode is not executable" >&2
+  exit 1
+fi
+chmod -R a+rX "$appimage_extract"
+check_opencode_version "AppImage $IMAGE_LABEL" "$appimage_opencode"
+rm -rf "$appimage_extract" "$oc_tmp"
+echo "PASS opencode $IMAGE_LABEL: v$OPENCODE_VERSION"
+
 step "deb smoke ($IMAGE_LABEL)"
 run_smoke "deb $IMAGE_LABEL" /usr/bin/siqraft-desktop --smoke fixtures/si/test.siq
 
@@ -163,6 +231,7 @@ timings="$ARTIFACTS_DIR/timings.txt"
   echo "images: $UBUNTU_IMAGES"
   echo "deb: $(basename "$deb")"
   echo "appimage: $(basename "$appimage")"
+  echo "opencode: v$OPENCODE_VERSION"
   echo "fixture: ${FIXTURE#"$REPO_ROOT"/}"
   echo "smoke timeout: ${SMOKE_TIMEOUT_SECONDS}s"
 } | tee -a "$summary"
@@ -183,6 +252,7 @@ for version in $UBUNTU_IMAGES; do
     -e "IMAGE_LABEL=$image" \
     -e "UBUNTU_VERSION=$version" \
     -e "APP_VERSION=$APP_VERSION" \
+    -e "OPENCODE_VERSION=$OPENCODE_VERSION" \
     -e "SMOKE_TIMEOUT=$SMOKE_TIMEOUT_SECONDS" \
     "$image" bash -s < "$tmp/container.sh" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
