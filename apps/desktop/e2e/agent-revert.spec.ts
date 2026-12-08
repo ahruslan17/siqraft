@@ -12,6 +12,7 @@ import {
   type LaunchedApp,
 } from './harness.ts';
 import {
+  H06_APPLY_STEPS,
   H06_KEY,
   H06_MODEL,
   H06_MODEL_NAME,
@@ -218,21 +219,20 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
 
     // The fake model delays each step, so the turn is still running when the
     // apply card is on screen: the screenshot shows the chat mid-turn.
-    await expect(page.getByText('Applied changes', { exact: true })).toBeVisible({
+    const applyLabel = `Applied ${H06_APPLY_STEPS.length} steps`;
+    await expect(page.getByText(applyLabel, { exact: true })).toBeVisible({
       timeout: 180_000,
     });
+    const applyLink = page.getByRole('button', { name: new RegExp(H06_THEME, 'u') });
+    await expect(applyLink).toHaveAttribute('title', 'Open the node in the tree');
+    await expect(applyLink).toContainText(H06_THEME);
     await expect(page.getByText('The agent is thinking…', { exact: true })).toBeVisible();
     await screenshot(page, '01-h06-turn.png', H06_ARTIFACTS_DIR);
 
     const revert = page.getByRole('button', { name: 'Roll back turn' });
     await expect(revert).toBeVisible({ timeout: 240_000 });
 
-    for (const card of [
-      'Read the guide',
-      'Read the tree',
-      'Applied changes',
-      'Checked the package',
-    ]) {
+    for (const card of ['Read the guide', 'Read the tree', applyLabel, 'Checked the package']) {
       await expect(page.getByText(card, { exact: true })).toBeVisible();
     }
 
