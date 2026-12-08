@@ -11,6 +11,8 @@ import { EmptyState } from './components/EmptyState.js';
 import { Icon } from './components/Icon.js';
 import styles from './components/App.module.css';
 import { EditorPane } from './editor/EditorPane.js';
+import { HistoryPanel } from './history/HistoryPanel.js';
+import { useHistoryHotkeys } from './history/hotkeys.js';
 import { useT } from './i18n/index.js';
 import { nodeIdAtPath } from './issues/path.js';
 import { ValidationPanel } from './issues/ValidationPanel.js';
@@ -32,6 +34,7 @@ export function App() {
   const [chatStore] = useState(() => new ChatStore(backend));
   const [themeMode, setThemeMode] = useThemeMode();
   const [chatOpen, setChatOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
   const [view, setView] = useState<'editor' | 'media'>('editor');
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
@@ -47,6 +50,15 @@ export function App() {
     (text: string): Promise<readonly SearchMatch[]> => docStore.search(text),
     [],
   );
+  const undo = useCallback(() => {
+    void docStore.undo();
+  }, []);
+  const redo = useCallback(() => {
+    void docStore.redo();
+  }, []);
+  const revertGroup = useCallback((group: string) => docStore.revertGroup(group), []);
+
+  useHistoryHotkeys(undo, redo, state.docId !== null);
 
   useEffect(() => {
     docStore.attach(backend);
@@ -142,8 +154,22 @@ export function App() {
   }, [handleSave]);
 
   const handleValidate = (): void => {
+    setHistoryOpen(false);
+    setView('editor');
     setCheckOpen(true);
     void docStore.validate();
+  };
+
+  const toggleHistory = (): void => {
+    setCheckOpen(false);
+    setView('editor');
+    setHistoryOpen((open) => !open);
+  };
+
+  const toggleMedia = (): void => {
+    setCheckOpen(false);
+    setHistoryOpen(false);
+    setView((current) => (current === 'media' ? 'editor' : 'media'));
   };
 
   const handleIssuePath = (path: string): void => {
@@ -180,15 +206,16 @@ export function App() {
           doc={state.snapshot === null ? null : state}
           themeMode={themeMode}
           canOpenFile={canOpenFile}
+          historyOpen={historyOpen}
           onOpenFile={handleOpen}
           onSave={handleSave}
+          onUndo={undo}
+          onRedo={redo}
+          onToggleHistory={toggleHistory}
           onValidate={handleValidate}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
           mediaActive={view === 'media'}
-          onMedia={() => {
-            setCheckOpen(false);
-            setView((current) => (current === 'media' ? 'editor' : 'media'));
-          }}
+          onMedia={toggleMedia}
         />
 
         {state.error !== null ? (
@@ -225,6 +252,7 @@ export function App() {
                 docStore.select(id);
                 setView('editor');
                 setCheckOpen(false);
+                setHistoryOpen(false);
               }}
               onApply={applyOp}
               onSearch={searchTree}
@@ -239,6 +267,14 @@ export function App() {
                   onSelectPath={handleIssuePath}
                   onSaveAnyway={() => requestSave(true)}
                   onClose={() => setCheckOpen(false)}
+                />
+              ) : historyOpen ? (
+                <HistoryPanel
+                  pkg={state.snapshot}
+                  history={state.history}
+                  selectedId={state.selectedId}
+                  onSelect={(id) => docStore.select(id)}
+                  onRevertGroup={revertGroup}
                 />
               ) : view === 'media' && state.docId !== null ? (
                 <MediaPanel

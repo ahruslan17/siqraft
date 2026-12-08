@@ -3,9 +3,9 @@ import type { OpCall, Question } from '@siqraft/core';
 
 import type { UiBackend } from '../backend/types.js';
 import { NodeEditorPlaceholder } from '../components/NodeEditorPlaceholder.js';
+import { findQuestionContext, questionBreadcrumb } from '../lib/breadcrumb.js';
 import type { DocStore } from '../store/store.js';
 import { selectedNode } from '../store/store.js';
-import { findQuestionContext, questionBreadcrumb } from './helpers.js';
 import { QuestionEditor } from './QuestionEditor.js';
 import { StructureEditor } from './StructureEditor.js';
 import styles from './EditorPane.module.css';
