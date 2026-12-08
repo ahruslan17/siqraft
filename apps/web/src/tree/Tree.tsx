@@ -242,6 +242,10 @@ export function Tree({
                 onCommit={(name) => onCommitRename(node.id, name)}
                 onCancel={onCancelRename}
               />
+            ) : node.kind === 'question' && node.title === '' ? (
+              <span className={`${styles.text} ${styles.placeholder}`} title={t('noQuestionText')}>
+                {t('noQuestionText')}
+              </span>
             ) : (
               <span className={styles.text} title={node.title}>
                 {highlightParts(node.title, query).map((part, partIndex) =>

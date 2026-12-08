@@ -1,4 +1,4 @@
-import type { Issue, OpCall, SearchMatch, TreeNode } from '@siqraft/core';
+import type { Issue, NodeGetResult, OpCall, SearchMatch, TreeNode } from '@siqraft/core';
 import type { MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { bytesToBase64 } from '../backend/base64.js';
@@ -24,9 +24,12 @@ export interface DocStore {
   attach(backend: UiBackend): void;
   openBytes(bytes: Uint8Array, name: string): Promise<boolean>;
   newPackage(): Promise<boolean>;
-  apply(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>>;
+  apply(call: OpCall, group?: string): Promise<boolean>;
+  applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>>;
   search(text: string): Promise<readonly SearchMatch[]>;
   select(id: string): void;
+  undo(): Promise<void>;
+  nodeGet(id: string): Promise<NodeGetResult | null>;
   validate(): Promise<void>;
   save(): Promise<MethodResult<'doc.save'> | null>;
   clearError(): void;
@@ -100,10 +103,11 @@ export class BackendDocStore implements DocStore {
   }
 
   /**
-   * Applies one operation through the backend. The store does not patch the
-   * model locally: the `doc.changed` event refreshes the snapshot and tree.
+   * Applies one operation and rethrows failures, so a caller can show a local
+   * message (the tree toast). The model is not patched locally: the
+   * `doc.changed` event refreshes the snapshot and tree.
    */
-  async apply(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>> {
+  async applyOp(call: OpCall, group?: string): Promise<MethodResult<'doc.apply'>> {
     const backend = this.requireBackend();
     const docId = this.requireDocId();
     return backend['doc.apply']({ docId, call, ...(group === undefined ? {} : { group }) });
@@ -121,6 +125,47 @@ export class BackendDocStore implements DocStore {
 
   select(id: string): void {
     this.set({ selectedId: id });
+  }
+
+  async apply(call: OpCall, group?: string): Promise<boolean> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    try {
+      await backend['doc.apply']({
+        docId,
+        call,
+        ...(group === undefined ? {} : { group }),
+      });
+      return true;
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+      return false;
+    }
+  }
+
+  async undo(): Promise<void> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    try {
+      await backend['doc.undo']({ docId });
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+    }
+  }
+
+  /**
+   * Reads one node through the `node.get` query (C12). The mirrored snapshot
+   * already carries the whole model; the query keeps the editor on the same
+   * read path as the CLI and MCP tools.
+   */
+  async nodeGet(id: string): Promise<NodeGetResult | null> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    const result = await backend['doc.query']({
+      docId,
+      call: { query: 'node.get', params: { node: { id } } },
+    });
+    return result as NodeGetResult;
   }
 
   async validate(): Promise<void> {

@@ -19,7 +19,7 @@ function nodeId(ref: NodeRef | undefined): string {
 function Harness({ store }: { readonly store: BackendDocStore }) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const select = useCallback((id: string) => store.select(id), [store]);
-  const apply = useCallback((call: OpCall) => store.apply(call), [store]);
+  const apply = useCallback((call: OpCall) => store.applyOp(call), [store]);
   const search = useCallback((text: string) => store.search(text), [store]);
 
   if (state.snapshot === null) {
@@ -56,18 +56,18 @@ async function createFixture(): Promise<Fixture> {
   await store.newPackage();
 
   const round1 = nodeId(
-    (await store.apply({ op: 'round.add', params: { name: 'Раунд 1' } })).created,
+    (await store.applyOp({ op: 'round.add', params: { name: 'Раунд 1' } })).created,
   );
   const round2 = nodeId(
-    (await store.apply({ op: 'round.add', params: { name: 'Раунд 2', type: 'final' } })).created,
+    (await store.applyOp({ op: 'round.add', params: { name: 'Раунд 2', type: 'final' } })).created,
   );
   const theme1 = nodeId(
-    (await store.apply({ op: 'theme.add', params: { round: { id: round1 }, name: 'Прага' } }))
+    (await store.applyOp({ op: 'theme.add', params: { round: { id: round1 }, name: 'Прага' } }))
       .created,
   );
   const theme2 = nodeId(
     (
-      await store.apply({
+      await store.applyOp({
         op: 'theme.add',
         params: { round: { id: round2 }, name: 'Финал: Прага' },
       })
@@ -75,7 +75,7 @@ async function createFixture(): Promise<Fixture> {
   );
   const question1 = nodeId(
     (
-      await store.apply({
+      await store.applyOp({
         op: 'question.add',
         params: {
           theme: { id: theme1 },
@@ -86,13 +86,13 @@ async function createFixture(): Promise<Fixture> {
       })
     ).created,
   );
-  await store.apply({
+  await store.applyOp({
     op: 'question.setAnswers',
     params: { question: { id: question1 }, right: ['Да'], wrong: ['Нет'] },
   });
   const question2 = nodeId(
     (
-      await store.apply({
+      await store.applyOp({
         op: 'question.add',
         params: {
           theme: { id: theme1 },
@@ -103,7 +103,7 @@ async function createFixture(): Promise<Fixture> {
       })
     ).created,
   );
-  await store.apply({
+  await store.applyOp({
     op: 'question.add',
     params: { theme: { id: theme2 }, price: 0, text: 'Финальный вопрос' },
   });
@@ -271,6 +271,37 @@ describe('TreePanel', () => {
     );
 
     fixture.backend.dispose();
+  });
+
+  it('labels a question without text and offers child actions in the menu', async () => {
+    const backend = new InProcessBackend();
+    const store = new BackendDocStore();
+    store.attach(backend);
+    await store.newPackage();
+    const round = nodeId(
+      (await store.applyOp({ op: 'round.add', params: { name: 'Раунд 1' } })).created,
+    );
+    const theme = nodeId(
+      (await store.applyOp({ op: 'theme.add', params: { round: { id: round }, name: 'Прага' } }))
+        .created,
+    );
+    await store.applyOp({ op: 'question.add', params: { theme: { id: theme } } });
+
+    renderTree(store);
+    await findItem('question', 'Без текста');
+
+    fireEvent.contextMenu(await findItem('round', 'Раунд 1'));
+    expect(screen.getByRole('menuitem', { name: 'Тема' })).toBeDefined();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    fireEvent.contextMenu(await findItem('theme', 'Прага'));
+    expect(screen.getByRole('menuitem', { name: 'Вопрос' })).toBeDefined();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    fireEvent.contextMenu(await findItem('question', 'Без текста'));
+    expect(screen.getByRole('menuitem', { name: 'Дублировать' })).toBeDefined();
+
+    backend.dispose();
   });
 
   it('filters the tree with the search query and highlights matches', async () => {

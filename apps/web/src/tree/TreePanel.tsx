@@ -213,16 +213,16 @@ export function TreePanel({
     }
   };
 
-  const addTheme = async (): Promise<void> => {
-    if (targetRoundId === null) {
+  const addTheme = async (roundId: string | null = targetRoundId): Promise<void> => {
+    if (roundId === null) {
       notify(t('needRound'));
       return;
     }
-    const count = (index.children.get(targetRoundId) ?? []).length;
+    const count = (index.children.get(roundId) ?? []).length;
     const name = t('newThemeName', { n: count + 1 });
     const result = await run({
       op: 'theme.add',
-      params: { round: nodeRef(targetRoundId), name },
+      params: { round: nodeRef(roundId), name },
     });
     const id = createdId(result);
     if (id !== null) {
@@ -230,14 +230,14 @@ export function TreePanel({
     }
   };
 
-  const addQuestion = async (): Promise<void> => {
-    if (targetThemeId === null) {
+  const addQuestion = async (themeId: string | null = targetThemeId): Promise<void> => {
+    if (themeId === null) {
       notify(t('needTheme'));
       return;
     }
     const result = await run({
       op: 'question.add',
-      params: { theme: nodeRef(targetThemeId) },
+      params: { theme: nodeRef(themeId) },
     });
     const id = createdId(result);
     if (id !== null) {
@@ -470,6 +470,28 @@ export function TreePanel({
               onClick={() => setRenamingId(menu.id)}
             >
               {t('rename')}
+            </button>
+          ) : null}
+          {menuRow.node.kind === 'round' ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => void addTheme(menu.id)}
+            >
+              <Icon name="plus" size={12} />
+              {t('addTheme')}
+            </button>
+          ) : null}
+          {menuRow.node.kind === 'theme' ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => void addQuestion(menu.id)}
+            >
+              <Icon name="plus" size={12} />
+              {t('addQuestion')}
             </button>
           ) : null}
           {menuRow.node.kind === 'question' ? (

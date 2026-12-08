@@ -77,6 +77,19 @@ describe('siqraft CLI', () => {
     expect(noArgs.stdout).toContain('Usage: siqraft');
   });
 
+  it('offers the mcp command and reports a missing package', async () => {
+    const help = await run(['--help']);
+    expect(help.stdout).toContain('mcp');
+
+    const mcpHelp = await run(['mcp', '--help']);
+    expect(mcpHelp.stdout).toContain('--file');
+    expect(mcpHelp.stdout).toContain('--create');
+
+    const missing = await run(['mcp', '--file', join(dir, 'absent.siq')]);
+    expect(missing.code).toBe(3);
+    expect(missing.stderr).toContain('ENOENT');
+  });
+
   it('shows package info in both modes', async () => {
     const human = await run(['info', FIXTURE]);
     expect(human.code).toBe(0);
