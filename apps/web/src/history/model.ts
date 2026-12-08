@@ -144,6 +144,7 @@ const OP_TITLE_KEYS: Readonly<Record<string, MessageKey>> = {
   'theme.remove': 'opThemeRemove',
   'theme.rename': 'opThemeRename',
   'theme.setInfo': 'opThemeSetInfo',
+  _package: 'opPackageSetMeta',
   _question: 'historyChangeQuestion',
   _round: 'historyChangeRound',
   _theme: 'historyChangeTheme',

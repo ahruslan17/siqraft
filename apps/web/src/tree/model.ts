@@ -34,6 +34,19 @@ const EMPTY_INDEX: TreeIndex = {
   children: new Map(),
 };
 
+/**
+ * Root label: the package name without a `.siq` suffix, or the localized
+ * fallback when the package (and its file) has no name. The model keeps the
+ * raw `name`; this only affects the caption.
+ */
+export function packageLabel(name: string, untitled: string): string {
+  const label = name
+    .trim()
+    .replace(/\.siq$/iu, '')
+    .trim();
+  return label === '' ? untitled : label;
+}
+
 /** Flattens the `tree` query result (the package root is not rendered). */
 export function buildIndex(tree: TreeNode | null): TreeIndex {
   if (tree === null) {

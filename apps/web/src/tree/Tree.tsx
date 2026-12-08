@@ -6,7 +6,13 @@ import { useT } from '../i18n/index.js';
 import type { MessageKey } from '../i18n/index.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import styles from './TreePanel.module.css';
-import { highlightParts, type IssueCount, type TreeIndex, type TreeRow } from './model.js';
+import {
+  highlightParts,
+  packageLabel,
+  type IssueCount,
+  type TreeIndex,
+  type TreeRow,
+} from './model.js';
 
 export interface TreeProps {
   readonly rows: readonly TreeRow[];
@@ -188,6 +194,7 @@ export function Tree({
         const isOpen = isContainer && !collapsed.has(node.id);
         const isSelected = node.id === activeId;
         const count = counts.get(node.path);
+        const title = isPackage ? packageLabel(node.title, t('untitledPack')) : node.title;
 
         return (
           <div
@@ -266,8 +273,8 @@ export function Tree({
                 {t('noQuestionText')}
               </span>
             ) : (
-              <span className={styles.text} title={node.title}>
-                {highlightParts(node.title, query).map((part, partIndex) =>
+              <span className={styles.text} title={title}>
+                {highlightParts(title, query).map((part, partIndex) =>
                   part.match ? (
                     <mark key={partIndex} className={styles.mark}>
                       {part.text}

@@ -90,10 +90,22 @@ describe('history model', () => {
     expect(refNodeId(pkg, { path: 'pkg' })).toBe(pkg.id);
   });
 
+  it('has a human title for every internal operation in the core registry', () => {
+    const internal = coreRegistry
+      .list({ includeInternal: true })
+      .filter((def) => def.internal === true);
+
+    expect(internal.length).toBeGreaterThan(0);
+    for (const def of internal) {
+      expect(opTitleKey(def.name), `Missing history title for ${def.name}`).not.toBeNull();
+    }
+  });
+
   it('maps operations to human titles and cheap before/after summaries', () => {
     expect(opTitleKey('question.setPrice')).toBe('opQuestionSetPrice');
     expect(opTitleKey('round.rename')).toBe('opRoundRename');
     expect(opTitleKey('_question.set')).toBe('historyChangeQuestion');
+    expect(opTitleKey('_package.setLogo')).toBe('opPackageSetMeta');
     expect(opTitleKey('custom.op')).toBeNull();
 
     const price: JournalEntry = {
