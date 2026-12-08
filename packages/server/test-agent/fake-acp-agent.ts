@@ -21,6 +21,9 @@
  * The scenario comes from the file in `FAKE_AGENT_SCRIPT` (re-read every turn)
  * or from a prompt line starting with `#script:<json>` (context blocks may go
  * first). Without a scenario a turn just ends with `end_turn`.
+ *
+ * The ACP display name comes from `FAKE_AGENT_NAME`; without it the agent keeps
+ * its internal name. Screenshot generators use a neutral demo name.
  */
 import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
@@ -30,6 +33,7 @@ import { Client as McpClient } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const SCRIPT_PREFIX = '#script:';
+const AGENT_NAME = process.env.FAKE_AGENT_NAME ?? 'fake-acp-agent';
 const STOP_REASONS: ReadonlySet<string> = new Set([
   'end_turn',
   'max_tokens',
@@ -366,7 +370,7 @@ function scenarioForTurn(session: SessionState, promptText: string): Step[] {
 const sessions = new Map<string, SessionState>();
 let nextSessionId = 0;
 
-const app = acp.agent({ name: 'fake-acp-agent' });
+const app = acp.agent({ name: AGENT_NAME });
 
 app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
   protocolVersion: params.protocolVersion,
@@ -374,7 +378,7 @@ app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
     process.env['FAKE_AGENT_EMBEDDED_CONTEXT'] === 'false'
       ? {}
       : { promptCapabilities: { embeddedContext: true } },
-  agentInfo: { name: 'fake-acp-agent', version: '0.0.0' },
+  agentInfo: { name: AGENT_NAME, version: '0.0.0' },
 }));
 
 app.onRequest(acp.methods.agent.session.new, ({ params }) => {
