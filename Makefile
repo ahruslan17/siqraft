@@ -58,7 +58,13 @@ e2e-web:
 # P03: packaged Electron e2e. P04 adds dist-smoke as a separate target.
 e2e-desktop:
 	$(NPM) run build -w @siqraft/desktop
+	# The staged app runs the live MCP server from packages/cli; a clean
+	# checkout has no dist for it yet (`pack.mjs` requires it).
+	$(NPM) run build -w @siqraft/cli
 	$(NPM) run icons -w @siqraft/desktop
+	# H06: the packaged spec runs the bundled ACP agent, so the pinned binary
+	# must be staged (`extraResources`) before electron-builder runs.
+	$(NPM) run fetch:opencode -w @siqraft/desktop
 	$(NPM) run pack:app -w @siqraft/desktop
 	$(NODE) apps/desktop/e2e/guide-smoke.mjs
 	cd apps/desktop && ../../node_modules/.bin/electron-builder --dir --linux \

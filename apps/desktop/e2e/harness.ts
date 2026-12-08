@@ -20,7 +20,17 @@ const APP_EXECUTABLE = join(REPO_ROOT, 'dist/linux-unpacked/siqraft-desktop');
 const ORACLE_DLL = join(REPO_ROOT, 'tools/oracle/bin/Release/net10.0/oracle.dll');
 export const FAKE_AGENT = join(REPO_ROOT, 'packages/server/test-agent/fake-acp-agent.ts');
 
-export const ARTIFACTS_DIR = join(process.env['HOME'] ?? '.', 'personal/siqraft/Artifacts/P03');
+const USER_HOME = process.env['HOME'] ?? '.';
+export const ARTIFACTS_DIR = join(USER_HOME, 'personal/siqraft/Artifacts/P03');
+/** H06: packaged app + bundled OpenCode + fake OpenAI-compatible model. */
+export const H06_ARTIFACTS_DIR = join(USER_HOME, 'personal/siqraft/Artifacts/H06');
+
+/**
+ * Fixture opened by the H06 spec. `fixtures/examples/example.siq` (K08) is not
+ * available on every branch, and the scripted `siqraft_apply` targets `r1`, so
+ * the spec opens the repository fixture with a known one-round shape.
+ */
+export const H06_FIXTURE = join(REPO_ROOT, 'fixtures/si/test.siq');
 
 interface RpcReply {
   readonly jsonrpc?: string;
@@ -122,12 +132,26 @@ export class DesktopRpc {
   }
 }
 
+export interface LaunchOptions {
+  /** Package opened from the command line instead of the New package flow. */
+  readonly openPath?: string;
+  /**
+   * H06/INV-H2: give the app a throwaway HOME so a missing isolation cannot
+   * touch the real `~/.config/opencode`.
+   */
+  readonly isolatedHome?: boolean;
+}
+
 export interface LaunchedApp {
   readonly app: ElectronApplication;
   readonly page: Page;
   readonly rpc: DesktopRpc;
   readonly root: string;
   readonly savePath: string;
+  /** Application data directory the server uses (`<XDG_DATA_HOME>/siqraft`). */
+  readonly dataDir: string;
+  /** HOME the app and the bundled agent see. */
+  readonly homePath: string;
   close(): Promise<void>;
 }
 
@@ -146,20 +170,24 @@ function stringEnv(): Record<string, string> {
  * pre-answered save dialog. The suite waits for the English UI so selectors do
  * not depend on the host locale.
  */
-export async function launchP03App(): Promise<LaunchedApp> {
+export async function launchP03App(options: LaunchOptions = {}): Promise<LaunchedApp> {
   expect(existsSync(APP_EXECUTABLE), `build linux-unpacked first: ${APP_EXECUTABLE}`).toBe(true);
 
   const root = await mkdtemp(join(tmpdir(), 'siqraft-p03-'));
   const savePath = join(root, 'package.siq');
+  const dataDir = join(root, 'data', 'siqraft');
+  const homePath = join(root, 'home');
+  await mkdir(homePath, { recursive: true });
   const app = await electron.launch({
     executablePath: APP_EXECUTABLE,
-    args: [...E2E_ELECTRON_ARGS],
+    args: [...E2E_ELECTRON_ARGS, ...(options.openPath === undefined ? [] : [options.openPath])],
     cwd: REPO_ROOT,
     env: {
       ...stringEnv(),
       ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
       XDG_CONFIG_HOME: join(root, 'config'),
       XDG_DATA_HOME: join(root, 'data'),
+      ...(options.isolatedHome === true ? { HOME: homePath } : {}),
       SIQRAFT_E2E_SAVE_PATH: savePath,
     },
     timeout: 120_000,
@@ -172,7 +200,11 @@ export async function launchP03App(): Promise<LaunchedApp> {
     window.localStorage.setItem('siqraft.theme', 'light');
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'New package' }).waitFor({ timeout: 60_000 });
+  if (options.openPath === undefined) {
+    await page.getByRole('button', { name: 'New package' }).waitFor({ timeout: 60_000 });
+  } else {
+    await page.getByTestId('tree-panel').waitFor({ timeout: 60_000 });
+  }
 
   const rpc = await DesktopRpc.connect(page);
   const launched: LaunchedApp = {
@@ -181,6 +213,8 @@ export async function launchP03App(): Promise<LaunchedApp> {
     rpc,
     root,
     savePath,
+    dataDir,
+    homePath,
     close: async () => {
       try {
         await page.evaluate(() => {
@@ -202,11 +236,15 @@ export async function launchP03App(): Promise<LaunchedApp> {
   return launched;
 }
 
-export async function screenshot(page: Page, name: string): Promise<void> {
-  await mkdir(ARTIFACTS_DIR, { recursive: true });
+export async function screenshot(
+  page: Page,
+  name: string,
+  directory: string = ARTIFACTS_DIR,
+): Promise<void> {
+  await mkdir(directory, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
-    path: join(ARTIFACTS_DIR, name),
+    path: join(directory, name),
     animations: 'disabled',
   });
 }
