@@ -1,6 +1,9 @@
 NPM ?= npm
 DOTNET ?= $(if $(wildcard $(HOME)/.dotnet/dotnet),$(HOME)/.dotnet/dotnet,dotnet)
 SI_REPO ?= $(HOME)/.cache/siqraft/SI-r2
+# Pinned SIPackages source (docs/format/container.md §10 item 11), single
+# source for Makefile targets, CI cache keys and scripts/fixtures.sh.
+SI_SHA ?= 5bf9de66301c08d9a8bb35726d741bf15f2b4cbc
 ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02
 PLAY_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02b
 
@@ -21,7 +24,7 @@ depcruise:
 	$(NPM) run depcruise
 
 test:
-	$(NPM) run test
+	SIQRAFT_ORACLE=0 $(NPM) run test
 
 fmt:
 	$(NPM) run fmt
@@ -44,12 +47,15 @@ oracle-artifacts: oracle
 T03_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T03
 
 fixtures-external:
-	bash scripts/fixtures.sh external
+	SI_SHA="$(SI_SHA)" bash scripts/fixtures.sh external
 
 fixtures-built:
 	bash scripts/fixtures.sh build-xml
 
 fixtures-check: oracle
-	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" ARTIFACTS_DIR="$(T03_ARTIFACTS_DIR)" bash scripts/fixtures.sh check
+	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" SI_SHA="$(SI_SHA)" ARTIFACTS_DIR="$(T03_ARTIFACTS_DIR)" bash scripts/fixtures.sh check
 
-.PHONY: fixtures-external fixtures-built fixtures-check
+oracle-test: fixtures-external fixtures-built oracle
+	SIQRAFT_ORACLE=1 $(NPM) run test -- oracle.test.ts
+
+.PHONY: fixtures-external fixtures-built fixtures-check oracle-test

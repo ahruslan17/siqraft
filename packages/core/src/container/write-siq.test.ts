@@ -320,12 +320,24 @@ describe('writePackage', () => {
     expect(written).toEqual(computeFileHashes(pkg));
   });
 
-  it('rejects archives above the ZIP32 entry limit', () => {
-    const unknownEntries: RawEntry[] = Array.from({ length: 0x10000 }, (_, index) =>
+  it('rejects an archive whose entry count reaches the ZIP64 marker (0xffff)', () => {
+    // content.xml + quality.marker + unknown entries. 0xfffd unknowns make the
+    // EOCD count 0xffff, which the reader treats as ZIP64.
+    const atLimit: RawEntry[] = Array.from({ length: 0xfffd }, (_, index) =>
       rawEntry(`entry-${index}.bin`, '', 0),
     );
-    const pkg: Package = { ...createTestPackage(), unknownEntries };
-    expect(() => writePackage(pkg)).toThrowError(/ZIP32/);
+    expect(() => writePackage({ ...createTestPackage(), unknownEntries: atLimit })).toThrowError(
+      /ZIP32/,
+    );
+
+    // One entry fewer is still readable: EOCD count 0xfffe.
+    const belowLimit: RawEntry[] = Array.from({ length: 0xfffc }, (_, index) =>
+      rawEntry(`entry-${index}.bin`, '', 0),
+    );
+    const bytes = writePackage({ ...createTestPackage(), unknownEntries: belowLimit });
+    const eocd = bytes.byteLength - 22;
+    const view = new DataView(bytes.buffer, bytes.byteOffset);
+    expect(view.getUint16(eocd + 10, true)).toBe(0xfffe);
   });
 
   it('writes category media entries with escaped names (INV-F5)', () => {
