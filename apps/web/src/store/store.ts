@@ -1,4 +1,4 @@
-import type { Issue, NodeGetResult, OpCall } from '@siqraft/core';
+import type { Issue, MediaListItem, NodeGetResult, OpCall } from '@siqraft/core';
 import type { MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { bytesToBase64 } from '../backend/base64.js';
@@ -27,6 +27,7 @@ export interface DocStore {
   apply(call: OpCall, group?: string): Promise<boolean>;
   undo(): Promise<void>;
   nodeGet(id: string): Promise<NodeGetResult | null>;
+  mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
   save(): Promise<MethodResult<'doc.save'> | null>;
   clearError(): void;
@@ -173,6 +174,17 @@ export class BackendDocStore implements DocStore {
       call: { query: 'node.get', params: { node: { id } } },
     });
     return result as NodeGetResult;
+  }
+
+  /** Media files with sizes and usage, through the `media.list` query (C12). */
+  async mediaList(): Promise<readonly MediaListItem[]> {
+    const backend = this.requireBackend();
+    const docId = this.requireDocId();
+    const result = await backend['doc.query']({
+      docId,
+      call: { query: 'media.list', params: {} },
+    });
+    return result as readonly MediaListItem[];
   }
 
   async validate(): Promise<void> {
