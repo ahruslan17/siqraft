@@ -7,6 +7,7 @@ import type { NodeRef, OpCall } from '@siqraft/core';
 import { InProcessBackend } from '../backend/in-process.js';
 import { I18nProvider } from '../i18n/index.js';
 import { BackendDocStore } from '../store/store.js';
+import { packageLabel } from './model.js';
 import { TreePanel } from './TreePanel.js';
 
 function nodeId(ref: NodeRef | undefined): string {
@@ -159,6 +160,20 @@ afterEach(() => {
 });
 
 describe('TreePanel', () => {
+  it('labels the package root with the file name without .siq or the untitled fallback', async () => {
+    const fixture = await createFixture();
+    renderTree(fixture.store);
+
+    const root = await waitFor(() => screen.getByTestId('tree-package'));
+    expect(within(root).getByText('Без названия')).toBeDefined();
+    expect(fixture.store.getState().snapshot?.name).toBe('');
+
+    expect(packageLabel('Мой пакет.siq', 'Без названия')).toBe('Мой пакет');
+    expect(packageLabel('  ', 'Без названия')).toBe('Без названия');
+
+    fixture.backend.dispose();
+  });
+
   it('renders rounds with their question counts and collapses branches', async () => {
     const fixture = await createFixture();
     renderTree(fixture.store);
