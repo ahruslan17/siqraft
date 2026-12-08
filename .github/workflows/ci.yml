@@ -34,6 +34,33 @@ jobs:
       - name: Format check (Linux)
         if: runner.os != 'Windows'
         run: make fmt-check
+      # A09: the full-flow web e2e runs `tools/oracle check/play` on the saved
+      # package, so the Linux job needs .NET and the pinned SI source the same
+      # way the oracle job does.
+      - name: Setup .NET (Linux e2e)
+        if: runner.os != 'Windows'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Read pinned SI SHA from Makefile
+        if: runner.os != 'Windows'
+        id: si
+        run: echo "sha=$(sed -n 's/^SI_SHA ?= //p' Makefile)" >> "$GITHUB_OUTPUT"
+      - name: Cache SI source (Linux e2e)
+        if: runner.os != 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft
+          key: siqraft-si-${{ steps.si.outputs.sha }}
+      - name: Build oracle (Linux e2e)
+        if: runner.os != 'Windows'
+        run: make fixtures-external oracle
+      - name: Install Playwright Chromium (Linux e2e)
+        if: runner.os != 'Windows'
+        run: npx playwright install --with-deps chromium
+      - name: Web e2e (Linux)
+        if: runner.os != 'Windows'
+        run: make e2e-web
       - name: Check (Windows)
         if: runner.os == 'Windows'
         run: npm run check
