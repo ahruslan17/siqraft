@@ -533,29 +533,11 @@ describe('content params (content-xml.md §5)', () => {
     expect(question).toMatchObject({ right: ['A'], wrong: ['W', 'Late'] });
   });
 
-  it('rejects v4 question and round input until C03', () => {
-    expectCode(
-      () => firstQuestion('<questions><question type="auction" /></questions>'),
-      'siq.v4NotImplemented',
+  it('reads v4 input through the upgrade instead of failing', () => {
+    const question = firstQuestion(
+      '<questions><question><type name="auction" /><scenario><atom>x</atom></scenario></question></questions>',
     );
-    expectCode(
-      () =>
-        firstQuestion(
-          '<questions><question><scenario><atom type="say">x</atom></scenario></question></questions>',
-        ),
-      'siq.v4NotImplemented',
-    );
-    expectCode(
-      () =>
-        read(
-          '<package version="4"><rounds><round><themes><theme><questions><question /></questions></theme></themes></round></rounds></package>',
-        ),
-      'siq.v4NotImplemented',
-    );
-    expectCode(
-      () => read('<package><rounds><round type="table" /></rounds></package>'),
-      'siq.v4NotImplemented',
-    );
+    expect(question?.type).toBe('stake');
   });
 });
 
