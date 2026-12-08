@@ -128,6 +128,21 @@ describe('MCP tool registry parity (INV-K1)', () => {
     expect(answerContent?.inputSchema.properties).not.toHaveProperty('order');
   });
 
+  it('publishes apply with the native steps array and no script path', async () => {
+    const harness = await connect();
+    const { tools } = await harness.client.listTools();
+    const apply = tools.find((tool) => tool.name === 'apply');
+    const properties = (apply?.inputSchema.properties ?? {}) as Record<
+      string,
+      { readonly type?: string }
+    >;
+
+    expect(properties).toHaveProperty('steps');
+    expect(properties).not.toHaveProperty('script');
+    expect(properties['steps']?.type).toBe('array');
+    expect(apply?.inputSchema.required).toContain('steps');
+  });
+
   it('keeps the order shape only in the CLI command schema', () => {
     const definition = commandRegistry.get('question set-content');
     if (definition === undefined) {

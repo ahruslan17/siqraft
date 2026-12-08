@@ -273,6 +273,33 @@ describe('MCP file backend contract', () => {
     expect(question.path).toBe('r1.t1.q1');
   });
 
+  it('applies inline steps without a script file', async () => {
+    const harness = await openEmpty();
+    const applied = await harness.client.callTool({
+      name: 'apply',
+      arguments: {
+        steps: [
+          { cmd: 'round add', args: { name: 'Round One' }, as: 'r' },
+          { cmd: 'theme add', args: { round: '$r', name: 'Theme A' }, as: 't' },
+          {
+            cmd: 'question add',
+            args: { theme: '$t', text: 'Inline?', answers: ['Yes'], price: 100 },
+          },
+        ],
+      },
+    });
+    expect(applied.isError).toBeUndefined();
+    const body = structured<{
+      steps: Array<{ cmd: string; created?: { path: string } }>;
+    }>(applied);
+    expect(body.steps).toHaveLength(3);
+    expect(body.steps[2]?.created?.path).toBe('r1.t1.q1');
+
+    const tree = await harness.client.callTool({ name: 'tree', arguments: {} });
+    const parsed = JSON.parse(textOf(tree)) as TreeNode;
+    expect(parsed.children[0]?.children[0]?.children[0]?.path).toBe('r1.t1.q1');
+  });
+
   it('returns package metadata without rounds from info', async () => {
     const harness = await openEmpty();
     await buildPackage(harness.client);

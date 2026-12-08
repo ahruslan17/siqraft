@@ -155,12 +155,15 @@ interface Harness {
 
 const open: Harness[] = [];
 
-async function connect(token: string): Promise<Harness> {
+async function connect(
+  token: string,
+  options: { readonly dryRun?: boolean; readonly strict?: boolean } = {},
+): Promise<Harness> {
   const directory = mkdtempSync(join(tmpdir(), 'siqraft-live-'));
   const bridge = new FakeBridge(directory);
   await bridge.start();
 
-  const backend = await LiveBackend.open({ endpoint: bridge.endpoint, token });
+  const backend = await LiveBackend.open({ endpoint: bridge.endpoint, token, ...options });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createMcpServer(backend);
   await server.connect(serverTransport);
@@ -220,6 +223,61 @@ describe('MCP live backend', () => {
       op: 'round.add',
       params: { name: 'Round One' },
     });
+  });
+
+  it('forwards inline steps as one atomic applyMany group', async () => {
+    const harness = await connect('token');
+
+    const applied = await harness.client.callTool({
+      name: 'apply',
+      arguments: {
+        steps: [
+          { cmd: 'round add', args: { name: 'Round One' }, as: 'r' },
+          { cmd: 'theme add', args: { round: '$r', name: 'Theme A' } },
+        ],
+      },
+    });
+    expect(applied.isError).toBeUndefined();
+
+    const groups = harness.bridge.requests.filter((request) => request.method === 'applyMany');
+    expect(groups).toHaveLength(1);
+    expect((groups[0]?.params as { readonly calls: readonly unknown[] }).calls).toHaveLength(2);
+    expect(harness.bridge.requests.some((request) => request.method === 'apply')).toBe(false);
+  });
+
+  it('runs inline steps locally on --dry-run without touching the bridge', async () => {
+    const harness = await connect('token', { dryRun: true });
+
+    const applied = await harness.client.callTool({
+      name: 'apply',
+      arguments: { steps: [{ cmd: 'round add', args: { name: 'Round One' } }] },
+    });
+    expect(applied.isError).toBeUndefined();
+    expect(structured<{ dryRun?: boolean }>(applied).dryRun).toBe(true);
+    expect(
+      harness.bridge.requests.filter(
+        (request) => request.method === 'apply' || request.method === 'applyMany',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses inline steps on --strict when they introduce validation errors', async () => {
+    const harness = await connect('token', { strict: true });
+
+    const applied = await harness.client.callTool({
+      name: 'apply',
+      arguments: {
+        steps: [
+          { cmd: 'round add', args: { name: 'Final', final: true }, as: 'r' },
+          { cmd: 'theme add', args: { round: '$r', name: 'Empty theme' } },
+        ],
+      },
+    });
+    expect(applied.isError).toBe(true);
+    const error = structured<{ error: { code: string; hint: string } }>(applied).error;
+    expect(error.code).toBe('validation.errors');
+    expect(error.hint.length).toBeGreaterThan(0);
+    expect(harness.bridge.requests.some((request) => request.method === 'applyMany')).toBe(false);
   });
 
   it('forwards a read query to the bridge', async () => {

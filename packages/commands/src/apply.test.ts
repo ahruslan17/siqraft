@@ -54,6 +54,31 @@ async function run(file: string, script: string): Promise<Mutation> {
   return result as Mutation;
 }
 
+async function runSteps(file: string, steps: unknown): Promise<Mutation> {
+  expect(APPLY).toBeDefined();
+  const result = await commandRegistry.run(APPLY!, FileBackend.open({ file }), { steps });
+  expect(result.kind).toBe('mutation');
+  return result as Mutation;
+}
+
+function bothParameters(script: string): object {
+  return {
+    script,
+    steps: [{ cmd: 'theme add', args: { round: 'r1', name: 'Лишняя' } }],
+  };
+}
+
+async function failureParams(file: string, params: object): Promise<CommandError> {
+  expect(APPLY).toBeDefined();
+  try {
+    await commandRegistry.run(APPLY!, FileBackend.open({ file }), params);
+  } catch (error) {
+    expect(error).toBeInstanceOf(CommandError);
+    return error as CommandError;
+  }
+  throw new Error('apply was expected to fail');
+}
+
 async function failure(file: string, script: string): Promise<CommandError> {
   expect(APPLY).toBeDefined();
   try {
@@ -72,6 +97,13 @@ describe('apply', () => {
     const script = writeScript(directory, APPLY_EXAMPLE_SCRIPT, 'presidents.json');
 
     expect(APPLY?.examples[0]?.cli).toBe(
+      `siqraft apply --steps '${JSON.stringify(
+        APPLY_EXAMPLE_SCRIPT,
+      )}' --file fixtures/examples/example.siq`,
+    );
+    expect(APPLY?.examples[0]?.cli).toContain('"as":"pres"');
+    expect(APPLY?.examples[0]?.cli).toContain('"$pres"');
+    expect(APPLY?.examples[1]?.cli).toBe(
       'siqraft apply fixtures/examples/presidents.json --file fixtures/examples/example.siq',
     );
     const result = await run(file, script);
@@ -121,6 +153,47 @@ describe('apply', () => {
     const result = await run(file, script);
     expect(result.steps?.map((step) => step.cmd)).toEqual(['theme add', 'question add']);
     expect(FileBackend.open({ file }).pkg.rounds[0]?.themes[1]?.name).toBe('MCP тема');
+  });
+
+  it('accepts inline steps with the same schema as a script file', async () => {
+    const { file } = workspace();
+
+    const result = await runSteps(file, [
+      { cmd: 'theme add', args: { round: 'r1', name: 'Ступени' }, as: 't' },
+      { cmd: 'question add', args: { theme: '$t', text: 'Вопрос?', answers: ['Ответ'] } },
+    ]);
+
+    expect(result.steps?.map((step) => step.cmd)).toEqual(['theme add', 'question add']);
+    expect(result.steps?.[0]?.created).toMatchObject({ path: 'r1.t2' });
+    expect(FileBackend.open({ file }).pkg.rounds[0]?.themes[1]?.name).toBe('Ступени');
+  });
+
+  it('accepts the --steps JSON text form used by the CLI', async () => {
+    const { file } = workspace();
+    const text = JSON.stringify([
+      { cmd: 'theme_add', args: { round: 'r1', name: 'Из текста' }, as: 't' },
+    ]);
+
+    const result = await runSteps(file, text);
+    expect(result.steps).toHaveLength(1);
+    expect(FileBackend.open({ file }).pkg.rounds[0]?.themes[1]?.name).toBe('Из текста');
+  });
+
+  it('requires exactly one of steps and script, with a hint (INV-K3)', async () => {
+    const { file, directory } = workspace();
+    const script = writeScript(directory, [
+      { cmd: 'theme add', args: { round: 'r1', name: 'Скрипт' } },
+    ]);
+    const initialThemes = FileBackend.open({ file }).pkg.rounds[0]?.themes.length;
+
+    for (const params of [{}, bothParameters(script)]) {
+      const error = await failureParams(file, params);
+      expect(error.code).toBe('apply.arguments');
+      expect(error.hint.length).toBeGreaterThan(0);
+      expect(error.see).toBe('siqraft help apply');
+    }
+
+    expect(FileBackend.open({ file }).pkg.rounds[0]?.themes.length).toBe(initialThemes);
   });
 
   it('leaves the file unchanged when the fourth step fails and names the step', async () => {

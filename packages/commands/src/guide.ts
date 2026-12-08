@@ -64,9 +64,15 @@ The most useful ones:
   \`question_set_answers\`, \`question_set_answer_type\`, \`question_set_info\` —
   question fields.
 - \`package_set\`, \`package_set_info\` — package metadata.
-- \`apply\` — a JSON script of steps \`{cmd, args, as?}\`, atomic: one failure
-  changes nothing. Name a created node with \`as\` and refer to it later as
-  \`$name\` (for example \`$theme\` or \`$theme.q1\`).
+- \`apply\` — a native \`steps\` array (the CLI also takes a JSON script file or
+  \`--steps '<json>'\`), atomic: one failure changes nothing. Name a created node
+  with \`as\` and refer to it later as \`$name\` (for example \`$theme\` or
+  \`$theme.q1\`).
+
+  \`\`\`json
+  [{ "cmd": "theme_add", "args": { "round": "r1", "name": "Блиц" }, "as": "theme" },
+   { "cmd": "question_add", "args": { "theme": "$theme", "price": 100, "text": "…", "answers": ["…"] } }]
+  \`\`\`
 - \`history\`, \`undo\`, \`redo\`, \`revert\` — the journal of a live document.
   In file mode these answer \`history.fileMode\`.
 - \`validate\` — every validator issue with a stable code, message and document
@@ -157,8 +163,8 @@ The default type is \`simple\` (normal question). Other human names:
 2. Call \`tree\` (or read the resource \`siqraft://package/tree\`) to see ids and
    paths.
 3. Call \`show\` for the node you are about to change.
-4. Apply one command, or one \`apply\` script for a batch of edits. Read
-   \`changed\`, \`created\`, \`steps\` and \`issues\` in the response.
+4. Apply one command, or one \`apply\` call with inline \`steps\` for a batch of
+   edits. Read \`changed\`, \`created\`, \`steps\` and \`issues\` in the response.
 5. Use \`history\` and \`revert\` to inspect or roll back a live document.
 6. Call \`validate\` when the change is done.
 7. Call \`save\` only when the user asks to write the file.

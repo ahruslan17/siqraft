@@ -128,7 +128,7 @@ export function registerPrompts(server: McpServer): void {
         `Use the skill \`import-text\` if it is available. ` +
           `Turn this text into SIGame questions for ${scope(node)}. ` +
           `Keep the original facts, split it into themes or questions only where it is unambiguous, and cite the source. ` +
-          `${GUIDE_HINT} Then add them with question_add or an apply script and call validate.\n\n${text}`,
+          `${GUIDE_HINT} Then add them with question_add or one apply call with inline steps and call validate.\n\n${text}`,
       ),
   );
 }

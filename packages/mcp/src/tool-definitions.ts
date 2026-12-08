@@ -30,22 +30,52 @@ function isObjectSchema(params: z.ZodType<unknown>): params is z.ZodObject<z.Zod
 }
 
 /**
+ * The native (file-free) form of a parameter. `apply` accepts `steps` either
+ * as a JSON string on the CLI or as a native array, so MCP advertises only the
+ * array branch and makes it required: an agent has no filesystem.
+ */
+function nativeParam(schema: z.ZodType<unknown>): z.ZodType<unknown> {
+  const inner = schema instanceof z.ZodOptional ? schema.unwrap() : schema;
+  if (inner instanceof z.ZodUnion) {
+    const array = inner.options.find((option) => option instanceof z.ZodArray);
+    if (array !== undefined) {
+      return array;
+    }
+  }
+  return schema;
+}
+
+/**
  * Ordered CLI flags (`order: [{flag, value}]`) are a command-line artifact
  * (K03). MCP clients get the native `items` form instead: the command already
  * accepts both shapes, so only the advertised schema changes. No command is
  * named here, so every current and future ordered command is handled.
+ *
+ * `apply` takes a `script` path on the CLI; an agent has no files, so MCP
+ * publishes the native `steps` array alone. The rule keys on both fields being
+ * present, not on the command name.
  */
 export function mcpInputSchema(params: z.ZodType<unknown>): z.ZodObject<z.ZodRawShape> {
   if (!isObjectSchema(params)) {
     // Every command declares a strict object schema; keep the cast local.
     return params as z.ZodObject<z.ZodRawShape>;
   }
-  if (!('order' in params.shape)) {
+  const hasOrder = 'order' in params.shape;
+  const hasApplyForms = 'steps' in params.shape && 'script' in params.shape;
+  if (!hasOrder && !hasApplyForms) {
     return params;
   }
-  const rest = Object.fromEntries(
-    Object.entries(params.shape).filter(([key]) => key !== 'order' && key !== 'itemsFile'),
-  ) as z.ZodRawShape;
+
+  const rest: Record<string, z.ZodType<unknown>> = {};
+  for (const [key, schema] of Object.entries(params.shape as Record<string, z.ZodType<unknown>>)) {
+    if (key === 'itemsFile' || (hasOrder && key === 'order')) {
+      continue;
+    }
+    if (hasApplyForms && key === 'script') {
+      continue;
+    }
+    rest[key] = hasApplyForms && key === 'steps' ? nativeParam(schema) : schema;
+  }
   return z.strictObject(rest);
 }
 
