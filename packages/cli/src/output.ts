@@ -1,15 +1,26 @@
+import { DEFAULT_LANGUAGE, languageOf, type Lang } from '@siqraft/commands';
+
 import { CliError } from './errors.js';
 
 export interface OutputOptions {
   readonly json?: boolean;
   readonly debug?: boolean;
+  readonly compact?: boolean;
+  readonly quiet?: boolean;
+  readonly lang?: string;
 }
 
 export interface GlobalOptions extends OutputOptions {
   readonly file?: string;
-  readonly lang?: string;
   readonly dryRun?: boolean;
   readonly strict?: boolean;
+}
+
+let jsonCompact = false;
+
+/** `--compact` switches every subsequent JSON write to one line. */
+export function setJsonCompact(enabled: boolean): void {
+  jsonCompact = enabled;
 }
 
 export function writeText(text: string): void {
@@ -17,15 +28,32 @@ export function writeText(text: string): void {
 }
 
 export function writeJson(value: unknown): void {
-  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+  process.stdout.write(
+    jsonCompact ? `${JSON.stringify(value)}\n` : `${JSON.stringify(value, null, 2)}\n`,
+  );
 }
 
-export function resolveLang(explicit: string | undefined): 'ru' | 'en' {
-  if (explicit === 'ru' || explicit === 'en') {
-    return explicit;
+/**
+ * One output language for the whole run: `--lang`, then `SIQRAFT_LANG`, then
+ * the locale (`LANG`/`LC_ALL`), then English (docs/cli.md principle 6).
+ */
+export function resolveLang(explicit: string | undefined): Lang {
+  const requested = explicit ?? environmentLanguage();
+  if (requested === undefined) {
+    return DEFAULT_LANGUAGE;
   }
-  if (explicit !== undefined) {
+  if (explicit !== undefined && !languageOf(explicit)) {
     throw new CliError('args.lang', `Unsupported language: ${explicit}`, 2);
   }
-  return (process.env['LANG'] ?? '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+  return languageOf(requested) ?? DEFAULT_LANGUAGE;
+}
+
+function environmentLanguage(): string | undefined {
+  const env = process.env;
+  const siqraft = env['SIQRAFT_LANG'];
+  if (siqraft !== undefined && siqraft !== '') {
+    return siqraft;
+  }
+  const locale = env['LC_ALL'] ?? env['LANG'];
+  return locale === undefined || locale === '' ? undefined : locale;
 }

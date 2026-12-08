@@ -107,11 +107,11 @@ export const packageSetCommand = defineCommand({
   params: packageSetParams,
   examples: [
     {
-      cli: 'siqraft package set --name "Новый пакет" --difficulty 5 --language ru-RU --tag "тег" --file pack.siq',
+      cli: 'siqraft package set --name "Новый пакет" --difficulty 5 --language ru-RU --tag "тег" --file fixtures/examples/example.siq',
       description: 'Set the package name, difficulty, language and a tag.',
     },
     {
-      cli: 'siqraft package set --clear-tag --quality true --file pack.siq',
+      cli: 'siqraft package set --clear-tag --quality true --file fixtures/examples/example.siq',
       description: 'Remove every tag and mark the package as high quality.',
     },
   ],
@@ -255,11 +255,11 @@ export const packageSetInfoCommand = defineCommand({
   params: packageSetInfoParams,
   examples: [
     {
-      cli: 'siqraft package set-info --author "Автор" --comment "Комментарий" --file pack.siq',
+      cli: 'siqraft package set-info --author "Автор" --comment "Комментарий" --file fixtures/examples/example.siq',
       description: 'Set the package authors and comment.',
     },
     {
-      cli: 'siqraft package set-info --clear-source --file pack.siq',
+      cli: 'siqraft package set-info --clear-source --file fixtures/examples/example.siq',
       description: 'Remove every package source.',
     },
   ],

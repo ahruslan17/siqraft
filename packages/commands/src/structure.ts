@@ -178,11 +178,11 @@ export const roundAddCommand = defineCommand({
   params: roundAddParams,
   examples: [
     {
-      cli: 'siqraft round add "Новый раунд" --file pack.siq',
+      cli: 'siqraft round add "Новый раунд" --file fixtures/examples/example.siq',
       description: 'Append a standard round.',
     },
     {
-      cli: 'siqraft round add "Финал" --final --at 1 --file pack.siq',
+      cli: 'siqraft round add "Финал" --final --at 1 --file fixtures/examples/example.siq',
       description: 'Insert the final round at the first position.',
     },
   ],
@@ -221,7 +221,7 @@ export const roundRenameCommand = defineCommand({
   params: roundRenameParams,
   examples: [
     {
-      cli: 'siqraft round rename r1 "Первый раунд" --file pack.siq',
+      cli: 'siqraft round rename r1 "Первый раунд" --file fixtures/examples/example.siq',
       description: 'Rename the first round.',
     },
   ],
@@ -254,7 +254,7 @@ export const roundMoveCommand = defineCommand({
   params: roundMoveParams,
   examples: [
     {
-      cli: 'siqraft round move r1 --to 1 --file pack.siq',
+      cli: 'siqraft round move r1 --to 2 --file fixtures/examples/example.siq',
       description: 'Move the first round to the first position.',
     },
   ],
@@ -283,7 +283,7 @@ export const roundRemoveCommand = defineCommand({
   params: roundRemoveParams,
   examples: [
     {
-      cli: 'siqraft round remove r1 --file pack.siq',
+      cli: 'siqraft round remove r1 --file fixtures/examples/example.siq',
       description: 'Remove the first round.',
     },
   ],
@@ -310,11 +310,11 @@ export const roundSetTypeCommand = defineCommand({
   params: roundSetTypeParams,
   examples: [
     {
-      cli: 'siqraft round set-type r1 final --file pack.siq',
+      cli: 'siqraft round set-type r1 final --file fixtures/examples/example.siq',
       description: 'Turn the first round into the final round.',
     },
     {
-      cli: 'siqraft round set-type r1 standard --file pack.siq',
+      cli: 'siqraft round set-type r1 standard --file fixtures/examples/example.siq',
       description: 'Turn it back into a standard round.',
     },
   ],
@@ -351,11 +351,11 @@ export const themeAddCommand = defineCommand({
   params: themeAddParams,
   examples: [
     {
-      cli: 'siqraft theme add r1 "Новая тема" --file pack.siq',
+      cli: 'siqraft theme add r1 "Новая тема" --file fixtures/examples/example.siq',
       description: 'Append a theme to the first round.',
     },
     {
-      cli: 'siqraft theme add r1 "Первая тема" --at 1 --file pack.siq',
+      cli: 'siqraft theme add r1 "Первая тема" --at 1 --file fixtures/examples/example.siq',
       description: 'Insert a theme at the first position.',
     },
   ],
@@ -395,7 +395,7 @@ export const themeRenameCommand = defineCommand({
   params: themeRenameParams,
   examples: [
     {
-      cli: 'siqraft theme rename r1.t1 "Другая тема" --file pack.siq',
+      cli: 'siqraft theme rename r1.t1 "Другая тема" --file fixtures/examples/example.siq',
       description: 'Rename the first theme of the first round.',
     },
   ],
@@ -430,7 +430,7 @@ export const themeMoveCommand = defineCommand({
   params: themeMoveParams,
   examples: [
     {
-      cli: 'siqraft theme move r1.t1 --at 1 --file pack.siq',
+      cli: 'siqraft theme move r1.t1 --at 2 --file fixtures/examples/example.siq',
       description: 'Move the first theme to the first position of its round.',
     },
   ],
@@ -482,7 +482,7 @@ export const themeRemoveCommand = defineCommand({
   params: themeRemoveParams,
   examples: [
     {
-      cli: 'siqraft theme remove r1.t1 --file pack.siq',
+      cli: 'siqraft theme remove r1.t1 --file fixtures/examples/example.siq',
       description: 'Remove the first theme of the first round.',
     },
   ],
@@ -515,11 +515,11 @@ export const questionAddCommand = defineCommand({
   params: questionAddParams,
   examples: [
     {
-      cli: 'siqraft question add r1.t1 --price 300 --text "Столица Франции?" --answer "Париж" --file pack.siq',
+      cli: 'siqraft question add r1.t1 --price 300 --text "Столица Франции?" --answer "Париж" --file fixtures/examples/example.siq',
       description: 'Add a simple question with a price, text and right answer.',
     },
     {
-      cli: 'siqraft question add r1.t1 --type stake --price 500 --text "Сколько?" --answer "3" --wrong "2" --at 1 --file pack.siq',
+      cli: 'siqraft question add r1.t1 --type stake --price 500 --text "Сколько?" --answer "3" --wrong "2" --at 1 --file fixtures/examples/example.siq',
       description: 'Insert a stake question with right and wrong answers.',
     },
   ],
@@ -605,7 +605,7 @@ export const questionDuplicateCommand = defineCommand({
   params: questionDuplicateParams,
   examples: [
     {
-      cli: 'siqraft question duplicate r1.t1.q1 --file pack.siq',
+      cli: 'siqraft question duplicate r1.t1.q1 --file fixtures/examples/example.siq',
       description: 'Append a copy of the first question to its theme.',
     },
   ],
@@ -654,7 +654,7 @@ export const questionMoveCommand = defineCommand({
   params: questionMoveParams,
   examples: [
     {
-      cli: 'siqraft question move r1.t1.q2 --at 1 --file pack.siq',
+      cli: 'siqraft question move r1.t1.q2 --at 1 --file fixtures/examples/example.siq',
       description: 'Move the second question to the first position of its theme.',
     },
   ],
@@ -703,7 +703,7 @@ export const questionRemoveCommand = defineCommand({
   params: questionRemoveParams,
   examples: [
     {
-      cli: 'siqraft question remove r1.t1.q1 --file pack.siq',
+      cli: 'siqraft question remove r1.t1.q1 --file fixtures/examples/example.siq',
       description: 'Remove the first question of the first theme.',
     },
   ],

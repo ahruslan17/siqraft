@@ -12,10 +12,15 @@ import type { CommandRegistry } from './registry.js';
 export type CommandName = readonly [string] | readonly [string, string];
 
 export interface CommandExample {
-  /** A runnable CLI invocation, for example `siqraft show r1.t1.q1 --file pack.siq`. */
+  /** A runnable CLI invocation, for example `siqraft show r1.t1.q1 --file example.siq`. */
   readonly cli: string;
   /** What the invocation should mean or show. */
   readonly description: string;
+  /**
+   * Stable error code the invocation is expected to fail with. Used by help to
+   * mark a deliberate error example and by the INV-K4 runner instead of success.
+   */
+  readonly expectError?: string | undefined;
 }
 
 /** CLI positional parameters, in order. Keys name schema fields. */

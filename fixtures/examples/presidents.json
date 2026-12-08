@@ -1,0 +1,72 @@
+[
+  { "cmd": "theme add", "args": { "round": "r1", "name": "Президенты мира" }, "as": "pres" },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$pres",
+      "price": 100,
+      "type": "simple",
+      "text": "Кто был первым президентом США?",
+      "answers": ["Джордж Вашингтон"]
+    },
+    "as": "q1"
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$pres",
+      "price": 200,
+      "type": "stake",
+      "text": "Сколько президентов США было до 2000 года?",
+      "answers": ["42"]
+    },
+    "as": "q2"
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$pres",
+      "price": 300,
+      "type": "no-risk",
+      "text": "Кто был президентом США во время Карибского кризиса?",
+      "answers": ["Джон Кеннеди"]
+    },
+    "as": "q3"
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$pres",
+      "price": 400,
+      "type": "for-all",
+      "text": "Назовите фамилию президента США, избиравшегося четыре раза.",
+      "answers": ["Рузвельт"]
+    },
+    "as": "q4"
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$pres",
+      "price": 500,
+      "type": "stake-all",
+      "text": "В каком году США купили Аляску?",
+      "answers": ["1867"]
+    },
+    "as": "q5"
+  },
+  {
+    "cmd": "question set-content",
+    "args": {
+      "ref": "$q1",
+      "items": [
+        { "type": "image", "value": "flag.png" },
+        { "type": "text", "value": "Портрет первого президента США." }
+      ]
+    }
+  },
+  {
+    "cmd": "question set-text",
+    "args": { "ref": "$pres.q5", "text": "В каком году США купили Аляску у России?" }
+  }
+]

@@ -71,10 +71,50 @@ describe('siqraft CLI', () => {
     expect(help.stdout).toContain('new');
     expect(help.stdout).toContain('info');
     expect(help.stdout).toContain('validate');
+    expect(help.stdout).toContain('Start with: `siqraft guide`');
+    expect(help.stdout).toContain('# Document');
+    expect(help.stdout).toContain('# Structure');
 
     const noArgs = await run([]);
     expect(noArgs.code).toBe(2);
     expect(noArgs.stdout).toContain('Usage: siqraft');
+  });
+
+  it('shows typed, grouped command help in both languages', async () => {
+    const en = await run(['help', 'question', 'set-type', '--lang', 'en']);
+    expect(en.code).toBe(0);
+    expect(en.stdout).toContain('Usage: siqraft question set-type <ref> <type> [options]');
+    expect(en.stdout).toContain('--stake-visibility <mode>');
+    expect(en.stdout).toContain('visible|hidden');
+    expect(en.stdout).toContain('Examples:');
+
+    const ru = await run(['help', 'question', 'set-type', '--lang', 'ru']);
+    expect(ru.code).toBe(0);
+    expect(ru.stdout).toContain('Использование: siqraft question set-type');
+    expect(ru.stdout).toContain('Аргументы:');
+    expect(ru.stdout).toContain('Примеры:');
+  });
+
+  it('prints compact JSON and stays silent for --quiet mutations', async () => {
+    const compact = await run(['info', FIXTURE, '--json', '--compact']);
+    expect(compact.code).toBe(0);
+    expect(compact.stdout.trim().split('\n')).toHaveLength(1);
+    expect(parseJson<{ name: string }>(compact).name).toBe('test');
+
+    const quiet = await run([
+      'round',
+      'add',
+      'Тихий раунд',
+      '--file',
+      FIXTURE,
+      '--dry-run',
+      '--quiet',
+    ]);
+    expect(quiet.code).toBe(0);
+    expect(quiet.stdout).toBe('');
+
+    const fromEnv = await run(['info', FIXTURE], { env: { SIQRAFT_LANG: 'ru' } });
+    expect(fromEnv.stdout).toContain('Пакет:');
   });
 
   it('offers the mcp command and reports a missing package', async () => {
@@ -94,7 +134,7 @@ describe('siqraft CLI', () => {
     const human = await run(['info', FIXTURE]);
     expect(human.code).toBe(0);
     expect(human.stderr).toBe('');
-    expect(human.stdout).toContain('Пакет: test');
+    expect(human.stdout).toContain('Package: test');
 
     const json = await run(['info', FIXTURE, '--json']);
     expect(json.code).toBe(0);
@@ -109,7 +149,7 @@ describe('siqraft CLI', () => {
     const human = await run(['tree', FIXTURE]);
     expect(human.code).toBe(0);
     expect(human.stdout).toMatchSnapshot('tree-human');
-    expect(human.stdout).toContain('[видео]');
+    expect(human.stdout).toContain('[video]');
 
     const depthThree = await run(['tree', FIXTURE, '--json']);
     expect(depthThree.code).toBe(0);
@@ -127,7 +167,7 @@ describe('siqraft CLI', () => {
   it('shows one node by path', async () => {
     const human = await run(['show', FIXTURE, 'r1.t1.q1']);
     expect(human.code).toBe(0);
-    expect(human.stdout).toContain('Вопрос r1.t1.q1');
+    expect(human.stdout).toContain('Question r1.t1.q1');
 
     const json = await run(['show', FIXTURE, 'r1.t1.q1', '--json']);
     expect(json.code).toBe(0);
@@ -161,7 +201,7 @@ describe('siqraft CLI', () => {
   it('prints statistics', async () => {
     const human = await run(['stats', FIXTURE]);
     expect(human.code).toBe(0);
-    expect(human.stdout).toContain('Цены по раундам:');
+    expect(human.stdout).toContain('Prices by round:');
 
     const json = await run(['stats', FIXTURE, '--json']);
     expect(json.code).toBe(0);
@@ -200,7 +240,11 @@ describe('siqraft CLI', () => {
   it('creates packages with new and reads them back', async () => {
     const created = await run(['new', 'created.siq', '--json'], { cwd: dir });
     expect(created.code).toBe(0);
-    expect(parseJson(created)).toEqual({ ok: true, path: 'created.siq', name: 'created' });
+    expect(parseJson(created)).toEqual({
+      ok: true,
+      path: join(dir, 'created.siq'),
+      name: 'created',
+    });
 
     const info = await run(['info', 'created.siq', '--json'], { cwd: dir });
     expect(info.code).toBe(0);
@@ -228,7 +272,7 @@ describe('siqraft CLI', () => {
   it('names packages and refuses to overwrite without --force', async () => {
     const human = await run(['new', 'named.siq', '--name', 'Пакет'], { cwd: dir });
     expect(human.code).toBe(0);
-    expect(human.stdout).toContain('Создан пакет named.siq');
+    expect(human.stdout).toContain('Created package');
 
     const existing = await run(['new', 'named.siq', '--json'], { cwd: dir });
     expect(existing.code).toBe(2);
