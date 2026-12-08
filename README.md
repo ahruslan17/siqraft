@@ -133,6 +133,58 @@ npm run dist:linux
 Разработка: `make install`, `npm run dev -w @siqraft/desktop`. Локальный режим в
 браузере: `npm run siqraft -- serve`.
 
+## Установка на Windows (10/11)
+
+Установщик `Siqraft-Setup-<версия>.exe` (NSIS) ставит приложение в профиль
+пользователя, по умолчанию в `%LOCALAPPDATA%\Programs\Siqraft`, и не требует прав
+администратора. Он создаёт ярлыки в меню «Пуск» и на рабочем столе, регистрирует
+ассоциацию `.siq` (двойной щёлчок открывает пакет в Siqraft) и добавляет
+деинсталлятор в «Параметры» → «Приложения».
+
+Подписи кода нет, поэтому SmartScreen при первом запуске показывает
+предупреждение «Windows защитила ваш компьютер». Нажмите «Подробнее» →
+«Выполнить в любом случае». Скачивайте установщик только из официальных сборок
+GitHub Releases и сверяйте `sha256` с опубликованной контрольной суммой.
+
+Тихая установка:
+
+```powershell
+.\Siqraft-Setup-<версия>.exe /S
+```
+
+Данные приложения и сессии агента лежат в `%LOCALAPPDATA%\Siqraft`.
+
+### CLI и MCP на Windows
+
+В пакет входит обёртка `resources\bin\siqraft.cmd`: она запускает `Siqraft.exe`
+в режиме Node (`ELECTRON_RUN_AS_NODE=1`) и тот же CLI, что и `packages/cli`.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Siqraft\resources\bin\siqraft.cmd" mcp --file C:\packages\my.siq
+```
+
+MCP-клиенты, которые запускают сервер командой без shell, указывают путь к этому
+`.cmd`; примеры конфигураций — в [docs/agents/headless.md](docs/agents/headless.md).
+
+### Сборка установщика
+
+```sh
+npm ci
+npm run dist:win        # Siqraft-Setup-<версия>.exe в dist/
+```
+
+На Linux electron-builder собирает NSIS-установщик через wine: `wine` и `wine64`
+должны быть в `PATH`. Без wine остаётся только распакованное приложение для
+проверки:
+
+```sh
+node apps/desktop/scripts/dist.mjs --win --dir   # dist/win-unpacked/Siqraft.exe
+```
+
+Команда `--dir` рассчитана на уже собранный `build/app` (`npm run build`,
+`npm run icons`, `npm run pack:app` в `apps/desktop`). Если wine нет на хосте,
+полный `.exe` собирается в CI на Windows-раннере (W03).
+
 ## О программе
 
 Окно «О программе» показывает версию, коммит, ссылки, лицензии сторонних
