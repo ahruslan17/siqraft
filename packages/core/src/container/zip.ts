@@ -217,10 +217,22 @@ export function inflateEntry(entry: RawEntry): Uint8Array {
     }
     data = entry.compressed;
   } else {
+    // INV-S1: decompress into a fixed buffer of the declared size plus one
+    // sentinel byte. In fflate 0.8.4, `esm/index.mjs:244` sets
+    // `resize = noBuf || fst != 2`; passing `out` makes `noBuf` false and
+    // `inflateSync` starts with `st.i === 2`, so `resize` is false and
+    // `cbuf()` (`:254-264`) never grows the buffer. Writes past the end are
+    // dropped by Uint8Array, and the result (`:414`) is a subarray clamped to
+    // the buffer length, so the sentinel byte reveals an overflow without
+    // allocating the real output.
+    const out = new Uint8Array(entry.size + 1);
     try {
-      data = inflateSync(entry.compressed);
+      data = inflateSync(entry.compressed, { out });
     } catch {
       throw new SiqReadError('siq.corrupt', 'Entry cannot be inflated', entry.name);
+    }
+    if (data.byteLength > entry.size) {
+      throw new SiqReadError('siq.corrupt', 'Uncompressed data exceeds declared size', entry.name);
     }
   }
   if (data.byteLength !== entry.size) {

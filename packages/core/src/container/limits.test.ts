@@ -79,4 +79,23 @@ describe('readSiq limits (INV-S1)', () => {
     const error = expectCode(() => readSiq(zip), 'siq.limitRatio');
     expect(error.entry).toBe('Images/bomb.png');
   });
+
+  it('rejects a deflate stream that expands past the declared size', () => {
+    // The archive declares 1000 bytes, so neither the ratio limit (size is
+    // below ratioMinBytes) nor maxEntryBytes fires. Decompression must use a
+    // bounded output buffer instead of growing to the real 50 MiB payload.
+    const bomb = deflateSync(zeros(50 * 1024 * 1024), { level: 9 });
+    const zip = buildZip([
+      {
+        name: 'content.xml',
+        compressed: bomb,
+        compressedSize: bomb.byteLength,
+        size: 1000,
+        crc: 0,
+      },
+    ]);
+
+    const error = expectCode(() => readSiq(zip), 'siq.corrupt');
+    expect(error.entry).toBe('content.xml');
+  });
 });
