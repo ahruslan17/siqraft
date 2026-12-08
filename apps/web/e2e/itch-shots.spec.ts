@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes, demoPackageWithIssuesBytes } from './demo-package.js';
+import { writeShot } from './test-utils/artifacts.js';
 import { startDemoServer, type DemoServer } from './test-utils/serve.js';
 
 /**
@@ -61,7 +62,7 @@ async function selectQuestion(page: Page, text: string, price: number): Promise<
 
 async function screenshot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.screenshot({ path: `${OUT_DIR}/${name}`, animations: 'disabled' });
+  await writeShot(page, OUT_DIR, name);
 }
 
 test('package tree and a question with media in the editor', async ({ page }) => {

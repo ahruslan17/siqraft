@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { artifactDir, capture, ensureDir } from './test-utils/artifacts.js';
+
 /**
  * A09: the whole chain «человек + агент → совместимый .siq» through the real
  * `siqraft serve`. All edits go through UI clicks; the fake ACP agent (A01)
@@ -18,7 +20,7 @@ import { expect, test, type Page } from '@playwright/test';
  * the UI, and the save dialog asks for the output path. The step that needs
  * .NET is skipped only when `dotnet` is not installed at all.
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/A09`;
+const ARTIFACTS_DIR = artifactDir('A09');
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const CLI = fileURLToPath(new URL('../../../packages/cli/dist/main.js', import.meta.url));
 const FAKE_AGENT = fileURLToPath(
@@ -187,7 +189,7 @@ async function prepare(page: Page): Promise<void> {
 
 async function shot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `${ARTIFACTS_DIR}/${name}`, animations: 'disabled' });
+  await capture(page, 'A09', name);
 }
 
 /** Commits a `CommitField` draft and waits for the new value to reach the model. */
@@ -293,7 +295,7 @@ function countQuestions(dump: Dump): number {
 }
 
 test.beforeEach(async () => {
-  await mkdir(ARTIFACTS_DIR, { recursive: true });
+  await ensureDir(ARTIFACTS_DIR);
   baseUrl = await startServer();
 });
 

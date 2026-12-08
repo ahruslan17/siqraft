@@ -1,13 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { capture } from './test-utils/artifacts.js';
+
 /**
- * D08 review screenshots: the package, round and theme editors against mockup
- * screen 03. Paths follow the D00/D01/D04 screenshot conventions.
- *
- * Paths are built from `import.meta.url` and `HOME` so this file stays free of
- * `node:*` imports (INV-M6).
+ * D08: the package, round and theme editors against mockup screen 03. Review
+ * shots are only written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/D08`;
 const FIXTURE = decodeURIComponent(
   new URL('../../../fixtures/si/test.siq', import.meta.url).pathname,
 );
@@ -37,10 +35,7 @@ async function commit(page: Page, testId: string, value: string): Promise<void> 
 
 async function screenshot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/${name}`,
-    animations: 'disabled',
-  });
+  await capture(page, 'D08', name);
 }
 
 test('package, round and theme editors, light theme', async ({ page }) => {

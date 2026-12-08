@@ -3,12 +3,14 @@ import { defineConfig } from '@playwright/test';
 const PORT = 4173;
 
 /**
- * A09/D10: `make e2e-web` runs the `e2e` project only — the `*.e2e.test.ts`
- * specs that drive real UI flows. The `screenshots` project holds every
- * screenshot-only spec (`*.spec.ts`, including the README/itch captures); it is
- * started explicitly (`--project=screenshots`) because it rewrites files under
- * `docs/` and artifact folders. Flaky runs are never hidden: `retries` stays 0
- * locally and is at most 1 on CI.
+ * D10/X06: `make e2e-web` runs the `e2e` project only — the `*.e2e.test.ts`
+ * functional specs that drive real UI flows. The `screenshots` project holds
+ * only the README/itch image generators (`*.spec.ts`); it is started explicitly
+ * (`--project=screenshots`) because it rewrites files under `docs/`.
+ *
+ * Functional specs write acceptance screenshots into `Artifacts/*` only when
+ * `SIQRAFT_SHOTS=1`; CI never sets it. Flaky runs are never hidden: `retries`
+ * stays 0 locally and is at most 1 on CI.
  */
 export default defineConfig({
   testDir: 'e2e',

@@ -1,16 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { capture } from './test-utils/artifacts.js';
 
 /**
- * D05 review screenshots: a question with an image and a sound, plus the media
- * list against mockup screen 04. Both come from the shared demo package (D02),
- * which has a valid image, an unused file and a dangling reference.
- *
- * Paths are built from `HOME` so this file stays free of `node:*` imports
- * (INV-M6); `Buffer` is a Node global.
+ * D05: a question with an image and a sound, plus the media list against
+ * mockup screen 04. Both come from the shared demo package (D02), which has a
+ * valid image, an unused file and a dangling reference. Review shots are only
+ * written with `SIQRAFT_SHOTS=1` (X06).
  */
-const ARTIFACTS_DIR = `${process.env['HOME'] ?? '.'}/personal/siqraft/Artifacts/D05`;
 
 // 0.4 s 440 Hz mono MP3 (the page must decode it to show <audio> controls).
 const MP3_BASE64 =
@@ -45,19 +43,12 @@ async function addSound(page: Page): Promise<void> {
   await expect(page.locator('audio[data-testid^="content-media-"]')).toBeVisible();
 }
 
-async function screenshot(page: Page, name: string): Promise<void> {
-  await page.screenshot({
-    path: `${ARTIFACTS_DIR}/${name}`,
-    animations: 'disabled',
-  });
-}
-
 test('question with an image and a sound', async ({ page }) => {
   await prepare(page, 'light');
   await openDemoPackage(page);
   await expect(page.locator('img[data-testid^="content-media-"]')).toBeVisible();
   await addSound(page);
-  await screenshot(page, '02-question-media-light.png');
+  await capture(page, 'D05', '02-question-media-light.png');
 });
 
 test('media list, light theme', async ({ page }) => {
@@ -69,7 +60,7 @@ test('media list, light theme', async ({ page }) => {
   await expect(page.getByTestId('media-card-Images-zamek.png')).toContainText('Не используется');
   await expect(page.getByTestId('media-card-Images-orloj.jpg')).toContainText('Файл отсутствует');
   await page.evaluate(() => document.fonts.ready);
-  await screenshot(page, '04-media-light.png');
+  await capture(page, 'D05', '04-media-light.png');
 });
 
 test('media list, dark theme', async ({ page }) => {
@@ -80,5 +71,5 @@ test('media list, dark theme', async ({ page }) => {
   await expect(page.getByTestId('media-card-Images-prague.png')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-orloj.jpg')).toContainText('Файл отсутствует');
   await page.evaluate(() => document.fonts.ready);
-  await screenshot(page, '04-media-dark.png');
+  await capture(page, 'D05', '04-media-dark.png');
 });
