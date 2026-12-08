@@ -4,10 +4,16 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { readPackage, QUESTION_TYPES, type NodeGetResult, type TreeNode } from '@siqraft/core';
+import {
+  readPackage,
+  QUESTION_TYPES,
+  type NodeGetResult,
+  type PackageInfoResult,
+  type TreeNode,
+} from '@siqraft/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FileBackend, type McpBackend } from './backend.js';
+import { FileBackend } from './backend.js';
 import { createMcpServer } from './server.js';
 
 interface Harness {
@@ -19,7 +25,7 @@ interface Harness {
 
 const open: Harness[] = [];
 
-async function connect(backend: McpBackend, directory: string, file: string): Promise<Harness> {
+async function connect(backend: FileBackend, directory: string, file: string): Promise<Harness> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createMcpServer(backend);
   await server.connect(serverTransport);
@@ -70,21 +76,21 @@ function structured<T>(result: { structuredContent?: unknown }): T {
 
 async function buildPackage(client: Client): Promise<void> {
   const round = await client.callTool({
-    name: 'op_round_add',
+    name: 'round_add',
     arguments: { name: 'Round One' },
   });
   expect(round.isError).toBeUndefined();
 
   const theme = await client.callTool({
-    name: 'op_theme_add',
-    arguments: { round: { path: 'r1' }, name: 'Theme A' },
+    name: 'theme_add',
+    arguments: { round: 'r1', name: 'Theme A' },
   });
   expect(theme.isError).toBeUndefined();
 
   const question = await client.callTool({
-    name: 'op_question_add',
+    name: 'question_add',
     arguments: {
-      theme: { path: 'r1.t1' },
+      theme: 'r1.t1',
       text: 'What is 2 + 2?',
       answers: ['4'],
       price: 100,
@@ -94,16 +100,38 @@ async function buildPackage(client: Client): Promise<void> {
   expect(structured<{ created: { path: string } }>(question).created.path).toBe('r1.t1.q1');
 }
 
-const PRICE_SET = { minimum: 100, maximum: 500, step: 100 } as const;
+/** Model question type codes mapped to the human names the commands use. */
+const HUMAN_TYPE: Readonly<Record<string, string>> = {
+  '': 'simple',
+  stake: 'stake',
+  stakeAll: 'stake-all',
+  secret: 'secret',
+  secretPublicPrice: 'secret-public-price',
+  secretNoQuestion: 'secret-no-question',
+  noRisk: 'no-risk',
+  forAll: 'for-all',
+};
 
 /** Parameters required by question types that cannot play without them. */
 const TYPE_PARAMS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   stake: { stakeVisibility: 'visible' },
-  stakeAll: { stakeVisibility: 'visible' },
-  secret: { theme: 'Secret theme', price: PRICE_SET, selectionMode: 'any' },
-  secretPublicPrice: { theme: 'Secret theme', price: PRICE_SET, selectionMode: 'any' },
-  secretNoQuestion: { price: PRICE_SET, selectionMode: 'any' },
-  forAll: { completionMode: 'firstCorrect' },
+  'stake-all': { stakeVisibility: 'visible' },
+  secret: {
+    themeName: 'Secret theme',
+    min: 100,
+    max: 500,
+    step: 100,
+    selectionMode: 'any',
+  },
+  'secret-public-price': {
+    themeName: 'Secret theme',
+    min: 100,
+    max: 500,
+    step: 100,
+    selectionMode: 'any',
+  },
+  'secret-no-question': { min: 100, max: 500, step: 100, selectionMode: 'any' },
+  'for-all': { completionMode: 'firstCorrect' },
 };
 
 /**
@@ -115,24 +143,25 @@ async function buildCompletePackage(
   directory: string,
 ): Promise<{ readonly questionPaths: string[]; readonly mediaName: string }> {
   const round = await client.callTool({
-    name: 'op_round_add',
-    arguments: { name: 'Round One', type: 'standart' },
+    name: 'round_add',
+    arguments: { name: 'Round One' },
   });
   expect(round.isError).toBeUndefined();
 
   const theme = await client.callTool({
-    name: 'op_theme_add',
-    arguments: { round: { path: 'r1' }, name: 'Theme A' },
+    name: 'theme_add',
+    arguments: { round: 'r1', name: 'Theme A' },
   });
   expect(theme.isError).toBeUndefined();
 
   const questionPaths: string[] = [];
   for (const [index, type] of QUESTION_TYPES.entries()) {
+    const humanType = HUMAN_TYPE[type] ?? 'simple';
     const added = await client.callTool({
-      name: 'op_question_add',
+      name: 'question_add',
       arguments: {
-        theme: { path: 'r1.t1' },
-        type,
+        theme: 'r1.t1',
+        type: humanType,
         text: `Question of type ${type === '' ? 'default' : type}`,
         answers: ['Right answer'],
         price: (index + 1) * 100,
@@ -142,11 +171,11 @@ async function buildCompletePackage(
     const path = structured<{ created: { path: string } }>(added).created.path;
     questionPaths.push(path);
 
-    const typeParams = TYPE_PARAMS[type];
+    const typeParams = TYPE_PARAMS[humanType];
     if (typeParams !== undefined) {
       const configured = await client.callTool({
-        name: 'op_question_setTypeParams',
-        arguments: { question: { path }, ...typeParams },
+        name: 'question_set_type',
+        arguments: { ref: path, type: humanType, ...typeParams },
       });
       expect(configured.isError).toBeUndefined();
     }
@@ -155,8 +184,8 @@ async function buildCompletePackage(
   const mediaFile = join(directory, 'picture.png');
   writeFileSync(mediaFile, new Uint8Array([137, 80, 78, 71]));
   const media = await client.callTool({
-    name: 'op_media_add',
-    arguments: { category: 'Images', name: 'picture.png', path: mediaFile },
+    name: 'media_add',
+    arguments: { source: mediaFile, category: 'Images', name: 'picture.png' },
   });
   expect(media.isError).toBeUndefined();
   const mediaName = structured<{ created: { name: string } }>(media).created.name;
@@ -166,9 +195,9 @@ async function buildCompletePackage(
     throw new Error('No questions were created');
   }
   const content = await client.callTool({
-    name: 'op_question_setContent',
+    name: 'question_set_content',
     arguments: {
-      question: { path: firstPath },
+      ref: firstPath,
       items: [
         { type: 'text', value: 'Look at the picture and name the format.' },
         { type: 'image', value: mediaName },
@@ -225,40 +254,38 @@ function runOracleCheck(target: Oracle, file: string): OracleReport {
 }
 
 describe('MCP file backend contract', () => {
-  it('applies ops and reads the tree through the SDK client', async () => {
+  it('applies commands and reads the tree through the SDK client', async () => {
     const harness = await openEmpty();
     await buildPackage(harness.client);
 
-    const tree = await harness.client.callTool({ name: 'get_tree', arguments: {} });
+    const tree = await harness.client.callTool({ name: 'tree', arguments: {} });
     const parsed = JSON.parse(textOf(tree)) as TreeNode;
     expect(parsed.kind).toBe('package');
     expect(parsed.children[0]?.path).toBe('r1');
     expect(parsed.children[0]?.children[0]?.children[0]?.path).toBe('r1.t1.q1');
 
     const node = await harness.client.callTool({
-      name: 'get_node',
-      arguments: { node: { path: 'r1.t1.q1' } },
+      name: 'show',
+      arguments: { ref: 'r1.t1.q1' },
     });
     const question = JSON.parse(textOf(node)) as NodeGetResult;
     expect(question.kind).toBe('question');
     expect(question.path).toBe('r1.t1.q1');
   });
 
-  it('returns package metadata without rounds from get_node', async () => {
+  it('returns package metadata without rounds from info', async () => {
     const harness = await openEmpty();
     await buildPackage(harness.client);
 
-    const node = await harness.client.callTool({
-      name: 'get_node',
-      arguments: { node: { path: '' } },
-    });
-    const parsed = JSON.parse(textOf(node)) as { kind: string; node: Record<string, unknown> };
-    expect(parsed.kind).toBe('package');
-    expect(parsed.node).toHaveProperty('name');
-    expect(parsed.node).not.toHaveProperty('rounds');
+    const info = await harness.client.callTool({ name: 'info', arguments: {} });
+    const parsed = JSON.parse(textOf(info)) as PackageInfoResult & {
+      rounds?: unknown;
+    };
+    expect(parsed.name).toBe('pack');
+    expect(parsed).not.toHaveProperty('rounds');
   });
 
-  it('reports new validator errors and saves only with force or a clean package', async () => {
+  it('reports validator issues and saves only a clean package', async () => {
     const harness = await openEmpty();
 
     const validateBefore = await harness.client.callTool({ name: 'validate', arguments: {} });
@@ -266,8 +293,9 @@ describe('MCP file backend contract', () => {
     expect(before.issues.map((issue) => issue.code)).toContain('package.noPlayableQuestions');
 
     const blocked = await harness.client.callTool({ name: 'save', arguments: {} });
-    expect(blocked.isError).toBe(true);
-    expect(existsSync(harness.file)).toBe(false);
+    const blockedReport = structured<{ saved: boolean; issues: unknown[] }>(blocked);
+    expect(blockedReport.saved).toBe(false);
+    expect(blockedReport.issues.length).toBeGreaterThan(0);
 
     await buildPackage(harness.client);
     const saved = await harness.client.callTool({ name: 'save', arguments: {} });
@@ -283,8 +311,8 @@ describe('MCP file backend contract', () => {
   it('returns business errors with a code and isError', async () => {
     const harness = await openEmpty();
     const result = await harness.client.callTool({
-      name: 'op_question_add',
-      arguments: { theme: { path: 'r1.t9' }, text: 'x' },
+      name: 'question_add',
+      arguments: { theme: 'r1.t9', text: 'x' },
     });
 
     expect(result.isError).toBe(true);
@@ -299,8 +327,8 @@ describe('MCP file backend contract', () => {
     writeFileSync(mediaFile, new Uint8Array([137, 80, 78, 71]));
 
     const added = await harness.client.callTool({
-      name: 'op_media_add',
-      arguments: { category: 'Images', name: 'picture.png', path: mediaFile },
+      name: 'media_add',
+      arguments: { source: mediaFile, category: 'Images', name: 'picture.png' },
     });
     expect(added.isError).toBeUndefined();
     expect(structured<{ created: { category: string; name: string } }>(added).created).toEqual({
@@ -308,7 +336,7 @@ describe('MCP file backend contract', () => {
       name: 'picture.png',
     });
 
-    const media = await harness.client.callTool({ name: 'get_media', arguments: {} });
+    const media = await harness.client.callTool({ name: 'media_list', arguments: {} });
     const items = JSON.parse(textOf(media)) as Array<{ category: string; name: string }>;
     expect(items).toEqual([{ category: 'Images', name: 'picture.png', size: 4, usedBy: [] }]);
   });
@@ -354,8 +382,8 @@ describe('MCP file backend contract', () => {
 
     for (const [index, path] of questionPaths.entries()) {
       const node = await harness.client.callTool({
-        name: 'get_node',
-        arguments: { node: { path } },
+        name: 'show',
+        arguments: { ref: path },
       });
       const parsed = JSON.parse(textOf(node)) as { kind: string; node: { type: string } };
       expect(parsed.kind).toBe('question');

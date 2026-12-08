@@ -117,7 +117,7 @@ async function fileToolNames(harness: Harness): Promise<string[]> {
   await client.connect(clientTransport);
   try {
     const { tools } = await client.listTools();
-    return tools.map((tool) => tool.name).filter((name) => name !== 'save' && name !== 'export');
+    return tools.map((tool) => tool.name);
   } finally {
     await client.close();
     await server.close();
@@ -131,19 +131,20 @@ describe('agent bridge over siqraft mcp --live', () => {
 
     const liveNames = (await client.listTools()).tools.map((tool) => tool.name);
     expect([...liveNames].sort()).toEqual([...(await fileToolNames(harness))].sort());
-    expect(liveNames).not.toContain('save');
+    expect(liveNames).toContain('save');
     expect(liveNames).not.toContain('export');
+    expect(liveNames.filter((name) => name.startsWith('op_'))).toEqual([]);
 
     harness.bridge.beginTurn('test', 'turn-1', 'Make a round');
-    await client.callTool({ name: 'op_round_add', arguments: { name: 'Round One' } });
+    await client.callTool({ name: 'round_add', arguments: { name: 'Round One' } });
     await client.callTool({
-      name: 'op_theme_add',
-      arguments: { round: { path: 'r1' }, name: 'Theme A' },
+      name: 'theme_add',
+      arguments: { round: 'r1', name: 'Theme A' },
     });
     const question = await client.callTool({
-      name: 'op_question_add',
+      name: 'question_add',
       arguments: {
-        theme: { path: 'r1.t1' },
+        theme: 'r1.t1',
         text: 'What is 2 + 2?',
         answers: ['4'],
         price: 100,
@@ -166,7 +167,7 @@ describe('agent bridge over siqraft mcp --live', () => {
     ]);
     expect(handle?.doc.entries()[0]?.label).toBe('Make a round');
 
-    const tree = await client.callTool({ name: 'get_tree', arguments: {} });
+    const tree = await client.callTool({ name: 'tree', arguments: {} });
     expect(tree.isError).toBeUndefined();
     expect((JSON.parse(textOf(tree)) as TreeNode).children[0]?.path).toBe('r1');
   });
@@ -174,17 +175,16 @@ describe('agent bridge over siqraft mcp --live', () => {
   it('denies a foreign token and a token revoked with its session', async () => {
     const harness = await startHarness();
 
-    const foreign = await connectLive(harness, 'foreign-token');
-    const foreignResult = await foreign.callTool({ name: 'get_tree', arguments: {} });
-    expect(foreignResult.isError).toBe(true);
-    expect(structured<{ error: { code: string } }>(foreignResult).error.code).toBe('auth.denied');
+    // The live backend reads the snapshot while attaching, so a bad token
+    // fails before a tool can be called.
+    await expect(connectLive(harness, 'foreign-token')).rejects.toThrow();
 
     const client = await connectLive(harness);
     const allowed = await client.callTool({ name: 'validate', arguments: {} });
     expect(allowed.isError).toBeUndefined();
 
     harness.bridge.revokeToken(harness.token);
-    const revoked = await client.callTool({ name: 'get_tree', arguments: {} });
+    const revoked = await client.callTool({ name: 'tree', arguments: {} });
     expect(revoked.isError).toBe(true);
     expect(structured<{ error: { code: string } }>(revoked).error.code).toBe('auth.denied');
   });
@@ -196,8 +196,8 @@ describe('agent bridge over siqraft mcp --live', () => {
     await writeFile(file, new Uint8Array([137, 80, 78, 71]));
 
     const added = await client.callTool({
-      name: 'op_media_add',
-      arguments: { category: 'Images', name: 'picture.png', path: file },
+      name: 'media_add',
+      arguments: { source: file, category: 'Images', name: 'picture.png' },
     });
     expect(added.isError).toBeUndefined();
     expect(structured<ApplyReport>(added).created).toEqual({

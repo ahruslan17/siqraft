@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 /** Shared hint appended to every MCP prompt; A08 keeps it next to the tools. */
 export const GUIDE_HINT =
-  'Call get_guide (or read the resource siqraft://guide) first. Use get_tree before editing.';
+  'Call get_guide (or read the resource siqraft://guide) first. Use tree before editing.';
 
 /** Prompt names as they appear in `prompts/list`. */
 export const PROMPT_NAMES = [
@@ -46,7 +46,7 @@ export function registerPrompts(server: McpServer): void {
       promptResult(
         `Write a SIGame theme named "${theme}" in ${scope(node)} with ${questions ?? 'five'} questions. ` +
           `Prices must grow with difficulty, each question has exactly one right answer, and each fact must have a source. ` +
-          `${GUIDE_HINT} Add the theme and questions with the op_* tools, then call validate.`,
+          `${GUIDE_HINT} Add the theme with theme_add and each question with question_add, then call validate.`,
       ),
   );
 
@@ -64,7 +64,7 @@ export function registerPrompts(server: McpServer): void {
       promptResult(
         `Check every factual claim in ${scope(node, explicitScope)}. ` +
           `Find wrong, ambiguous or unsourced claims and list them with paths and sources. ` +
-          `Do not edit anything yet. ${GUIDE_HINT} Use get_tree and get_node to read questions.`,
+          `Do not edit anything yet. ${GUIDE_HINT} Use tree and show to read questions.`,
       ),
   );
 
@@ -100,7 +100,7 @@ export function registerPrompts(server: McpServer): void {
       promptResult(
         `Balance difficulty and prices in ${round ?? scope(node)} of the open package. ` +
           `In a standard round, price must match difficulty and not repeat within a theme. ` +
-          `Show the plan, then apply op_question_set_price fixes and call validate. ${GUIDE_HINT}`,
+          `Show the plan, then apply question_set_price fixes and call validate. ${GUIDE_HINT}`,
       ),
   );
 
@@ -118,7 +118,7 @@ export function registerPrompts(server: McpServer): void {
       promptResult(
         `Turn this text into SIGame questions for ${scope(node)}. ` +
           `Keep the original facts, split it into themes or questions only where it is unambiguous, and cite the source. ` +
-          `${GUIDE_HINT} Then add them with the op_* tools and call validate.\n\n${text}`,
+          `${GUIDE_HINT} Then add them with question_add or an apply script and call validate.\n\n${text}`,
       ),
   );
 }

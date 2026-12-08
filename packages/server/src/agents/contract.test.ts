@@ -368,6 +368,12 @@ contract('built-in OpenCode contract (H03)', () => {
       ];
       expect(names.filter((name) => forbidden.includes(name))).toEqual([]);
       expect(names.filter((name) => name.startsWith('siqraft_'))).not.toEqual([]);
+      // K07: the MCP server now exposes registry commands in snake_case.
+      expect(names).toContain('siqraft_round_add');
+      expect(names).toContain('siqraft_question_set_content');
+      expect(names).toContain('siqraft_apply');
+      expect(names).toContain('siqraft_get_guide');
+      expect(names.filter((name) => name.includes('_op_'))).toEqual([]);
       expect(names).toEqual(
         names.filter(
           (name) =>

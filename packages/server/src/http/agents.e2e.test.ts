@@ -170,8 +170,8 @@ describe('agent over WebSocket', () => {
 
     const prompt = [
       'say Working',
-      `tool op_question_add ${JSON.stringify({
-        theme: { path: 'r1.t1' },
+      `tool question_add ${JSON.stringify({
+        theme: 'r1.t1',
         text: 'What is 2 + 2?',
         answers: ['4'],
         price: 100,

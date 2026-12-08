@@ -5,13 +5,13 @@ import { createMcpServer } from './server.js';
 
 export interface ServeFileOptions {
   readonly file: string;
-  /** Create an empty in-memory package when the file is missing. */
+  /** Create an empty package when the file is missing. */
   readonly create?: boolean;
 }
 
 /**
- * Runs the file-backed MCP server over stdio. The document is read once at
- * start and written only through the `save` tool.
+ * Runs the file-backed MCP server over stdio. Mutations follow the CLI file
+ * backend: the `.siq` file is written atomically and `save` can write a copy.
  */
 export async function serveFileMcp(options: ServeFileOptions): Promise<void> {
   const backend = FileBackend.open(options);

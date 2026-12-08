@@ -1,11 +1,10 @@
 export {
   FileBackend,
   type ApplyReport,
-  type FileBackendOptions,
-  type MaybePromise,
+  type CommandBackend,
+  type HistoryReport,
   type McpBackend,
   type SaveReport,
-  type SnapshotInfo,
 } from './backend.js';
 export { createMcpServer } from './server.js';
 export { serveFileMcp, type ServeFileOptions } from './serve.js';
@@ -47,16 +46,12 @@ export {
   type BridgeClientOptions,
 } from '@siqraft/commands';
 export {
-  MEDIA_ADD_OP,
-  opToolDefinition,
-  opToolDefinitions,
-  opToolName,
-  queryToolDefinition,
-  queryToolDefinitions,
-  queryToolName,
-  withMediaFile,
+  GUIDE_TOOL,
+  mcpInputSchema,
+  toolDefinition,
+  toolDefinitions,
+  toolDescription,
   type ToolDefinition,
-  type ToolKind,
 } from './tool-definitions.js';
 export type { IssueView } from './issues.js';
 export { issueKey, issueMessage, newErrors, toIssueView } from './issues.js';
