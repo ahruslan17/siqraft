@@ -24,9 +24,11 @@
 | R2 | Контейнер ZIP по исходникам SIPackages/SIQuester: имена записей и экранирование, папки медиа, сжатие, служебные файлы, хеши/маркеры, лимиты, что пишет vs что читает | — | R1, R3, R4, T01 | `docs/format/container.md` | spec |
 | R3 | Агенты: ACP-протокол и SDK, какие CLI говорят ACP и как запускаются (Claude Code, OpenCode, Gemini, Codex), `mcpServers` в `session/new`, разрешения, авторизация подпиской; MCP SDK | — | R1, R2, R4, T01 | `docs/research/agents.md` | spec |
 | R4 | Prior art: SIQuesterPlus, SIPacker, SIGameMaker и др. — существуют ли, лицензии, что взять; тестовые пакеты в репозитории SI и их лицензии | — | R1, R2, R3, T01 | `docs/research/prior-art.md` | spec |
+| R5 | Игра, а не только формат: как SIGame играет пакет (SIEngine в репозитории SI) — можно ли прогнать пакет движком без UI и сети; ограничения игры: поддерживаемые форматы и размеры медиа, лимиты SIGame Online, обязательные поля, правила спецвопросов и финала | — | R1–R4, T01 | `docs/format/game-rules.md` + способ запуска движка для `oracle play` | spec |
 | T01 | Каркас монорепо: npm workspaces, TS strict, vitest, eslint, prettier, dependency-cruiser, `make check`, пустые пакеты по architecture.md | — | R1–R4 | `make check` зелёный | spec |
 | — | (Claude) `docs/format/dump.md` — схема канонического дампа по итогам R1 | R1 | | | — |
-| T02 | `tools/oracle`: .NET-консоль на пинованной SIPackages, `dump` и `check`, `make oracle` | R1, dump.md, T01 | T03a | бинарь + тест на одном пакете | — |
+| T02 | `tools/oracle`: .NET-консоль на пинованной SIPackages, `dump` и `check`, `make oracle` | R1, dump.md, T01 | | бинарь + тест на одном пакете | — |
+| T02b | `oracle play`: прогон пакета движком SIGame (SIEngine) от начала до конца, отчёт JSON | T02, R5 | T03 | INV-G1 | — |
 | T03 | Фикстуры: собрать из R4 источников + сгенерировать oracle'ом по пакету на каждую особенность формата; `fixtures/manifest.json` | T02 | | 15–30 фикстур с описанием | — |
 | T04 | GitHub: публичный репозиторий, MIT, CI-workflow `make check` + `make oracle-test` | T01, T02 | | зелёный CI на main | — |
 
@@ -47,6 +49,7 @@
 | C11 | Ops медиа и метаданных пакета: `media.add/remove/rename`, `package.setMeta`, `batch` | C09 | C10 | |
 | C12 | Queries: дерево, вопрос, поиск, статистика | C01 | C10, C11 | |
 | C13 | Property-тесты: генератор моделей, roundtrip, undo по всему реестру, oracle на сгенерированных пакетах | C07, C10, C11 | | INV-F1, F2, M2, M3 |
+| C14 | Правила игры в валидаторе (по `game-rules.md`) + property «валиден → `oracle play` зелёный» | C08, C13, T02b | | INV-G2 |
 
 ## Этап 2. CLI и MCP — агент в терминале
 
@@ -121,7 +124,7 @@ Web-режим на itch.io HTML (Ф-2), BYOK-агент (Ф-9), картинк�
 
 ## Первая волна (готова к отправке)
 
-R1, R2, R3, R4, T01 — пять независимых тикетов, файлы не пересекаются:
+R1, R2, R3, R4, R5, T01 — шесть независимых тикетов, файлы не пересекаются:
 R1 → `docs/format/content-xml.md`, R2 → `docs/format/container.md`,
 R3 → `docs/research/agents.md`, R4 → `docs/research/prior-art.md`,
-T01 → всё, кроме `docs/`.
+R5 → `docs/format/game-rules.md`, T01 → всё, кроме `docs/`.
