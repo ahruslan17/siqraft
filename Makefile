@@ -36,3 +36,16 @@ oracle-smoke: oracle
 
 oracle-artifacts: oracle
 	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" ARTIFACTS_DIR="$(ARTIFACTS_DIR)" bash tools/oracle/artifacts.sh
+
+T03_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T03
+
+fixtures-external:
+	bash scripts/fixtures.sh external
+
+fixtures-built:
+	bash scripts/fixtures.sh build-xml
+
+fixtures-check: oracle
+	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" ARTIFACTS_DIR="$(T03_ARTIFACTS_DIR)" bash scripts/fixtures.sh check
+
+.PHONY: fixtures-external fixtures-built fixtures-check
