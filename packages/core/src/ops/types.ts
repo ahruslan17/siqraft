@@ -1,7 +1,16 @@
 import type { z } from 'zod';
 
+import type { MediaCategory } from '../container/index.js';
 import type { NodeId, Package } from '../model/types.js';
 import type { NodeRef } from '../model/refs.js';
+
+/** Reference to a media file, used by media operations as their `created` value. */
+export interface MediaRef {
+  readonly category: MediaCategory;
+  readonly name: string;
+}
+
+export type CreatedRef = NodeRef | MediaRef;
 
 /** One operation invocation. `params` is validated by the operation schema. */
 export interface OpCall {
@@ -18,7 +27,7 @@ export interface OpResult {
   readonly pkg: Package;
   readonly inverse: OpCall;
   readonly changed: NodeRef[];
-  readonly created?: NodeRef;
+  readonly created?: CreatedRef;
 }
 
 export interface OpDef<P> {
