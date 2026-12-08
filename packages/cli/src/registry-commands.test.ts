@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -193,5 +193,37 @@ describe('generic registry CLI builder', () => {
         expect.objectContaining({ type: 'text', value: 'Второй' }),
       ],
     });
+  });
+
+  it('prints apply steps with the created path of each step', async () => {
+    const file = workspace();
+    const script = file.replace(/pack\.siq$/u, 'script.json');
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { cmd: 'theme add', args: { round: 'r1', name: 'Тема' }, as: 't' },
+        { cmd: 'question add', args: { theme: '$t', text: 'Вопрос?', answers: ['Ответ'] } },
+      ]),
+      'utf8',
+    );
+
+    const json = await run(['apply', script, '--file', file, '--json'], commandRegistry);
+    expect(json.code).toBe(0);
+    const body = JSON.parse(json.stdout) as {
+      readonly steps: readonly {
+        readonly cmd: string;
+        readonly created?: { readonly path: string };
+      }[];
+    };
+    expect(body.steps.map((step) => step.cmd)).toEqual(['theme add', 'question add']);
+    expect(body.steps.map((step) => step.created?.path)).toEqual(['r1.t2', 'r1.t2.q1']);
+
+    const humanFile = workspace();
+    const humanScript = humanFile.replace(/pack\.siq$/u, 'script.json');
+    writeFileSync(humanScript, readFileSync(script), 'utf8');
+    const human = await run(['apply', humanScript, '--file', humanFile], commandRegistry);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('1. theme add → r1.t2');
+    expect(human.stdout).toContain('2. question add → r1.t2.q1');
   });
 });

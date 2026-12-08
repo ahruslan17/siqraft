@@ -1,5 +1,10 @@
 import { messagesEn, messagesRu } from '@siqraft/core';
-import { commandCliName, type CommandDefinition, type CommandResult } from '@siqraft/commands';
+import {
+  commandCliName,
+  type CommandDefinition,
+  type CommandResult,
+  type MutationStepReport,
+} from '@siqraft/commands';
 
 import { CliError } from './errors.js';
 import {
@@ -70,6 +75,7 @@ export function outputResult(
         writeJson({
           changed: result.changed,
           ...(result.created === undefined ? {} : { created: result.created }),
+          ...(result.steps === undefined ? {} : { steps: result.steps }),
           issues: result.issues,
         });
         return 0;
@@ -94,27 +100,48 @@ export function outputResult(
   }
 }
 
+function refLabel(ref: { readonly id: string; readonly path: string }): string {
+  return ref.path || ref.id;
+}
+
+function stepLabel(step: MutationStepReport): string {
+  if (step.created !== undefined) {
+    return 'category' in step.created
+      ? `${step.created.category}/${step.created.name}`
+      : refLabel(step.created);
+  }
+  const changed =
+    step.changed.length === 0 ? 'nothing' : step.changed.map((ref) => refLabel(ref)).join(', ');
+  return `changed ${changed}`;
+}
+
 function formatMutation(result: Extract<CommandResult, { kind: 'mutation' }>): string {
   const changed =
-    result.changed.length === 0
-      ? 'nothing'
-      : result.changed.map((ref) => ref.path || ref.id).join(', ');
+    result.changed.length === 0 ? 'nothing' : result.changed.map((ref) => refLabel(ref)).join(', ');
   const created =
     result.created === undefined
       ? undefined
       : 'category' in result.created
         ? `${result.created.category}/${result.created.name}`
-        : result.created.path || result.created.id;
+        : refLabel(result.created);
   const parts = [`Changed: ${changed}.`];
   if (created !== undefined) {
     parts.push(`Created: ${created}.`);
   }
-  parts.push(
+  const issues =
     result.issues.length === 0
       ? 'No new issues.'
-      : `New issues: ${String(result.issues.length)}; run validate for details.`,
-  );
-  return parts.join(' ');
+      : `New issues: ${String(result.issues.length)}; run validate for details.`;
+
+  if (result.steps === undefined || result.steps.length === 0) {
+    return [...parts, issues].join(' ');
+  }
+
+  const steps = ['Steps:'];
+  for (const [index, step] of result.steps.entries()) {
+    steps.push(`  ${String(index + 1)}. ${step.cmd} → ${stepLabel(step)}`);
+  }
+  return [parts.join(' '), ...steps, issues].join('\n');
 }
 
 export function missingArgument(name: string): CliError {
