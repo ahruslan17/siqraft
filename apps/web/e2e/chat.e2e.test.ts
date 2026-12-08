@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
  * A05 end-to-end: the real `siqraft serve` with a custom profile that launches
@@ -79,6 +80,23 @@ async function startServer(steps: readonly string[] = SCENARIO, name = 'a05'): P
   await writeFile(scenarioFile, `${JSON.stringify(steps, null, 2)}\n`, 'utf8');
   const agentsDir = join(dataDir, 'siqraft');
   await mkdir(agentsDir, { recursive: true });
+  await mkdir(join(agentsDir, 'agent'), { recursive: true });
+  await writeFile(
+    join(agentsDir, 'agent', 'settings.json'),
+    `${JSON.stringify(
+      {
+        custom: {
+          baseURL: 'http://127.0.0.1:9/v1',
+          models: ['fake-model'],
+          selectedModel: 'fake-model',
+        },
+        websearch: { enabled: true },
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
   await writeFile(
     join(agentsDir, 'agents.json'),
     `${JSON.stringify(
@@ -95,13 +113,18 @@ async function startServer(steps: readonly string[] = SCENARIO, name = 'a05'): P
     'utf8',
   );
 
+  const fakeOpencode = await prepareFakeOpencode(dataDir, FAKE_AGENT, scenarioFile);
+
   const child = spawn(process.execPath, [CLI, 'serve', packageFile, '--no-open'], {
     cwd: ROOT,
     env: {
       ...process.env,
       // `siqraft serve` reads custom profiles from `<XDG_DATA_HOME>/siqraft`.
       XDG_DATA_HOME: dataDir,
+      SIQRAFT_OPENCODE_BIN: fakeOpencode.bin,
+      SIQRAFT_OPENCODE_LOCK: fakeOpencode.lock,
       FAKE_AGENT_SCRIPT: scenarioFile,
+      SIQRAFT_PROVIDER_KEY: 'test-provider-key',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -139,9 +162,8 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await expect(page.getByTestId('editor-pane')).toBeVisible();
   await page.getByTestId('tree-question-r1.t1.q3').click();
 
-  const agent = page.getByLabel('Агент', { exact: true });
-  await expect(agent.locator('option', { hasText: 'Fake ACP' })).toHaveCount(1);
-  await agent.selectOption({ label: 'Fake ACP' });
+  await expect(page.getByTestId('chat-model')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
   const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
@@ -163,9 +185,8 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
   await page.goto(baseUrl);
   await expect(page.getByTestId('editor-pane')).toBeVisible();
 
-  const agent = page.getByLabel('Агент', { exact: true });
-  await expect(agent.locator('option', { hasText: 'Fake ACP' })).toHaveCount(1);
-  await agent.selectOption({ label: 'Fake ACP' });
+  await expect(page.getByTestId('chat-model')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
   const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');

@@ -43,7 +43,6 @@ export {
   type AgentEventEmitter,
   type AgentEventName,
   type AgentLaunchSettings,
-  type AgentProfile,
   type AgentSessionInfo,
   type AgentSessionStatus,
   type AgentSettingsReader,

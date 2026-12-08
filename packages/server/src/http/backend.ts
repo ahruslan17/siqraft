@@ -196,10 +196,8 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
       return { name: params.name };
     },
 
-    // TODO(H04): the profile selector is gone; the RPC names stay until the web
-    // backend drops them (H03 scope excludes apps/web).
-    'agent.profiles': () => notAvailable(),
-    'agent.saveCustom': () => notAvailable(),
+    // H04: model settings are served by `settings.*`; the agent has one
+    // built-in harness and takes no profile id.
     'agent.list': () => notAvailable(),
     'agent.start': () => notAvailable(),
     'agent.prompt': () => notAvailable(),

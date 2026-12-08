@@ -30,6 +30,7 @@ export interface ChatPanelProps {
   readonly tree: TreeNode | null;
   readonly onSelectNode: (id: string) => void;
   readonly onRevertTurn: (group: string) => Promise<boolean>;
+  readonly onOpenSettings: () => void;
 }
 
 function nodeLabel(index: ReturnType<typeof buildIndex>, row: TreeRow): string {
@@ -279,6 +280,7 @@ export function ChatPanel({
   tree,
   onSelectNode,
   onRevertTurn,
+  onOpenSettings,
 }: ChatPanelProps) {
   const { t, lang } = useT();
   const state = useChatState(store);
@@ -288,9 +290,10 @@ export function ChatPanel({
   const [activeMention, setActiveMention] = useState(0);
   const [reverting, setReverting] = useState<string | null>(null);
   const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
+  const [modelMenu, setModelMenu] = useState(false);
   const index = useMemo(() => buildIndex(tree), [tree]);
-  const profile = state.profiles.find((candidate) => candidate.id === state.selectedProfileId);
-  const canStart = docId !== null && profile !== undefined && profile.installed;
+  const canStart = docId !== null && state.hasModel;
+  const agentName = t('agentTitle');
   const mentionMatches = useMemo(() => {
     if (mention === null) {
       return [];
@@ -347,7 +350,7 @@ export function ChatPanel({
   const permission = state.permissions[0] ?? null;
 
   useEffect(() => {
-    void store.loadProfiles();
+    void store.loadSettings();
   }, [store]);
 
   const chooseMention = (row: TreeRow): void => {
@@ -428,12 +431,11 @@ export function ChatPanel({
     );
   }
 
-  const installHint =
-    profile !== undefined && !profile.installed && !state.unavailable
-      ? lang === 'ru'
-        ? profile.install.ru
-        : profile.install.en
-      : null;
+  const defaultModel = state.selectedModel;
+  const modelGroups = state.models;
+  const currentModelName =
+    modelGroups.flatMap((group) => group.models).find((model) => model.id === state.selectedModel)
+      ?.name ?? defaultModel;
 
   return (
     <aside className={`${ui.pane} ${styles.chat}`}>
@@ -441,27 +443,52 @@ export function ChatPanel({
         <div className={styles.grow}>
           <div className={styles.agent}>
             <Icon name="sparkle" size={15} />
-            <select
-              className={styles.agentSelect}
-              value={state.selectedProfileId ?? ''}
-              disabled={state.unavailable || !state.profilesLoaded || state.profiles.length === 0}
-              onChange={(event) => store.selectProfile(event.target.value)}
-              aria-label={t('agent')}
-            >
-              {state.profiles.length === 0 ? (
-                <option value="">
-                  {state.profilesLoaded ? t('chatNoProfiles') : t('chatLoading')}
-                </option>
-              ) : (
-                state.profiles.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.installed
-                      ? candidate.title
-                      : `${candidate.title} · ${t('chatNotInstalled')}`}
-                  </option>
-                ))
-              )}
-            </select>
+            <span className={styles.agentTitle}>{t('agent')}</span>
+            <div className={styles.modelPicker}>
+              <button
+                type="button"
+                className={styles.agentSelect}
+                disabled={state.unavailable || !state.hasModel}
+                onClick={() => setModelMenu((value) => !value)}
+                aria-label={t('chatModel')}
+                aria-haspopup="listbox"
+                aria-expanded={modelMenu}
+                data-testid="chat-model"
+              >
+                <span className={styles.modelName}>{currentModelName ?? t('chatModelNone')}</span>
+                <Icon name="chevron" size={12} />
+              </button>
+              {modelMenu && state.hasModel ? (
+                <div className={styles.modelMenu} role="listbox" aria-label={t('chatModel')}>
+                  {modelGroups.length === 0 ? (
+                    <div className={styles.modelEmpty}>{t('chatModelNone')}</div>
+                  ) : (
+                    modelGroups.map((group) => (
+                      <div key={group.id} className={styles.modelGroup}>
+                        <div className={styles.modelGroupName}>{group.name}</div>
+                        {group.models.map((model) => (
+                          <button
+                            key={model.id}
+                            type="button"
+                            role="option"
+                            aria-selected={model.id === state.selectedModel}
+                            className={`${styles.modelOption} ${
+                              model.id === state.selectedModel ? styles.modelOptionActive : ''
+                            }`}
+                            onClick={() => {
+                              store.selectModel(model.id);
+                              setModelMenu(false);
+                            }}
+                          >
+                            {model.name}
+                          </button>
+                        ))}
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -502,13 +529,6 @@ export function ChatPanel({
         </button>
       </div>
 
-      {installHint === null ? null : (
-        <div className={styles.installHint} role="note">
-          <Icon name="info" size={13} />
-          <span>{installHint}</span>
-        </div>
-      )}
-
       {state.error === null ? null : (
         <div className={styles.error} role="alert">
           <Icon name="alertCircle" size={13} />
@@ -528,17 +548,25 @@ export function ChatPanel({
             <div className={styles.placeholderTitle}>{t('chatInProcessTitle')}</div>
             <div className={styles.placeholderText}>{t('chatInProcess')}</div>
           </div>
+        ) : !state.hasModel && state.settingsLoaded ? (
+          <div className={styles.placeholder} data-testid="chat-connect-model">
+            <div className={styles.placeholderLogo}>
+              <Icon name="sparkle" size={18} />
+            </div>
+            <div className={styles.placeholderTitle}>{t('chatNoModelTitle')}</div>
+            <div className={styles.placeholderText}>{t('chatNoModelText')}</div>
+            <button type="button" className={ui.btnPrimary} onClick={onOpenSettings}>
+              <Icon name="settings" size={13} />
+              {t('chatConnectModel')}
+            </button>
+          </div>
         ) : state.items.length === 0 ? (
           <div className={styles.placeholder}>
             <div className={styles.placeholderLogo}>
               <Icon name="sparkle" size={18} />
             </div>
-            <div className={styles.placeholderTitle}>{profile?.title ?? t('agent')}</div>
-            <div className={styles.placeholderText}>
-              {profile === undefined || profile.installed
-                ? t('chatEmpty')
-                : t('chatProfileNotInstalled')}
-            </div>
+            <div className={styles.placeholderTitle}>{agentName}</div>
+            <div className={styles.placeholderText}>{t('chatEmpty')}</div>
           </div>
         ) : (
           state.items.map((item, itemIndex) => {
@@ -550,7 +578,7 @@ export function ChatPanel({
                   item={item}
                   index={index}
                   onSelectNode={onSelectNode}
-                  agentName={profile?.title ?? t('agent')}
+                  agentName={agentName}
                 />
                 {group === undefined ? null : (
                   <div className={styles.turnRevert}>
@@ -730,7 +758,7 @@ export function ChatPanel({
       {permission === null ? null : (
         <PermissionDialog
           request={permission}
-          agentTitle={profile?.title ?? t('agent')}
+          agentTitle={agentName}
           onSelect={(optionId) => void store.answerPermission(optionId)}
           onClose={() => void store.denyPermission()}
         />

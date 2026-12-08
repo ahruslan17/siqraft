@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
  * A08: the quick tasks, the filled composer and an `@`-mention with the
@@ -32,6 +33,23 @@ async function startServer(): Promise<string> {
   await writeFile(scenarioFile, `${JSON.stringify(['say Ready', 'end end_turn'])}\n`, 'utf8');
   const agentsDir = join(dataDir, 'siqraft');
   await mkdir(agentsDir, { recursive: true });
+  await mkdir(join(agentsDir, 'agent'), { recursive: true });
+  await writeFile(
+    join(agentsDir, 'agent', 'settings.json'),
+    `${JSON.stringify(
+      {
+        custom: {
+          baseURL: 'http://127.0.0.1:9/v1',
+          models: ['fake-model'],
+          selectedModel: 'fake-model',
+        },
+        websearch: { enabled: true },
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
   await writeFile(
     join(agentsDir, 'agents.json'),
     `${JSON.stringify(
@@ -48,12 +66,17 @@ async function startServer(): Promise<string> {
     'utf8',
   );
 
+  const fakeOpencode = await prepareFakeOpencode(dataDir, FAKE_AGENT, scenarioFile);
+
   const child = spawn(process.execPath, [CLI, 'serve', packageFile, '--no-open'], {
     cwd: ROOT,
     env: {
       ...process.env,
       XDG_DATA_HOME: dataDir,
+      SIQRAFT_OPENCODE_BIN: fakeOpencode.bin,
+      SIQRAFT_OPENCODE_LOCK: fakeOpencode.lock,
       FAKE_AGENT_SCRIPT: scenarioFile,
+      SIQRAFT_PROVIDER_KEY: 'test-provider-key',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -105,9 +128,8 @@ async function openChat(page: Page): Promise<void> {
   await expect(page.getByTestId('editor-pane')).toBeVisible();
   await page.getByTestId('tree-question-r1.t1.q3').click();
 
-  const agent = page.getByLabel('Агент', { exact: true });
-  await expect(agent.locator('option', { hasText: 'Fake ACP' })).toHaveCount(1);
-  await agent.selectOption({ label: 'Fake ACP' });
+  await expect(page.getByTestId('chat-model')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
   const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');

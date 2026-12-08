@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { FAKE_AGENT, launchP03App, screenshot } from './harness.ts';
+import { launchP03App, screenshot } from './harness.ts';
 
 interface DocList {
   readonly docs: readonly {
@@ -8,10 +8,6 @@ interface DocList {
     readonly name: string;
     readonly dirty: boolean;
   }[];
-}
-
-interface SavedProfile {
-  readonly profile: { readonly id: string };
 }
 
 interface StartedSession {
@@ -47,13 +43,7 @@ test('fake agent turn → theme in tree → revert', async () => {
       return;
     }
 
-    const saved = await rpc.request<SavedProfile>('agent.saveCustom', {
-      name: 'P03 fake ACP',
-      command: process.execPath,
-      args: ['--experimental-strip-types', FAKE_AGENT],
-    });
     const started = await rpc.request<StartedSession>('agent.start', {
-      profileId: saved.profile.id,
       docId: document.docId,
     });
 

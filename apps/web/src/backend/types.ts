@@ -15,11 +15,18 @@ export type UiBackend = Backend & {
 /** Error with a stable code, mirroring the JSON-RPC error data of the server. */
 export class BackendError extends Error {
   readonly code: string;
+  /** Prepared RU/EN text for settings failures (`messages.ru|en`). */
+  readonly messages: { readonly ru: string; readonly en: string } | null;
 
-  constructor(code: string, message: string) {
+  constructor(
+    code: string,
+    message: string,
+    messages: { readonly ru: string; readonly en: string } | null = null,
+  ) {
     super(message);
     this.name = 'BackendError';
     this.code = code;
+    this.messages = messages;
   }
 }
 

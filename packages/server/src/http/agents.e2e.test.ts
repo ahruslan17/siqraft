@@ -154,9 +154,7 @@ describe('agent over WebSocket', () => {
       call: { op: 'theme.add', params: { round: { path: 'r1' }, name: 'Theme A' } },
     });
 
-    const started = resultOf<{ sessionId: string }>(
-      await client.request('agent.start', { profileId: 'siqraft', docId }),
-    );
+    const started = resultOf<{ sessionId: string }>(await client.request('agent.start', { docId }));
     const sessionId = started.sessionId;
 
     const updates = client.next(
@@ -212,12 +210,9 @@ describe('agent over WebSocket', () => {
     const docId = created.docId;
 
     const missing = await client.request('agent.start', { profileId: 'missing', docId });
-    expect(missing.error?.data).toMatchObject({ code: 'agent.notFound' });
-    expect(missing.error?.message).toContain('missing');
+    expect(missing.error?.data).toMatchObject({ code: 'op.invalidParams' });
 
-    const started = resultOf<{ sessionId: string }>(
-      await client.request('agent.start', { profileId: 'siqraft', docId }),
-    );
+    const started = resultOf<{ sessionId: string }>(await client.request('agent.start', { docId }));
     await client.request('agent.stop', { sessionId: started.sessionId });
     const exited = await client.request('agent.prompt', {
       sessionId: started.sessionId,

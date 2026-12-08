@@ -5,18 +5,14 @@ import type { Backend } from './backend.js';
 import type { EventHandlers, EventName, EventParams } from './events.js';
 import { EVENTS } from './events.js';
 import type { MethodName, MethodParams, MethodResult } from './methods.js';
-import type { SettingsMethodName } from './settings.js';
-
-/** H04 adds `settings.*` to the UI backends; until then they stay out. */
-type BackendMethodName = Exclude<MethodName, SettingsMethodName>;
 
 type ExpectedBackend = {
-  readonly [M in BackendMethodName]: (params: MethodParams<M>) => Promise<MethodResult<M>>;
+  readonly [M in MethodName]: (params: MethodParams<M>) => Promise<MethodResult<M>>;
 };
 
 describe('Backend', () => {
   it('has exactly one callable per METHODS entry', () => {
-    expectTypeOf<keyof Backend>().toEqualTypeOf<BackendMethodName>();
+    expectTypeOf<keyof Backend>().toEqualTypeOf<MethodName>();
   });
 
   it('maps every method to its schema-derived signature', () => {

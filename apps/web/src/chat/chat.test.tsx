@@ -9,49 +9,52 @@ import { BackendError } from '../backend/types.js';
 import { ChatPanel } from '../components/ChatPanel.js';
 import { I18nProvider } from '../i18n/index.js';
 import { ChatStore } from './chat-store.js';
-import type { AgentProfileView, AgentSessionUpdate, ChatBackend } from './types.js';
+import type { AgentSessionUpdate, ChatBackend } from './types.js';
 
 type UpdateHandler = EventHandlers['agent.update'];
 type PermissionHandler = EventHandlers['agent.permission'];
+type ModelsHandler = EventHandlers['agent.models'];
 type PromptResult = MethodResult<'agent.prompt'>;
 type PermissionEvent = EventParams<'agent.permission'>;
 
-function profile(patch: Partial<AgentProfileView> & { readonly id: string }): AgentProfileView {
-  return {
-    id: patch.id,
-    title: patch.title ?? patch.id,
-    command: patch.command ?? 'fake-agent',
-    detect: { command: 'fake-agent', args: ['--version'] },
-    install: {
-      ru: 'npm install -g fake-agent',
-      en: 'npm install -g fake-agent',
+const MODELS = {
+  sessionId: 's1',
+  groups: [
+    {
+      id: 'opencode-go',
+      name: 'OpenCode Go',
+      models: [{ id: 'opencode-go/kimi-k3', name: 'Kimi K3' }],
     },
-    installed: patch.installed ?? true,
-  };
-}
+    {
+      id: 'siqraft',
+      name: 'Свой API',
+      models: [{ id: 'siqraft/qwen', name: 'Qwen' }],
+    },
+  ],
+  selected: 'opencode-go/kimi-k3',
+};
 
 class FakeChatBackend implements ChatBackend {
   readonly kind: 'remote' | 'inprocess';
-  readonly profiles: AgentProfileView[];
   readonly starts: MethodParams<'agent.start'>[] = [];
   readonly prompts: MethodParams<'agent.prompt'>[] = [];
   readonly cancels: MethodParams<'agent.cancel'>[] = [];
+  readonly modelsSet: MethodParams<'agent.setModel'>[] = [];
   readonly permissionAnswers: MethodParams<'agent.permission.answer'>[] = [];
-  profilesCalls = 0;
+  settingsCalls = 0;
   promptFailure: Error | null = null;
+  hasModel: boolean;
   private readonly updateHandlers = new Set<UpdateHandler>();
   private readonly permissionHandlers = new Set<PermissionHandler>();
+  private readonly modelHandlers = new Set<ModelsHandler>();
   private resolvePrompt: ((value: PromptResult) => void) | null = null;
 
-  constructor(
-    kind: 'remote' | 'inprocess' = 'remote',
-    profiles = [profile({ id: 'fake', title: 'Fake ACP' })],
-  ) {
+  constructor(kind: 'remote' | 'inprocess' = 'remote', hasModel = true) {
     this.kind = kind;
-    this.profiles = profiles;
+    this.hasModel = hasModel;
   }
 
-  on<E extends 'agent.update' | 'agent.permission'>(
+  on<E extends 'agent.update' | 'agent.permission' | 'agent.models'>(
     event: E,
     handler: EventHandlers[E],
   ): () => void {
@@ -60,6 +63,13 @@ class FakeChatBackend implements ChatBackend {
       this.updateHandlers.add(updateHandler);
       return () => {
         this.updateHandlers.delete(updateHandler);
+      };
+    }
+    if (event === 'agent.models') {
+      const modelHandler = handler as ModelsHandler;
+      this.modelHandlers.add(modelHandler);
+      return () => {
+        this.modelHandlers.delete(modelHandler);
       };
     }
     const permissionHandler = handler as PermissionHandler;
@@ -75,20 +85,42 @@ class FakeChatBackend implements ChatBackend {
     }
   }
 
+  emitModels(models = MODELS): void {
+    for (const handler of this.modelHandlers) {
+      handler(models);
+    }
+  }
+
   emitPermission(event: PermissionEvent): void {
     for (const handler of this.permissionHandlers) {
       handler(event);
     }
   }
 
-  'agent.profiles'(): Promise<MethodResult<'agent.profiles'>> {
-    this.profilesCalls += 1;
-    return Promise.resolve({ profiles: this.profiles });
+  'settings.get'(): Promise<MethodResult<'settings.get'>> {
+    this.settingsCalls += 1;
+    return Promise.resolve({
+      opencode: { enabled: this.hasModel, hasKey: this.hasModel, persisted: false },
+      custom: {
+        models: this.hasModel ? ['qwen'] : [],
+        hasKey: false,
+        persisted: false,
+      },
+      websearch: { enabled: true },
+    });
   }
 
   'agent.start'(params: MethodParams<'agent.start'>): Promise<MethodResult<'agent.start'>> {
     this.starts.push(params);
+    queueMicrotask(() => this.emitModels());
     return Promise.resolve({ sessionId: 's1' });
+  }
+
+  'agent.setModel'(
+    params: MethodParams<'agent.setModel'>,
+  ): Promise<MethodResult<'agent.setModel'>> {
+    this.modelsSet.push(params);
+    return Promise.resolve({});
   }
 
   'agent.prompt'(params: MethodParams<'agent.prompt'>): Promise<MethodResult<'agent.prompt'>> {
@@ -223,6 +255,7 @@ function renderPanel(
         tree={options.tree ?? null}
         onSelectNode={() => {}}
         onRevertTurn={onRevertTurn}
+        onOpenSettings={() => {}}
       />
     </I18nProvider>,
   );
@@ -230,7 +263,9 @@ function renderPanel(
 }
 
 async function startChat(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await screen.findByRole('option', { name: 'Fake ACP' });
+  await waitFor(() => {
+    expect(screen.getByTestId('chat-model')).toBeTruthy();
+  });
   await user.click(screen.getByRole('button', { name: 'Новый чат' }));
   await waitFor(() => {
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
@@ -494,24 +529,36 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
-  it('shows the install hint for a profile that is not installed', async () => {
-    const user = userEvent.setup();
-    const backend = new FakeChatBackend('remote', [
-      profile({ id: 'fake', title: 'Fake ACP', installed: true }),
-      profile({
-        id: 'claude',
-        title: 'Claude Code',
-        installed: false,
-      }),
-    ]);
+  it('shows the connect empty state and disables input without a model', async () => {
+    const backend = new FakeChatBackend('remote', false);
     const store = renderPanel(backend);
-    await screen.findByRole('option', { name: 'Claude Code · не установлен' });
-    await user.selectOptions(screen.getByLabelText('Агент'), 'claude');
 
-    const hint = await screen.findByRole('note');
-    expect(hint.textContent).toContain('npm install -g fake-agent');
-    const newChat = screen.getByRole<HTMLButtonElement>('button', { name: 'Новый чат' });
-    expect(newChat.disabled).toBe(true);
+    expect(await screen.findByTestId('chat-connect-model')).toBeTruthy();
+    expect(screen.getByText('Подключите модель, чтобы агент мог работать.')).toBeTruthy();
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Задание агенту. @ — упомянуть узел',
+    );
+    expect(composer.disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Новый чат' }).disabled).toBe(
+      true,
+    );
+
+    store.dispose();
+  });
+
+  it('groups models by provider and calls agent.setModel', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    const picker = await screen.findByTestId('chat-model');
+    await user.click(picker);
+    expect(await screen.findByRole('listbox', { name: 'Модель' })).toBeTruthy();
+    expect(screen.getByText('OpenCode Go')).toBeTruthy();
+    expect(screen.getByText('Свой API')).toBeTruthy();
+    await user.click(screen.getByRole('option', { name: 'Qwen' }));
+    expect(backend.modelsSet).toEqual([{ sessionId: 's1', model: 'siqraft/qwen' }]);
 
     store.dispose();
   });
@@ -521,7 +568,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
 
     expect(await screen.findByText('Агент доступен в приложении и в siqraft serve.')).toBeTruthy();
-    expect(backend.profilesCalls).toBe(0);
+    expect(backend.settingsCalls).toBe(0);
 
     store.dispose();
   });

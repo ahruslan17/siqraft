@@ -16,7 +16,6 @@ import {
   readCodecPart,
   type ChangedEvent,
 } from '../documents/index.js';
-import { SIQRAFT_AGENT_ID } from './config.js';
 import { AgentManager, agentMethods, type AgentEventName } from './index.js';
 
 const CLI = fileURLToPath(new URL('../../../cli/dist/main.js', import.meta.url));
@@ -153,10 +152,7 @@ describe('AgentManager', () => {
     const harness = await startHarness();
     const methods = agentMethods(harness.manager);
 
-    const { sessionId } = await methods['agent.start']({
-      profileId: SIQRAFT_AGENT_ID,
-      docId: harness.docId,
-    });
+    const { sessionId } = await methods['agent.start']({ docId: harness.docId });
     const result = await methods['agent.prompt']({
       sessionId,
       prompt: scriptPrompt([
@@ -230,7 +226,7 @@ describe('AgentManager', () => {
         { author: 'user' },
       );
 
-      const sessionId = await harness.manager.startByProfileId(SIQRAFT_AGENT_ID, harness.docId);
+      const sessionId = await harness.manager.start(harness.docId);
       const result = await harness.manager.prompt(
         sessionId,
         scriptPrompt(['echo', 'end end_turn']),
