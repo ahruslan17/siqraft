@@ -159,11 +159,13 @@ export function HistoryPanel({
               const title =
                 first === undefined
                   ? ''
-                  : group.entries.length > 1
-                    ? isAgent
-                      ? t('historyAgentTurn')
-                      : t('historyGroup', { count: group.entries.length })
-                    : entryTitle(t, first);
+                  : isAgent && group.label !== undefined
+                    ? t('historyAgentTurnLabel', { label: group.label })
+                    : group.entries.length > 1
+                      ? isAgent
+                        ? t('historyAgentTurn')
+                        : t('historyGroup', { count: group.entries.length })
+                      : entryTitle(t, first);
               const labels = first === undefined ? [] : changedLabels(pkg, first);
               const summary = first === undefined ? null : changeSummary(first);
               const nodeLine = group.entries.length === 1 ? labels.join(', ') : '';

@@ -146,6 +146,17 @@
   align-items: center;
 }
 
+.agentBadge {
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-weight: 700;
+  color: var(--agent);
+  background: var(--agent-soft);
+  letter-spacing: 0.02em;
+}
+
 .count {
   font-size: 10.5px;
   color: var(--muted);

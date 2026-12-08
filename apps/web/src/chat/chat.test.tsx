@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { JournalEntry } from '@siqraft/core';
 import type { EventHandlers, MethodParams, MethodResult } from '@siqraft/protocol';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackendError } from '../backend/types.js';
 import { ChatPanel } from '../components/ChatPanel.js';
@@ -88,9 +89,17 @@ class FakeChatBackend implements ChatBackend {
   'agent.stop'(): Promise<MethodResult<'agent.stop'>> {
     return Promise.resolve({});
   }
+
+  finishPrompt(): void {
+    this.resolvePrompt?.({ stopReason: 'end_turn' });
+  }
 }
 
-function renderPanel(backend: FakeChatBackend): ChatStore {
+function renderPanel(
+  backend: FakeChatBackend,
+  history: readonly JournalEntry[] = [],
+  onRevertTurn: (group: string) => Promise<boolean> = () => Promise.resolve(true),
+): ChatStore {
   const store = new ChatStore(backend);
   render(
     <I18nProvider>
@@ -101,7 +110,9 @@ function renderPanel(backend: FakeChatBackend): ChatStore {
         store={store}
         docId="doc-1"
         tree={null}
+        history={history}
         onSelectNode={() => {}}
+        onRevertTurn={onRevertTurn}
       />
     </I18nProvider>,
   );
@@ -247,6 +258,36 @@ describe('ChatPanel', () => {
 
     await user.keyboard('{Escape}');
     expect(backend.cancels).toEqual([{ sessionId: 's1' }]);
+
+    store.dispose();
+  });
+
+  it('offers to roll back each completed agent turn', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const revert = vi.fn(() => Promise.resolve(true));
+    const history: JournalEntry[] = [
+      {
+        seq: 1,
+        call: { op: 'question.setPrice', params: {} },
+        inverse: { op: 'question.setPrice', params: {} },
+        author: 'agent:claude-code',
+        group: 'turn-1',
+        label: 'Сделай тему',
+        changed: [{ id: 'q1' }],
+      },
+    ];
+    const store = renderPanel(backend, history, revert);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('button', { name: 'Откатить ход' })).toBeNull();
+
+    act(() => backend.finishPrompt());
+    const button = await screen.findByRole('button', { name: 'Откатить ход' });
+    await user.click(button);
+    expect(revert).toHaveBeenCalledWith('turn-1');
 
     store.dispose();
   });

@@ -15,6 +15,7 @@ export interface TreeProps {
   readonly collapsed: ReadonlySet<string>;
   readonly query: string;
   readonly counts: ReadonlyMap<string, IssueCount>;
+  readonly agentChangedIds: ReadonlySet<string>;
   readonly renamingId: string | null;
   readonly onSelect: (id: string) => void;
   readonly onToggle: (id: string) => void;
@@ -66,6 +67,7 @@ export function Tree({
   collapsed,
   query,
   counts,
+  agentChangedIds,
   renamingId,
   onSelect,
   onToggle,
@@ -294,6 +296,16 @@ export function Tree({
             ) : null}
 
             <span className={styles.badges}>
+              {agentChangedIds.has(node.id) ? (
+                <span
+                  className={styles.agentBadge}
+                  title={t('agentBadgeTitle')}
+                  data-testid={`agent-badge-${node.path}`}
+                >
+                  {t('agentBadge')}
+                </span>
+              ) : null}
+
               {count !== undefined ? (
                 <span
                   className={

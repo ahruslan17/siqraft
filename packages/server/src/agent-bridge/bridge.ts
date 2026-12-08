@@ -35,6 +35,7 @@ interface SessionBinding {
   readonly sessionId: string;
   readonly docId: string;
   currentGroup?: string;
+  currentLabel?: string;
 }
 
 export interface AgentBridgeOptions {
@@ -248,10 +249,15 @@ export class AgentBridge {
   }
 
   /** Opens the journal group for one agent turn. */
-  beginTurn(sessionId: string, group: string): void {
+  beginTurn(sessionId: string, group: string, label?: string): void {
     for (const binding of this.bindings.values()) {
       if (binding.sessionId === sessionId) {
         binding.currentGroup = group;
+        if (label === undefined) {
+          delete binding.currentLabel;
+        } else {
+          binding.currentLabel = label;
+        }
       }
     }
   }
@@ -261,6 +267,7 @@ export class AgentBridge {
     for (const binding of this.bindings.values()) {
       if (binding.sessionId === sessionId) {
         delete binding.currentGroup;
+        delete binding.currentLabel;
       }
     }
   }
@@ -420,10 +427,13 @@ export class AgentBridge {
     return state;
   }
 
-  private meta(binding: SessionBinding): { author: Author; group?: string } {
+  private meta(binding: SessionBinding): { author: Author; group?: string; label?: string } {
     const author: Author = `agent:${binding.sessionId}`;
-    return binding.currentGroup === undefined
-      ? { author }
-      : { author, group: binding.currentGroup };
+    if (binding.currentGroup === undefined) {
+      return { author };
+    }
+    return binding.currentLabel === undefined
+      ? { author, group: binding.currentGroup }
+      : { author, group: binding.currentGroup, label: binding.currentLabel };
   }
 }

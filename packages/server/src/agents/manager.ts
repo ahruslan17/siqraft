@@ -34,7 +34,7 @@ export interface AgentManagerBridge {
   readonly endpoint: string | undefined;
   issueToken(sessionId: string, docId: string): string;
   revokeSession(sessionId: string): void;
-  beginTurn(sessionId: string, group: string): void;
+  beginTurn(sessionId: string, group: string, label?: string): void;
   endTurn(sessionId: string): void;
 }
 
@@ -97,6 +97,15 @@ function exitReasonOf(code: number | null, signal: NodeJS.Signals | null): strin
 
 function cancelledResponse(): acp.RequestPermissionResponse {
   return { outcome: { outcome: 'cancelled' } };
+}
+
+/** First 120 characters of the prompt text; the history panel turn title. */
+function promptLabel(prompt: readonly acp.ContentBlock[]): string | undefined {
+  const text = prompt
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+    .trim();
+  return text === '' ? undefined : text.slice(0, 120);
 }
 
 /**
@@ -310,7 +319,7 @@ export class AgentManager {
 
     const group = `turn-${session.turns + 1}-${randomBytes(4).toString('hex')}`;
     session.turnGroup = group;
-    this.bridge.beginTurn(sessionId, group);
+    this.bridge.beginTurn(sessionId, group, promptLabel(prompt));
     try {
       const response = await session.connection.agent.request(acp.methods.agent.session.prompt, {
         sessionId: session.acpSessionId,

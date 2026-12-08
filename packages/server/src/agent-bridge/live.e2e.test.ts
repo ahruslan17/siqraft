@@ -134,7 +134,7 @@ describe('agent bridge over siqraft mcp --live', () => {
     expect(liveNames).not.toContain('save');
     expect(liveNames).not.toContain('export');
 
-    harness.bridge.beginTurn('test', 'turn-1');
+    harness.bridge.beginTurn('test', 'turn-1', 'Make a round');
     await client.callTool({ name: 'op_round_add', arguments: { name: 'Round One' } });
     await client.callTool({
       name: 'op_theme_add',
@@ -164,6 +164,7 @@ describe('agent bridge over siqraft mcp --live', () => {
       'turn-1',
       'turn-1',
     ]);
+    expect(handle?.doc.entries()[0]?.label).toBe('Make a round');
 
     const tree = await client.callTool({ name: 'get_tree', arguments: {} });
     expect(tree.isError).toBeUndefined();

@@ -16,7 +16,13 @@ function nodeId(ref: NodeRef | undefined): string {
   return ref.id;
 }
 
-function Harness({ store }: { readonly store: BackendDocStore }) {
+function Harness({
+  store,
+  agentChangedIds,
+}: {
+  readonly store: BackendDocStore;
+  readonly agentChangedIds: ReadonlySet<string>;
+}) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const select = useCallback((id: string) => store.select(id), [store]);
   const apply = useCallback((call: OpCall) => store.applyOp(call), [store]);
@@ -31,6 +37,7 @@ function Harness({ store }: { readonly store: BackendDocStore }) {
       tree={state.tree}
       selectedId={state.selectedId}
       issues={state.issues}
+      agentChangedIds={agentChangedIds}
       onSelect={select}
       onApply={apply}
       onSearch={search}
@@ -121,10 +128,13 @@ async function findItem(kind: 'round' | 'theme' | 'question', name: string): Pro
   });
 }
 
-function renderTree(store: BackendDocStore): void {
+function renderTree(
+  store: BackendDocStore,
+  agentChangedIds: ReadonlySet<string> = new Set(),
+): void {
   render(
     <I18nProvider>
-      <Harness store={store} />
+      <Harness store={store} agentChangedIds={agentChangedIds} />
     </I18nProvider>,
   );
 }
@@ -342,6 +352,17 @@ describe('TreePanel', () => {
         selected,
       );
     });
+
+    fixture.backend.dispose();
+  });
+
+  it('shows the agent badge on nodes changed by an agent turn', async () => {
+    const fixture = await createFixture();
+    renderTree(fixture.store, new Set([fixture.question1]));
+
+    const marked = await findItem('question', 'Прага — столица Чехии?');
+    expect(within(marked).getByText('агент')).toBeTruthy();
+    expect(screen.queryByTestId('agent-badge-r1.t1.q2')).toBeNull();
 
     fixture.backend.dispose();
   });

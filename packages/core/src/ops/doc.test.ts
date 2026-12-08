@@ -41,6 +41,7 @@ describe('Doc journal', () => {
       seq: 1,
       author: 'agent:abc',
       group,
+      label: 'turn',
       changed: [{ id: 'n3' }],
     });
     expect(doc.seq).toBe(1);

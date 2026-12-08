@@ -90,6 +90,10 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
         issues={issues}
         backend={backend}
         docId={state.docId ?? ''}
+        agentChanged={state.agentChangedIds.has(question.id)}
+        agentChangedAt={state.agentChangedAt}
+        agentChangedBy={state.agentChangedBy}
+        onVerify={() => store.verifyAgentChanges()}
         onApply={onApply}
       />
     </div>

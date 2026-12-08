@@ -23,6 +23,7 @@ export interface TreePanelProps {
   readonly tree: TreeNode | null;
   readonly selectedId: string | null;
   readonly issues: readonly Issue[];
+  readonly agentChangedIds: ReadonlySet<string>;
   readonly onSelect: (id: string) => void;
   readonly onApply: (call: OpCall) => Promise<MethodResult<'doc.apply'>>;
   readonly onSearch: (text: string) => Promise<readonly SearchMatch[]>;
@@ -55,6 +56,7 @@ export function TreePanel({
   tree,
   selectedId,
   issues,
+  agentChangedIds,
   onSelect,
   onApply,
   onSearch,
@@ -414,6 +416,7 @@ export function TreePanel({
               collapsed={collapsed}
               query={normalized}
               counts={counts}
+              agentChangedIds={agentChangedIds}
               renamingId={renamingId}
               onSelect={onSelect}
               onToggle={toggle}

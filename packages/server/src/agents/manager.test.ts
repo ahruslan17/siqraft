@@ -166,6 +166,8 @@ describe('AgentManager', () => {
     expect(entries).toHaveLength(3);
     expect(new Set(entries.map((entry) => entry.group)).size).toBe(1);
     expect(new Set(entries.map((entry) => entry.author))).toEqual(new Set([`agent:${sessionId}`]));
+    expect(entries[0]?.label?.startsWith('#script:')).toBe(true);
+    expect(entries[0]?.label?.length).toBe(120);
     expect(harness.changed.at(-1)).toMatchObject({
       docId: harness.docId,
       author: `agent:${sessionId}`,

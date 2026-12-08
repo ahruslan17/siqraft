@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { TreeNode } from '@siqraft/core';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import type { JournalEntry, TreeNode } from '@siqraft/core';
 import { opNameFromToolName } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
@@ -26,7 +26,9 @@ export interface ChatPanelProps {
   readonly store: ChatStore;
   readonly docId: string | null;
   readonly tree: TreeNode | null;
+  readonly history: readonly JournalEntry[];
   readonly onSelectNode: (id: string) => void;
+  readonly onRevertTurn: (group: string) => Promise<boolean>;
 }
 
 function nodeLabel(index: ReturnType<typeof buildIndex>, row: TreeRow): string {
@@ -94,6 +96,51 @@ function toolStatusIcon(status: ToolStatus): 'check' | 'alertCircle' | 'clock' {
     case 'pending':
       return 'clock';
   }
+}
+
+/** Prompt text as AgentManager stores it in the journal group label. */
+function turnLabel(text: string): string {
+  return text.trim().slice(0, 120);
+}
+
+/**
+ * Links user messages to completed agent turns by their prompt label. The
+ * journal keeps the group when a turn is reverted, so the UI owns that state.
+ */
+function turnGroups(
+  items: readonly ChatItem[],
+  history: readonly JournalEntry[],
+): ReadonlyMap<number, string> {
+  const byLabel = new Map<string, string[]>();
+  const seen = new Set<string>();
+  for (const entry of history) {
+    if (!entry.author.startsWith('agent:') || entry.label === undefined || seen.has(entry.group)) {
+      continue;
+    }
+    seen.add(entry.group);
+    const group = entry.label;
+    const list = byLabel.get(group);
+    if (list === undefined) {
+      byLabel.set(group, [entry.group]);
+    } else {
+      list.push(entry.group);
+    }
+  }
+
+  const used = new Set<string>();
+  const links = new Map<number, string>();
+  items.forEach((item, index) => {
+    if (item.kind !== 'user') {
+      return;
+    }
+    const candidates = byLabel.get(turnLabel(item.text));
+    const group = candidates?.find((candidate) => !used.has(candidate));
+    if (group !== undefined) {
+      used.add(group);
+      links.set(index, group);
+    }
+  });
+  return links;
 }
 
 function PlanCard({ item }: { readonly item: PlanChatItem }) {
@@ -227,14 +274,46 @@ export function ChatPanel({
   store,
   docId,
   tree,
+  history,
   onSelectNode,
+  onRevertTurn,
 }: ChatPanelProps) {
   const { t, lang } = useT();
   const state = useChatState(store);
   const [draft, setDraft] = useState('');
+  const [reverting, setReverting] = useState<string | null>(null);
+  const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
   const index = useMemo(() => buildIndex(tree), [tree]);
   const profile = state.profiles.find((candidate) => candidate.id === state.selectedProfileId);
   const canStart = docId !== null && profile !== undefined && profile.installed;
+  const turns = useMemo(() => turnGroups(state.items, history), [history, state.items]);
+  const currentTurn = state.status === 'thinking' ? [...turns.values()].at(-1) : undefined;
+  const turnEnds = useMemo(() => {
+    const ends = new Map<number, string>();
+    for (const [start, group] of turns) {
+      let end = state.items.length - 1;
+      for (let next = start + 1; next < state.items.length; next += 1) {
+        if (state.items[next]?.kind === 'user') {
+          end = next - 1;
+          break;
+        }
+      }
+      ends.set(end, group);
+    }
+    return ends;
+  }, [state.items, turns]);
+
+  const revertTurn = async (group: string): Promise<void> => {
+    if (reverting !== null || reverted.has(group)) {
+      return;
+    }
+    setReverting(group);
+    const ok = await onRevertTurn(group);
+    setReverting(null);
+    if (ok) {
+      setReverted((current) => new Set(current).add(group));
+    }
+  };
 
   useEffect(() => {
     void store.loadProfiles();
@@ -394,15 +473,34 @@ export function ChatPanel({
             </div>
           </div>
         ) : (
-          state.items.map((item) => (
-            <MessageItem
-              key={item.id}
-              item={item}
-              index={index}
-              onSelectNode={onSelectNode}
-              agentName={profile?.title ?? t('agent')}
-            />
-          ))
+          state.items.map((item, itemIndex) => {
+            const group = turnEnds.get(itemIndex);
+            const done = group !== undefined && reverted.has(group);
+            return (
+              <Fragment key={item.id}>
+                <MessageItem
+                  item={item}
+                  index={index}
+                  onSelectNode={onSelectNode}
+                  agentName={profile?.title ?? t('agent')}
+                />
+                {group === undefined || group === currentTurn ? null : (
+                  <div className={styles.turnRevert}>
+                    <button
+                      type="button"
+                      className={`${ui.btnSmall} ${ui.btnGhost}`}
+                      disabled={reverting === group || done}
+                      onClick={() => void revertTurn(group)}
+                      data-testid={`chat-revert-${group}`}
+                    >
+                      <Icon name="undo" size={12} />
+                      {done ? t('historyReverted') : t('historyRevertTurn')}
+                    </button>
+                  </div>
+                )}
+              </Fragment>
+            );
+          })
         )}
 
         {state.status === 'starting' ? (
