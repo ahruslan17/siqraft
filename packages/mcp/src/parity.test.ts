@@ -82,6 +82,7 @@ describe('MCP tool registry parity', () => {
       ...coreRegistry.list().map((def) => opToolName(def.name)),
       ...coreQueries.list().map((def) => queryToolName(def.name)),
       'validate',
+      'get_guide',
       'save',
     ];
 
@@ -121,6 +122,9 @@ describe('MCP tool registry parity', () => {
     const validate = tools.find((tool) => tool.name === 'validate');
     expect(validate?.inputSchema).toEqual(z.toJSONSchema(z.strictObject({})));
 
+    const guide = tools.find((tool) => tool.name === 'get_guide');
+    expect(guide?.inputSchema).toEqual(z.toJSONSchema(z.strictObject({})));
+
     const save = tools.find((tool) => tool.name === 'save');
     expect(save?.inputSchema).toEqual(
       z.toJSONSchema(z.strictObject({ force: z.boolean().optional() })),
@@ -152,6 +156,7 @@ describe('MCP live tool parity', () => {
       ...coreRegistry.list().map((def) => opToolName(def.name)),
       ...coreQueries.list().map((def) => queryToolName(def.name)),
       'validate',
+      'get_guide',
     ];
     expect([...live].sort()).toEqual([...expectedLive].sort());
     expect(live).not.toContain('save');
