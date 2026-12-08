@@ -1,0 +1,18 @@
+{
+  "version": "2.4.6",
+  "release": "https://github.com/anomalyco/opencode/releases/tag/v2.4.6",
+  "platforms": {
+    "linux-x64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-linux-x64.tar.gz",
+      "archiveSha256": "fea03236fe825c9fcdebe879dc227d88031580656769fb38742ccdd7cce90fa9",
+      "binary": "opencode",
+      "binarySha256": "0ca5e1a52f4854d8c75b60bd10de1bcde087defbde90f1344e6d65dd0c242971"
+    },
+    "win32-x64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-windows-x64.zip",
+      "archiveSha256": "a7419f73dc9c4ec0f12ab13573d13d425346a9ea04dcb6abadda99d9eaf2bfad",
+      "binary": "opencode.exe",
+      "binarySha256": "2359c8c132539db61f2c33d3d72a0d9310f1e12b8e9d36afc8bb46a923a56f47"
+    }
+  }
+}

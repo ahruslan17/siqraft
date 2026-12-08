@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { packagedCli } from './packaging.js';
+import { opencodeBinaryPath, packagedCli } from './packaging.js';
 
 describe('packagedCli', () => {
   it('points AgentManager at the packaged wrapper on Linux', () => {
@@ -32,5 +32,59 @@ describe('packagedCli', () => {
 
     expect(packagedCli(resources, 'win32', {})?.nodeCommand).toBe('cmd.exe');
     expect(packagedCli(resources, 'win32', { ComSpec: '' })?.nodeCommand).toBe('cmd.exe');
+  });
+});
+
+describe('opencodeBinaryPath', () => {
+  it('points at the extraResource on packaged Linux', () => {
+    expect(
+      opencodeBinaryPath({
+        resourcesPath: '/opt/Siqraft/resources',
+        platform: 'linux',
+        arch: 'x64',
+        isPackaged: true,
+      }),
+    ).toBe('/opt/Siqraft/resources/opencode/opencode');
+  });
+
+  it('keeps the .exe name for packaged Windows', () => {
+    expect(
+      opencodeBinaryPath({
+        resourcesPath: 'C:\\Users\\user\\AppData\\Local\\Programs\\Siqraft\\resources',
+        platform: 'win32',
+        arch: 'x64',
+        isPackaged: true,
+      }),
+    ).toBe(
+      join(
+        'C:\\Users\\user\\AppData\\Local\\Programs\\Siqraft\\resources',
+        'opencode',
+        'opencode.exe',
+      ),
+    );
+  });
+
+  it('uses the fetched staging directory in a checkout', () => {
+    expect(
+      opencodeBinaryPath({
+        resourcesPath: '/unused',
+        platform: 'linux',
+        arch: 'x64',
+        isPackaged: false,
+        appRoot: '/repo/apps/desktop',
+      }),
+    ).toBe('/repo/apps/desktop/build/opencode/linux-x64/opencode');
+  });
+
+  it('defaults the dev app root to the directory above the compiled module', () => {
+    const binary = opencodeBinaryPath({
+      resourcesPath: '/unused',
+      platform: 'win32',
+      arch: 'x64',
+      isPackaged: false,
+    });
+
+    expect(binary.endsWith(join('build', 'opencode', 'win32-x64', 'opencode.exe'))).toBe(true);
+    expect(binary.includes(join('apps', 'desktop'))).toBe(true);
   });
 });

@@ -56,6 +56,14 @@ jobs:
 
       - run: npm ci
 
+      # H01: the pinned OpenCode archive is ~130 MiB per platform; cache it
+      # across runs. `scripts/fetch-opencode.mjs` re-checks both sha256 values.
+      - name: Cache OpenCode binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft/opencode
+          key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
+
       - name: Read pinned SI SHA from Makefile
         id: si
         run: echo "sha=$(sed -n 's/^SI_SHA ?= //p' Makefile)" >> "$GITHUB_OUTPUT"
@@ -116,6 +124,13 @@ jobs:
           echo "Releasing $TAG (package.json version $version)"
 
       - run: npm ci
+
+      # H01: same OpenCode cache as the Linux job, keyed by the lock file.
+      - name: Cache OpenCode binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft/opencode
+          key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
 
       # windows-latest does not ship GNU make: run the npm scripts the Makefile
       # targets call, exactly like the `check` job in ci.yml (W01).

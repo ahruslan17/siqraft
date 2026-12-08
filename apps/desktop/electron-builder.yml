@@ -49,6 +49,10 @@ linux:
       to: bin/siqraft
     - from: build/linux/siqraft.apparmor
       to: siqraft.apparmor
+    # H01: pinned OpenCode binary, fetched and checksummed by
+    # `scripts/fetch-opencode.mjs` before electron-builder runs.
+    - from: build/opencode/linux-x64/opencode
+      to: opencode/opencode
 
 deb:
   priority: optional
@@ -82,6 +86,10 @@ win:
     # `.cmd` shim for `siqraft mcp --live`; see apps/desktop/src/packaging.ts.
     - from: build/win/siqraft.cmd
       to: bin/siqraft.cmd
+    # H01: the vendor `.exe` is copied byte for byte; its Authenticode signature
+    # must stay valid, so nothing may rewrite this resource.
+    - from: build/opencode/win32-x64/opencode.exe
+      to: opencode/opencode.exe
 
 nsis:
   # Per-user install under %LOCALAPPDATA%\Programs\Siqraft: no administrator
