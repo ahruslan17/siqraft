@@ -35,6 +35,14 @@ export {
   type AgentEnvironmentOptions,
   type AgentKeys,
 } from './environment.js';
+export {
+  AGENT_SKILL_NAMES,
+  AGENT_SKILLS,
+  renderSkill,
+  syncAgentSkills,
+  writeAgentSkills,
+  type AgentSkill,
+} from './skills/index.js';
 export { modelSelection, type ModelEntry, type ModelGroup, type ModelSelection } from './models.js';
 export { OPENCODE_BINARY_SHA256, OPENCODE_VERSION } from './opencode-lock.js';
 export {
