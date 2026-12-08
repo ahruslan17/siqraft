@@ -10,5 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(SiRepoPath)/src/Common/SIPackages/SIPackages.csproj" />
+    <ProjectReference Include="$(SiRepoPath)/src/Common/SIEngine/SIEngine.csproj" />
+    <ProjectReference Include="$(SiRepoPath)/src/Common/SIEngine.Core/SIEngine.Core.csproj" />
   </ItemGroup>
 </Project>
