@@ -127,51 +127,12 @@ jobs:
           SIQRAFT_COMMIT: ${{ github.sha }}
         run: npm run dist:win
 
+      # Shared with the `check` job in ci.yml through the script (X02): a Windows
+      # GUI process has no console, so main.ts writes the verdict to
+      # SIQRAFT_SMOKE_OUT (W03) and the script polls that file.
       - name: Packaged smoke
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-
-          $exe = (Resolve-Path 'dist/win-unpacked/Siqraft.exe').Path
-          $out = Join-Path $env:RUNNER_TEMP 'siqraft-smoke.txt'
-          Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue
-          # A Windows GUI process has no console, so main.ts also writes the
-          # verdict to this file (W03); stdout is not reliable here.
-          $env:SIQRAFT_SMOKE_OUT = $out
-
-          $process = Start-Process -FilePath $exe -ArgumentList '--smoke', 'fixtures/si/test.siq' `
-            -WorkingDirectory (Get-Location) -PassThru
-
-          $deadline = (Get-Date).AddSeconds(120)
-          $ok = $false
-          while ((Get-Date) -lt $deadline) {
-            if (Test-Path -LiteralPath $out) {
-              $verdict = Get-Content -LiteralPath $out -Raw
-              Write-Host $verdict
-              if ($verdict -match 'SMOKE OK http://127\.0\.0\.1:\d+') { $ok = $true; break }
-              if ($verdict -match 'SMOKE FAIL') { break }
-            }
-            if ($process.HasExited) { break }
-            Start-Sleep -Milliseconds 500
-          }
-
-          $forced = $false
-          if (-not $process.HasExited) {
-            # The verdict is already in the file; give the app a moment to exit
-            # on its own, then stop it so the runner does not leak the process.
-            if (-not $process.WaitForExit(60000)) {
-              Stop-Process -Id $process.Id -Force
-              $forced = $true
-            }
-          }
-          if (Test-Path -LiteralPath $out) { Get-Content -LiteralPath $out }
-
-          if (-not $ok) {
-            throw 'packaged smoke: no SMOKE OK within 120 s'
-          }
-          if (-not $forced -and $process.HasExited -and $process.ExitCode -ne 0) {
-            throw "packaged smoke: exit code $($process.ExitCode)"
-          }
+        run: pwsh -File scripts/win-smoke.ps1 -Exe dist/win-unpacked/Siqraft.exe -Siq fixtures/si/test.siq
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
