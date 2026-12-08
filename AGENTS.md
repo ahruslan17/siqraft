@@ -22,8 +22,21 @@
 
 ## Команды
 
-Появятся после T01. Ожидаемые: `npm ci`, `make check` (lint, typecheck, depcruise, unit),
-`make oracle-test`, `make e2e`, `make dist-linux`.
+Node 22 (см. `.nvmrc`), npm workspaces. Зависимости ставятся из корня.
+
+| Команда | Что делает |
+| --- | --- |
+| `npm ci` (или `make install`) | установить зависимости по `package-lock.json` |
+| `npm install` | обновить зависимости и lock-файл (только с изменением `package.json`) |
+| `make check` | lint + `tsc -b` + depcruise + unit; без сети после `npm ci` |
+| `make lint` | ESLint (flat config, typescript-eslint) |
+| `make typecheck` | `tsc -b` по всем пакетам |
+| `make depcruise` | проверка границ пакетов и INV-M6 |
+| `make test` | unit-тесты (vitest) |
+| `make fmt` | Prettier: отформатировать |
+| `make fmt:check` | Prettier: проверить форматирование |
+
+`make oracle-test`, `make e2e`, `make dist-linux` появятся в тикетах R5, W/A.
 
 ## Правила
 

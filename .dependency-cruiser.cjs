@@ -1,0 +1,98 @@
+/**
+ * Dependency boundaries from docs/architecture.md ("Пакеты репозитория").
+ * INV-M6: core and apps/web must not import Node built-ins or Electron.
+ * @type {import('dependency-cruiser').IConfiguration}
+ */
+module.exports = {
+  forbidden: [
+    {
+      name: 'no-circular',
+      severity: 'error',
+      comment: 'Circular dependencies make the module graph hard to reason about.',
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: 'core-no-node-builtins',
+      severity: 'error',
+      comment: 'INV-M6: packages/core must stay platform-independent (no node:* imports).',
+      from: { path: '^packages/core/' },
+      to: { dependencyTypes: ['core'] },
+    },
+    {
+      name: 'core-no-electron',
+      severity: 'error',
+      comment: 'INV-M6: packages/core must not depend on Electron.',
+      from: { path: '^packages/core/' },
+      to: { path: '^node_modules/electron' },
+    },
+    {
+      name: 'core-no-workspace-packages',
+      severity: 'error',
+      comment: 'packages/core may depend only on pure JS libraries, not on other workspaces.',
+      from: { path: '^packages/core/' },
+      to: { path: '^(packages/(?!core/)|apps/)' },
+    },
+    {
+      name: 'protocol-only-core',
+      severity: 'error',
+      comment: 'packages/protocol may depend only on core.',
+      from: { path: '^packages/protocol/' },
+      to: { path: '^(packages/(server|mcp|cli)/|apps/)' },
+    },
+    {
+      name: 'server-core-protocol-mcp',
+      severity: 'error',
+      comment: 'packages/server may depend on core, protocol and mcp only.',
+      from: { path: '^packages/server/' },
+      to: { path: '^(packages/cli/|apps/|tools/)' },
+    },
+    {
+      name: 'mcp-only-core',
+      severity: 'error',
+      comment: 'packages/mcp may depend only on core.',
+      from: { path: '^packages/mcp/' },
+      to: { path: '^(packages/(protocol|server|cli)/|apps/|tools/)' },
+    },
+    {
+      name: 'cli-core-server-mcp',
+      severity: 'error',
+      comment: 'packages/cli may depend on core, server and mcp only.',
+      from: { path: '^packages/cli/' },
+      to: { path: '^(packages/protocol/|apps/|tools/)' },
+    },
+    {
+      name: 'web-no-node-builtins',
+      severity: 'error',
+      comment: 'INV-M6: apps/web runs in the browser and must not import node:* built-ins.',
+      from: { path: '^apps/web/' },
+      to: { dependencyTypes: ['core'] },
+    },
+    {
+      name: 'web-no-electron',
+      severity: 'error',
+      comment: 'INV-M6: apps/web must not depend on Electron.',
+      from: { path: '^apps/web/' },
+      to: { path: '^node_modules/electron' },
+    },
+    {
+      name: 'web-only-core-protocol',
+      severity: 'error',
+      comment: 'apps/web may depend on core and protocol only.',
+      from: { path: '^apps/web/' },
+      to: { path: '^(packages/(server|mcp|cli)/|apps/desktop/|tools/)' },
+    },
+    {
+      name: 'desktop-only-server',
+      severity: 'error',
+      comment: 'apps/desktop may depend on server only.',
+      from: { path: '^apps/desktop/' },
+      to: { path: '^(packages/(core|protocol|mcp|cli)/|apps/web/|tools/)' },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: 'node_modules|dist|coverage|Artifacts' },
+    tsConfig: { fileName: 'tsconfig.base.json' },
+  },
+};

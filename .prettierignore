@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+Artifacts/
+package-lock.json
+docs/
+*.md
+*.tsbuildinfo
