@@ -7,7 +7,7 @@ SI_SHA ?= 5bf9de66301c08d9a8bb35726d741bf15f2b4cbc
 ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02
 PLAY_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/T02b
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts
+.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts dist-linux
 
 install:
 	$(NPM) ci
@@ -31,6 +31,9 @@ fmt:
 
 fmt-check:
 	$(NPM) run fmt:check
+
+dist-linux:
+	$(NPM) run dist:linux
 
 oracle:
 	$(DOTNET) build -c Release tools/oracle -p:SiRepoPath=$(SI_REPO)

@@ -45,10 +45,11 @@ export interface ServerOptions {
   readonly openPath?: string;
   /**
    * Path to the CLI entry started as `siqraft mcp --live`. Defaults to
-   * `packages/cli/dist/main.js`; P02 supplies the packaged binary.
+   * `packages/cli/dist/main.js`; P02 supplies the packaged `resources/bin/siqraft`
+   * wrapper together with `nodeCommand: '/bin/sh'`.
    */
   readonly cliMain?: string;
-  /** Node executable for the live MCP server; defaults to the current one. */
+  /** Shell or Node executable for the live MCP server; defaults to the current one. */
   readonly nodeCommand?: string;
   /** Test seams. */
   readonly fs?: FsAdapter;

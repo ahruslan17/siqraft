@@ -8,6 +8,7 @@ import { createServer, type RunningServer } from '@siqraft/server';
 import { openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
+import { packagedCli } from './packaging.js';
 
 /** `apps/web/dist` relative to the compiled `apps/desktop/dist/main.js`. */
 const WEB_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -88,18 +89,23 @@ async function start(): Promise<void> {
 }
 
 async function startServer(openPath: string | undefined): Promise<RunningServer> {
+  // In a package the CLI lives in `resources/bin/siqraft` and runs Electron as
+  // Node; in a checkout `createServer` uses `packages/cli/dist/main.js`.
+  const cli = app.isPackaged ? packagedCli(process.resourcesPath, process.platform) : undefined;
+  const options = {
+    port: 0,
+    webDir: WEB_DIR,
+    ...(cli === undefined ? {} : cli),
+    ...(openPath === undefined ? {} : { openPath }),
+  };
   try {
-    return await createServer({
-      port: 0,
-      webDir: WEB_DIR,
-      ...(openPath === undefined ? {} : { openPath }),
-    });
+    return await createServer(options);
   } catch (error) {
     if (openPath === undefined) {
       throw error;
     }
     dialog.showErrorBox('Siqraft', `Could not open ${openPath}\n\n${messageOf(error)}`);
-    return createServer({ port: 0, webDir: WEB_DIR });
+    return createServer({ port: 0, webDir: WEB_DIR, ...(cli === undefined ? {} : cli) });
   }
 }
 

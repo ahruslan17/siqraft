@@ -9,7 +9,10 @@
     "build": "npm run build:web && tsc -b",
     "dev": "npm run build && node scripts/launch.mjs",
     "start": "node scripts/launch.mjs",
-    "smoke": "npm run build && xvfb-run -a node smoke/smoke.mjs"
+    "smoke": "npm run build && xvfb-run -a node smoke/smoke.mjs",
+    "icons": "node scripts/icons.mjs",
+    "pack:app": "node scripts/pack.mjs",
+    "dist:linux": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs"
   },
   "dependencies": {
     "@siqraft/server": "0.0.0"
