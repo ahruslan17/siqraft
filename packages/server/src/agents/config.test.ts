@@ -1,0 +1,99 @@
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  buildOpencodeConfig,
+  SIQRAFT_AGENT_ID,
+  SIQRAFT_PROVIDER_KEY_ENV,
+  writeOpencodeConfig,
+} from './config.js';
+
+const directories: string[] = [];
+
+afterEach(async () => {
+  while (directories.length > 0) {
+    await rm(directories.pop() ?? '', { recursive: true, force: true });
+  }
+});
+
+const custom = {
+  baseURL: 'https://llm.example/v1',
+  models: ['alpha', 'beta'],
+  selectedModel: 'beta',
+};
+
+describe('buildOpencodeConfig', () => {
+  it('generates the siqraft agent, three tool layers and the custom provider', () => {
+    const config = buildOpencodeConfig({
+      custom,
+      websearch: { enabled: true },
+      providerApiKey: 'sk-should-not-be-written',
+    });
+
+    expect(config['default_agent']).toBe(SIQRAFT_AGENT_ID);
+    expect(config['plugins']).toEqual([
+      '-opencode.tool.*',
+      '-opencode.command',
+      '-opencode.goal',
+      'opencode.tool.webfetch',
+      'opencode.tool.websearch',
+      'opencode.tool.skill',
+    ]);
+    expect(config['permissions']).toEqual(
+      expect.arrayContaining([
+        { action: '*', resource: '*', effect: 'deny' },
+        { action: 'siqraft_*', resource: '*', effect: 'allow' },
+        { action: 'skill', resource: '*', effect: 'allow' },
+      ]),
+    );
+    expect(config['policies']).toEqual(
+      expect.arrayContaining([{ action: 'tool.use', resource: '*', effect: 'deny' }]),
+    );
+    expect(config['websearch']).toEqual({ provider: 'exa' });
+    expect(config['model']).toBe('siqraft/beta');
+    expect(config['providers']).toEqual({
+      siqraft: {
+        name: 'Свой API',
+        package: '@opencode/ai/providers/openai-compatible',
+        env: [SIQRAFT_PROVIDER_KEY_ENV],
+        settings: { baseURL: custom.baseURL },
+        models: {
+          alpha: { capabilities: { tools: true, input: ['text'], output: ['text'] } },
+          beta: { capabilities: { tools: true, input: ['text'], output: ['text'] } },
+        },
+      },
+    });
+
+    const text = JSON.stringify(config);
+    expect(text).not.toContain('sk-should-not-be-written');
+    expect(text).not.toContain('providerApiKey');
+    expect(text).not.toContain('opencodeApiKey');
+  });
+
+  it('turns web search off and omits the provider without settings', () => {
+    const config = buildOpencodeConfig({ websearch: { enabled: false } });
+    expect(config['websearch']).toEqual({ enabled: false });
+    expect(config['providers']).toBeUndefined();
+    expect(config['model']).toBeUndefined();
+  });
+});
+
+describe('writeOpencodeConfig', () => {
+  it('writes the config under agent/config and creates an empty skills directory', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'siqraft-config-'));
+    directories.push(dataDir);
+
+    const file = await writeOpencodeConfig(dataDir, {
+      custom,
+      websearch: { enabled: true },
+    });
+
+    expect(file).toBe(join(dataDir, 'agent', 'config', 'opencode.jsonc'));
+    const parsed = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+    expect(parsed['default_agent']).toBe(SIQRAFT_AGENT_ID);
+    expect((await stat(join(dataDir, 'agent', 'config', 'skills'))).isDirectory()).toBe(true);
+  });
+});

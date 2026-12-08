@@ -241,6 +241,14 @@ export const METHODS = {
     params: z.strictObject({ sessionId: SessionIdSchema }),
     result: z.strictObject({}),
   },
+  'agent.setModel': {
+    params: z.strictObject({
+      sessionId: SessionIdSchema,
+      /** ACP config option value, e.g. `opencode-go/kimi-k3`. */
+      model: z.string().min(1),
+    }),
+    result: z.strictObject({}),
+  },
   'agent.permission.answer': {
     params: z.strictObject({
       sessionId: SessionIdSchema,

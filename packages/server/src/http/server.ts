@@ -16,10 +16,11 @@ import {
   type PackageCodec,
 } from '../documents/index.js';
 import { AgentBridge } from '../agent-bridge/index.js';
-import { AgentManager, AgentProfiles, agentMethods, agentProfileMethods } from '../agents/index.js';
+import { AgentManager, agentMethods, type AgentLaunchSettings } from '../agents/index.js';
 import {
   MemorySecretStore,
   SettingsService,
+  SettingsStore,
   settingsMethods,
   type SecretStore,
 } from '../settings/index.js';
@@ -68,6 +69,17 @@ export interface ServerOptions {
   readonly secrets?: SecretStore;
   /** Test seam: a prebuilt settings service over the same data directory. */
   readonly settings?: SettingsService;
+  /** Settings reader for the agent; defaults to the file store and secret store. */
+  readonly agentSettings?: () => Promise<AgentLaunchSettings>;
+  /** Pinned OpenCode binary; Desktop passes `opencodeBinaryPath()` (H01/H03). */
+  readonly opencodeBinaryPath?: string;
+  /** Expected sha256; defaults to `opencode.lock.json` or the pinned table. */
+  readonly opencodeBinarySha256?: string;
+  readonly opencodeLockPath?: string;
+  /** Test seam: skip binary digest verification. */
+  readonly verifyOpencodeBinary?: boolean;
+  /** Test seam: arguments after the binary; production uses `['acp']`. */
+  readonly agentCommandArgs?: readonly string[];
   /** Test seams. */
   readonly fs?: FsAdapter;
   readonly codec?: PackageCodec;
@@ -101,6 +113,34 @@ export function defaultDataDir(
   return join(homedir(), '.local', 'share', 'siqraft');
 }
 
+/** Reads what the agent needs; keys are read only to build the child env (INV-A1). */
+async function agentSettings(
+  store: SettingsStore,
+  secrets: SecretStore,
+): Promise<AgentLaunchSettings> {
+  const settings = await store.load();
+  const [opencodeApiKey, providerApiKey] = await Promise.all([
+    secrets.get('opencodeApiKey').catch(() => undefined),
+    secrets.get('providerApiKey').catch(() => undefined),
+  ]);
+  return {
+    ...(settings.custom === undefined
+      ? {}
+      : {
+          custom: {
+            baseURL: settings.custom.baseURL,
+            models: [...settings.custom.models],
+            ...(settings.custom.selectedModel === undefined
+              ? {}
+              : { selectedModel: settings.custom.selectedModel }),
+          },
+        }),
+    websearch: { enabled: settings.websearch.enabled },
+    ...(opencodeApiKey === undefined ? {} : { opencodeApiKey }),
+    ...(providerApiKey === undefined ? {} : { providerApiKey }),
+  };
+}
+
 type ClientMessage = Record<string, unknown>;
 
 /**
@@ -117,14 +157,16 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     dataDir,
     codec,
   });
+  const secrets = opts.secrets ?? new MemorySecretStore();
+  const settingsStore = new SettingsStore({ dataDir });
   const settings =
     opts.settings ??
     new SettingsService({
       dataDir,
-      secrets: opts.secrets ?? new MemorySecretStore(),
+      secrets,
+      store: settingsStore,
     });
 
-  const profiles = new AgentProfiles({ dataDir });
   const bridge = new AgentBridge({ dataDir, documents: service });
   await bridge.start();
   const manager = new AgentManager({
@@ -133,7 +175,12 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     cliMain: opts.cliMain ?? DEFAULT_CLI_MAIN,
     ...(opts.nodeCommand === undefined ? {} : { nodeCommand: opts.nodeCommand }),
     ...(opts.cliArgs === undefined ? {} : { cliArgs: opts.cliArgs }),
-    profiles: await profiles.all(),
+    ...(opts.opencodeBinaryPath === undefined ? {} : { binaryPath: opts.opencodeBinaryPath }),
+    ...(opts.opencodeBinarySha256 === undefined ? {} : { binarySha256: opts.opencodeBinarySha256 }),
+    ...(opts.opencodeLockPath === undefined ? {} : { lockPath: opts.opencodeLockPath }),
+    ...(opts.verifyOpencodeBinary === undefined ? {} : { verifyBinary: opts.verifyOpencodeBinary }),
+    ...(opts.agentCommandArgs === undefined ? {} : { commandArgs: opts.agentCommandArgs }),
+    settings: opts.agentSettings ?? (() => agentSettings(settingsStore, secrets)),
     packageTree: (docId) => {
       const handle = service.get(docId);
       return handle === undefined
@@ -148,7 +195,6 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
   const handlers = {
     ...createHandlers({ service }),
     ...agentMethods(manager),
-    ...agentProfileMethods(profiles, manager),
     ...settingsMethods(settings),
   };
   const webDir = resolve(opts.webDir ?? DEFAULT_STATIC_DIR);

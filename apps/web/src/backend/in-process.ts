@@ -260,6 +260,11 @@ export class InProcessBackend implements UiBackend {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 
+  // TODO(H04): the model selector arrives with the chat header work.
+  async 'agent.setModel'(): Promise<MethodResult<'agent.setModel'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
   async 'agent.permission.answer'(): Promise<MethodResult<'agent.permission.answer'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }

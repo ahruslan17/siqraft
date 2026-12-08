@@ -15,7 +15,7 @@ import { aboutInfo, openDataDir } from './about.js';
 import { isSmokeRun, openPathFromArgv } from './args.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
-import { packagedCli } from './packaging.js';
+import { opencodeBinaryPath, packagedCli } from './packaging.js';
 import { createSafeStorageSecretStore } from './secret-store.js';
 
 /** `apps/web/dist` relative to the compiled `apps/desktop/dist/main.js`. */
@@ -129,11 +129,18 @@ async function startServer(
   // In a package the CLI lives in `resources/bin/siqraft` and runs Electron as
   // Node; in a checkout `createServer` uses `packages/cli/dist/main.js`.
   const cli = app.isPackaged ? packagedCli(process.resourcesPath, process.platform) : undefined;
+  const opencodeBinary = opencodeBinaryPath({
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    arch: process.arch,
+    isPackaged: app.isPackaged,
+  });
   const options = {
     dataDir,
     secrets,
     port: 0,
     webDir: WEB_DIR,
+    opencodeBinaryPath: opencodeBinary,
     ...(cli === undefined ? {} : cli),
     ...(openPath === undefined ? {} : { openPath }),
   };
@@ -149,6 +156,7 @@ async function startServer(
       secrets,
       port: 0,
       webDir: WEB_DIR,
+      opencodeBinaryPath: opencodeBinary,
       ...(cli === undefined ? {} : cli),
     });
   }

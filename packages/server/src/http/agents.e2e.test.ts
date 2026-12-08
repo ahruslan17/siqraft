@@ -119,6 +119,9 @@ async function startHarness(): Promise<Harness> {
     webDir: join(root, 'web'),
     port: 0,
     cliMain: CLI,
+    opencodeBinaryPath: process.execPath,
+    verifyOpencodeBinary: false,
+    agentCommandArgs: ['--experimental-strip-types', AGENT],
   });
   const client = new TestClient(server.port, `http://127.0.0.1:${server.port}`);
   await client.opened();
@@ -151,17 +154,8 @@ describe('agent over WebSocket', () => {
       call: { op: 'theme.add', params: { round: { path: 'r1' }, name: 'Theme A' } },
     });
 
-    const saved = resultOf<{ profile: { id: string } }>(
-      await client.request('agent.saveCustom', {
-        name: 'Fake ACP',
-        command: process.execPath,
-        args: ['--experimental-strip-types', AGENT],
-      }),
-    );
-    const profileId = saved.profile.id;
-
     const started = resultOf<{ sessionId: string }>(
-      await client.request('agent.start', { profileId, docId }),
+      await client.request('agent.start', { profileId: 'siqraft', docId }),
     );
     const sessionId = started.sessionId;
 
@@ -210,7 +204,7 @@ describe('agent over WebSocket', () => {
     expect(stopped.error).toBeUndefined();
   }, 20_000);
 
-  it('returns stable codes with the reason when an agent fails', async () => {
+  it('returns stable codes when the agent session is unavailable', async () => {
     const { client } = await startHarness();
     const created = resultOf<{ docId: string }>(
       await client.request('doc.new', { name: 'Failure package' }),
@@ -221,29 +215,8 @@ describe('agent over WebSocket', () => {
     expect(missing.error?.data).toMatchObject({ code: 'agent.notFound' });
     expect(missing.error?.message).toContain('missing');
 
-    const crashing = resultOf<{ profile: { id: string } }>(
-      await client.request('agent.saveCustom', {
-        name: 'Crash on start',
-        command: process.execPath,
-        args: ['-e', 'process.exit(1)'],
-      }),
-    );
-    const failed = await client.request('agent.start', {
-      profileId: crashing.profile.id,
-      docId,
-    });
-    expect(failed.error?.data).toMatchObject({ code: 'agent.startFailed' });
-    expect(failed.error?.message).not.toBe('');
-
-    const fake = resultOf<{ profile: { id: string } }>(
-      await client.request('agent.saveCustom', {
-        name: 'Fake ACP',
-        command: process.execPath,
-        args: ['--experimental-strip-types', AGENT],
-      }),
-    );
     const started = resultOf<{ sessionId: string }>(
-      await client.request('agent.start', { profileId: fake.profile.id, docId }),
+      await client.request('agent.start', { profileId: 'siqraft', docId }),
     );
     await client.request('agent.stop', { sessionId: started.sessionId });
     const exited = await client.request('agent.prompt', {

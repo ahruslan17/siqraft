@@ -16,19 +16,11 @@ import {
   readCodecPart,
   type ChangedEvent,
 } from '../documents/index.js';
-import { AgentManager, agentMethods, type AgentEventName, type AgentProfile } from './index.js';
+import { SIQRAFT_AGENT_ID } from './config.js';
+import { AgentManager, agentMethods, type AgentEventName } from './index.js';
 
 const CLI = fileURLToPath(new URL('../../../cli/dist/main.js', import.meta.url));
 const AGENT = fileURLToPath(new URL('../../test-agent/fake-acp-agent.ts', import.meta.url));
-const PROFILE_ID = 'fake';
-
-const profile: AgentProfile = {
-  id: PROFILE_ID,
-  title: 'Fake ACP agent',
-  command: process.execPath,
-  args: ['--experimental-strip-types', AGENT],
-};
-
 interface SpawnCall {
   readonly command: string;
   readonly args: readonly string[];
@@ -71,17 +63,15 @@ async function startHarness(permissionTimeoutMs = 5_000, embeddedContext = true)
 
   const events: AgentEventRecord[] = [];
   const spawns: SpawnCall[] = [];
-  const activeProfile = embeddedContext
-    ? profile
-    : {
-        ...profile,
-        env: { ...(profile.env ?? {}), FAKE_AGENT_EMBEDDED_CONTEXT: 'false' },
-      };
   const manager = new AgentManager({
     dataDir,
     bridge,
     cliMain: CLI,
-    profiles: [activeProfile],
+    binaryPath: process.execPath,
+    verifyBinary: false,
+    commandArgs: ['--experimental-strip-types', AGENT],
+    settings: () => Promise.resolve({ websearch: { enabled: true } }),
+    ...(embeddedContext ? {} : { extraEnv: { FAKE_AGENT_EMBEDDED_CONTEXT: 'false' } }),
     packageTree: (docId) => {
       const handle = documents.get(docId);
       return handle === undefined
@@ -164,7 +154,7 @@ describe('AgentManager', () => {
     const methods = agentMethods(harness.manager);
 
     const { sessionId } = await methods['agent.start']({
-      profileId: PROFILE_ID,
+      profileId: SIQRAFT_AGENT_ID,
       docId: harness.docId,
     });
     const result = await methods['agent.prompt']({
@@ -240,7 +230,7 @@ describe('AgentManager', () => {
         { author: 'user' },
       );
 
-      const sessionId = await harness.manager.startByProfileId(PROFILE_ID, harness.docId);
+      const sessionId = await harness.manager.startByProfileId(SIQRAFT_AGENT_ID, harness.docId);
       const result = await harness.manager.prompt(
         sessionId,
         scriptPrompt(['echo', 'end end_turn']),
@@ -297,7 +287,7 @@ describe('AgentManager', () => {
 
   it('keeps the applied part of a crashed turn as one group and leaves the document intact', async () => {
     const harness = await startHarness();
-    const sessionId = await harness.manager.start(profile, harness.docId);
+    const sessionId = await harness.manager.start(harness.docId);
 
     const failure = await harness.manager
       .prompt(
@@ -326,7 +316,7 @@ describe('AgentManager', () => {
 
   it('refuses a permission request that the UI does not answer in time', async () => {
     const harness = await startHarness(50);
-    const sessionId = await harness.manager.start(profile, harness.docId);
+    const sessionId = await harness.manager.start(harness.docId);
 
     const outcome = await harness.manager.prompt(
       sessionId,
@@ -345,7 +335,7 @@ describe('AgentManager', () => {
 
   it('continues the turn when the UI allows the permission request', async () => {
     const harness = await startHarness();
-    const sessionId = await harness.manager.start(profile, harness.docId);
+    const sessionId = await harness.manager.start(harness.docId);
 
     const pending = harness.manager.prompt(
       sessionId,
@@ -371,7 +361,7 @@ describe('AgentManager', () => {
 
   it('cancels a running turn', async () => {
     const harness = await startHarness();
-    const sessionId = await harness.manager.start(profile, harness.docId);
+    const sessionId = await harness.manager.start(harness.docId);
 
     const pending = harness.manager.prompt(
       sessionId,
@@ -387,15 +377,16 @@ describe('AgentManager', () => {
   it('spawns the agent in the session folder without the .siq path in its arguments', async () => {
     const harness = await startHarness();
 
-    const sessionId = await harness.manager.start(profile, harness.docId);
+    const sessionId = await harness.manager.start(harness.docId);
 
     const call = harness.spawns[0];
     expect(call).toBeDefined();
-    expect(call?.command).toBe(profile.command);
-    expect(call?.args).toEqual(profile.args);
+    expect(call?.command).toBe(process.execPath);
+    expect(call?.args).toEqual(['--experimental-strip-types', AGENT]);
     expect(call?.options.cwd).toBe(join(harness.dataDir, 'sessions', sessionId));
     expect(call?.args.some((argument) => argument.endsWith('.siq'))).toBe(false);
-    expect(envValue(call?.options.env, 'PATH')).toBe(envValue(process.env, 'PATH'));
+    expect(envValue(call?.options.env, 'PATH')).toBe('/usr/bin:/bin');
+    expect(envValue(call?.options.env, 'HOME')).toBe(join(harness.dataDir, 'agent', 'home'));
 
     const sessionDir = await stat(join(harness.dataDir, 'sessions', sessionId));
     expect(sessionDir.isDirectory()).toBe(true);

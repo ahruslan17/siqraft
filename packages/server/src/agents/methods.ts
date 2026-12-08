@@ -8,6 +8,7 @@ export type AgentMethodName =
   | 'agent.start'
   | 'agent.prompt'
   | 'agent.cancel'
+  | 'agent.setModel'
   | 'agent.permission.answer'
   | 'agent.stop';
 
@@ -38,6 +39,10 @@ export function agentMethods(manager: AgentManager): AgentMethodHandlers {
     },
     'agent.cancel': async ({ sessionId }) => {
       await manager.cancel(sessionId);
+      return {};
+    },
+    'agent.setModel': async ({ sessionId, model }) => {
+      await manager.setModel(sessionId, model);
       return {};
     },
     'agent.permission.answer': ({ sessionId, requestId, outcome }) => {

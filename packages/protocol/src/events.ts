@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NodeRefSchema } from '@siqraft/core';
 
-import { PermissionOptionSchema, SessionUpdateSchema } from './agent.js';
+import { AgentModelsSchema, PermissionOptionSchema, SessionUpdateSchema } from './agent.js';
 import { AuthorSchema, DocIdSchema, SeqSchema, SessionIdSchema } from './schemas.js';
 
 /** Shared table row: a server → UI notification has parameters only. */
@@ -35,6 +35,9 @@ export const EVENTS = {
       toolCall: z.unknown(),
       options: z.array(PermissionOptionSchema),
     }),
+  },
+  'agent.models': {
+    params: AgentModelsSchema,
   },
 } as const satisfies Record<string, EventDef>;
 

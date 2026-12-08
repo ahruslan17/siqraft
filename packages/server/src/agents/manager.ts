@@ -12,12 +12,17 @@ import type { EventParams } from '@siqraft/protocol';
 import spawn from 'cross-spawn';
 
 import { AgentError } from './errors.js';
+import { resolveOpencodeBinary, type OpencodeBinary } from './binary.js';
+import { SIQRAFT_AGENT_ID, writeOpencodeConfig } from './config.js';
+import { buildAgentEnvironment } from './environment.js';
+import { modelSelection, type ModelSelection } from './models.js';
 import type {
   AgentEventEmitter,
   AgentEventName,
   AgentProfile,
   AgentSessionInfo,
   AgentSessionStatus,
+  AgentSettingsReader,
 } from './types.js';
 
 /** ACP client capabilities are deliberately empty: no `fs`, no `terminal`. */
@@ -73,8 +78,20 @@ export interface AgentManagerOptions {
    * entry is a Windows `.cmd` shim started through `cmd.exe`.
    */
   readonly cliArgs?: readonly string[];
-  /** Profiles resolvable by `agent.start`; A04 supplies the built-in and custom list. */
-  readonly profiles?: readonly AgentProfile[];
+  /** Pinned OpenCode binary; defaults to `SIQRAFT_OPENCODE_BIN` or the dev path. */
+  readonly binaryPath?: string;
+  /** Expected sha256 (H01 lock); defaults to `opencode.lock.json`. */
+  readonly binarySha256?: string;
+  /** Test seam: skip the digest check when the test runs the host Node binary. */
+  readonly verifyBinary?: boolean;
+  /** Lock file to read; defaults to `apps/desktop/opencode.lock.json`. */
+  readonly lockPath?: string;
+  /** Arguments after the binary; production uses `['acp']`. */
+  readonly commandArgs?: readonly string[];
+  /** Test seam: extra child variables; production has none. */
+  readonly extraEnv?: Readonly<Record<string, string>>;
+  /** Settings read at every start; defaults to web-search on, no custom provider. */
+  readonly settings?: AgentSettingsReader;
   /** Supplies the package tree for the prompt context block (A08). */
   readonly packageTree?: PackageTreeProvider;
   readonly events?: AgentEventEmitter;
@@ -107,6 +124,8 @@ interface RunningSession {
   logClosed: boolean;
   /** Why the process or ACP connection ended; used for `agent.exited` messages. */
   exitReason: string | null;
+  /** Model selector state from `session/new` and `session/set_config_option`. */
+  models: ModelSelection;
 }
 
 function reasonOf(error: unknown): string {
@@ -313,12 +332,19 @@ export class AgentManager {
   private readonly cliMain: string;
   private readonly nodeCommand: string;
   private readonly cliArgs: readonly string[];
+  private readonly binaryPath: string | undefined;
+  private readonly binarySha256: string | undefined;
+  private readonly verifyBinary: boolean;
+  private readonly lockPath: string | undefined;
+  private readonly commandArgs: readonly string[];
+  private readonly extraEnv: Readonly<Record<string, string>>;
+  private readonly settings: AgentSettingsReader;
   private readonly packageTree: PackageTreeProvider | undefined;
   private readonly events: AgentEventEmitter | undefined;
   private readonly permissionTimeoutMs: number;
   private readonly spawn: SpawnAgent;
   private readonly sessions = new Map<string, RunningSession>();
-  private profiles = new Map<string, AgentProfile>();
+  private binary: OpencodeBinary | undefined;
 
   constructor(options: AgentManagerOptions) {
     this.dataDir = options.dataDir;
@@ -326,28 +352,31 @@ export class AgentManager {
     this.cliMain = options.cliMain;
     this.nodeCommand = options.nodeCommand ?? process.execPath;
     this.cliArgs = options.cliArgs ?? [];
+    this.binaryPath = options.binaryPath;
+    this.binarySha256 = options.binarySha256;
+    this.verifyBinary = options.verifyBinary ?? true;
+    this.lockPath = options.lockPath;
+    this.commandArgs = options.commandArgs ?? ['acp'];
+    this.extraEnv = options.extraEnv ?? {};
+    this.settings = options.settings ?? (() => Promise.resolve({ websearch: { enabled: true } }));
     this.packageTree = options.packageTree;
     this.events = options.events;
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
     this.spawn = options.spawn ?? spawn;
-    this.setProfiles(options.profiles ?? []);
   }
 
-  /** Replaces the profile registry; sessions already running are unaffected. */
-  setProfiles(profiles: readonly AgentProfile[]): void {
-    const next = new Map<string, AgentProfile>();
-    for (const profile of profiles) {
-      if (next.has(profile.id)) {
-        throw new Error(`Duplicate agent profile id: ${profile.id}`);
-      }
-      next.set(profile.id, profile);
-    }
-    this.profiles = next;
-  }
-
-  /** Profiles `agent.start` can resolve by id. */
+  /** Profiles `agent.start` can resolve by id; H03 has exactly one. */
   listProfiles(): AgentProfile[] {
-    return [...this.profiles.values()];
+    return [this.profile()];
+  }
+
+  private profile(): AgentProfile {
+    return {
+      id: SIQRAFT_AGENT_ID,
+      title: 'Siqraft',
+      command: this.binary?.path ?? this.binaryPath ?? SIQRAFT_AGENT_ID,
+      args: this.commandArgs,
+    };
   }
 
   /** Sessions that are still registered, including ones whose process exited. */
@@ -362,26 +391,42 @@ export class AgentManager {
   }
 
   async startByProfileId(profileId: string, docId: string): Promise<string> {
-    const profile = this.profiles.get(profileId);
-    if (profile === undefined) {
+    if (profileId !== SIQRAFT_AGENT_ID) {
       throw new AgentError('agent.notFound', `Unknown agent profile: ${profileId}`);
     }
-    return this.start(profile, docId);
+    return this.start(docId);
   }
 
   /**
-   * Spawns the profile in a fresh session folder and completes the ACP
-   * handshake. The returned id is the manager's session id; it is also the
-   * bridge token owner and the `agent:<id>` author.
+   * Verifies the pinned binary once per process and returns it. A digest
+   * mismatch is `agent.binaryTampered` (INV-H3).
    */
-  async start(profile: AgentProfile, docId: string): Promise<string> {
-    if (profile.id === '' || profile.command === '') {
-      throw new AgentError('agent.startFailed', 'Agent profile requires an id and a command');
+  private async ensureBinary(): Promise<OpencodeBinary> {
+    if (this.binary === undefined) {
+      this.binary = await resolveOpencodeBinary({
+        ...(this.binaryPath === undefined ? {} : { binaryPath: this.binaryPath }),
+        ...(this.binarySha256 === undefined ? {} : { binarySha256: this.binarySha256 }),
+        ...(this.lockPath === undefined ? {} : { lockPath: this.lockPath }),
+        verify: this.verifyBinary,
+      });
     }
+    return this.binary;
+  }
+
+  /**
+   * Spawns the pinned agent in a fresh session folder and completes the ACP
+   * handshake. The generated config and environment are recreated each start.
+   */
+  async start(docId: string): Promise<string> {
     const endpoint = this.bridge.endpoint;
     if (endpoint === undefined) {
       throw new AgentError('agent.startFailed', 'Agent bridge is not started');
     }
+
+    const binary = await this.ensureBinary();
+    const profile = this.profile();
+    const settings = await this.settings();
+    await writeOpencodeConfig(this.dataDir, settings);
 
     const sessionId = randomUUID();
     const sessionDir = join(this.dataDir, 'sessions', sessionId);
@@ -390,9 +435,22 @@ export class AgentManager {
     const log = createWriteStream(join(sessionDir, LOG_FILE), { flags: 'a' });
     let child: ChildProcess;
     try {
-      child = this.spawn(profile.command, profile.args ?? [], {
+      child = this.spawn(binary.path, [...this.commandArgs], {
         cwd: sessionDir,
-        env: { ...process.env, ...(profile.env ?? {}) },
+        env: {
+          ...buildAgentEnvironment({
+            dataDir: this.dataDir,
+            keys: {
+              ...(settings.opencodeApiKey === undefined
+                ? {}
+                : { opencodeApiKey: settings.opencodeApiKey }),
+              ...(settings.providerApiKey === undefined
+                ? {}
+                : { providerApiKey: settings.providerApiKey }),
+            },
+          }),
+          ...this.extraEnv,
+        },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       });
@@ -416,6 +474,7 @@ export class AgentManager {
       permissionSeq: 0,
       logClosed: false,
       exitReason: null,
+      models: { groups: [] },
     };
 
     if (child.stderr !== null) {
@@ -480,6 +539,8 @@ export class AgentManager {
         mcpServers: [mcpServer],
       });
       session.acpSessionId = created.sessionId;
+      session.models = modelSelection(created.configOptions);
+      this.emitModels(session);
     } catch (error) {
       this.discard(session);
       if (error instanceof AgentError) {
@@ -538,6 +599,20 @@ export class AgentManager {
     } finally {
       this.finishTurn(session);
     }
+  }
+
+  /**
+   * Switches the session model through ACP `session/set_config_option`
+   * (H03 §4). The answer carries the new selector state.
+   */
+  async setModel(sessionId: string, model: string): Promise<void> {
+    const session = this.requireRunning(sessionId);
+    const response = await session.connection.agent.request(
+      acp.methods.agent.session.setConfigOption,
+      { sessionId: session.acpSessionId, configId: 'model', value: model },
+    );
+    session.models = modelSelection(response.configOptions);
+    this.emitModels(session);
   }
 
   /**
@@ -730,6 +805,18 @@ export class AgentManager {
       connection: acp.ClientConnection;
       acpSessionId: string;
     };
+  }
+
+  private emitModels(session: RunningSession): void {
+    this.emit('agent.models', {
+      sessionId: session.sessionId,
+      groups: session.models.groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        models: group.models.map((model) => ({ id: model.id, name: model.name })),
+      })),
+      ...(session.models.selected === undefined ? {} : { selected: session.models.selected }),
+    });
   }
 
   private emit<E extends AgentEventName>(event: E, params: EventParams<E>): void {

@@ -23,6 +23,17 @@ const validParams: Record<EventName, unknown> = {
     toolCall: { toolCallId: 't1', title: 'question.add' },
     options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
   },
+  'agent.models': {
+    sessionId: 's1',
+    groups: [
+      {
+        id: 'opencode-go',
+        name: 'OpenCode Go',
+        models: [{ id: 'opencode-go/kimi-k3', name: 'Kimi K3' }],
+      },
+    ],
+    selected: 'opencode-go/kimi-k3',
+  },
 };
 
 const invalidParams: Record<EventName, readonly unknown[]> = {
@@ -36,6 +47,9 @@ const invalidParams: Record<EventName, readonly unknown[]> = {
       toolCall: {},
       options: [{ optionId: 'a', name: 'Allow', kind: 'maybe' }],
     },
+  ],
+  'agent.models': [
+    { sessionId: 's1', groups: [{ id: 'x', name: 'X', models: [{ id: '', name: 'M' }] }] },
   ],
 };
 
