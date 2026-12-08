@@ -1,0 +1,332 @@
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell } from 'electron';
+import type { OpenDialogOptions } from 'electron';
+import { basename, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createServer, type RunningServer } from '@siqraft/server';
+
+import { openPathFromArgv } from './args.js';
+import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
+import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
+
+/** `apps/web/dist` relative to the compiled `apps/desktop/dist/main.js`. */
+const WEB_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
+const PRELOAD = fileURLToPath(new URL('./preload.cjs', import.meta.url));
+
+const IPC = {
+  dialogOpen: 'dialog:open',
+  dialogSave: 'dialog:save',
+  dirty: 'desktop:dirty',
+  closeCancelled: 'desktop:close-cancelled',
+  menuCommand: 'menu:command',
+  openFile: 'desktop:open-file',
+} as const;
+
+let window: BrowserWindow | null = null;
+let server: RunningServer | null = null;
+let dirty = false;
+let closeConfirmed = false;
+let saveBeforeClose = false;
+let prompting = false;
+let shutdownPromise: Promise<void> | null = null;
+const pendingOpenPaths: string[] = [];
+
+const initialOpenPath = openPathFromArgv(process.argv, process.cwd());
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const target = openPathFromArgv(argv, workingDirectory);
+    const current = window;
+    if (current === null) {
+      if (target !== undefined) {
+        pendingOpenPaths.push(target);
+      }
+      return;
+    }
+    if (current.isMinimized()) {
+      current.restore();
+    }
+    current.focus();
+    if (target !== undefined) {
+      openFileInWindow(target);
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    void closeServer().finally(() => {
+      app.quit();
+    });
+  });
+
+  app.on('activate', () => {
+    if (window === null && server !== null) {
+      void createWindow(server.url).then((created) => {
+        window = created;
+      });
+    }
+  });
+
+  void app
+    .whenReady()
+    .then(start)
+    .catch((error: unknown) => {
+      fatal(error);
+    });
+}
+
+async function start(): Promise<void> {
+  app.setName('Siqraft');
+  registerIpc();
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(buildMenuTemplate(app.getLocale(), sendMenuCommand)),
+  );
+  server = await startServer(initialOpenPath);
+  window = await createWindow(server.url);
+}
+
+async function startServer(openPath: string | undefined): Promise<RunningServer> {
+  try {
+    return await createServer({
+      port: 0,
+      webDir: WEB_DIR,
+      ...(openPath === undefined ? {} : { openPath }),
+    });
+  } catch (error) {
+    if (openPath === undefined) {
+      throw error;
+    }
+    dialog.showErrorBox('Siqraft', `Could not open ${openPath}\n\n${messageOf(error)}`);
+    return createServer({ port: 0, webDir: WEB_DIR });
+  }
+}
+
+async function createWindow(target: string): Promise<BrowserWindow> {
+  const created = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    title: 'Siqraft',
+    backgroundColor: '#14161a',
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webviewTag: false,
+    },
+  });
+
+  const origin = new URL(target).origin;
+
+  created.once('ready-to-show', () => {
+    created.show();
+  });
+
+  created.on('closed', () => {
+    if (window === created) {
+      window = null;
+    }
+    dirty = false;
+  });
+
+  created.on('close', (event) => {
+    if (closeConfirmed || !dirty) {
+      return;
+    }
+    event.preventDefault();
+    void promptUnsaved(created);
+  });
+
+  created.webContents.on('will-navigate', (event, url) => {
+    if (isAllowedNavigation(url, origin)) {
+      return;
+    }
+    event.preventDefault();
+    openExternal(url);
+  });
+
+  created.webContents.on('will-redirect', (event, url) => {
+    if (isAllowedNavigation(url, origin)) {
+      return;
+    }
+    event.preventDefault();
+    openExternal(url);
+  });
+
+  created.webContents.setWindowOpenHandler(({ url }) => {
+    openExternal(url);
+    return { action: 'deny' };
+  });
+
+  created.webContents.on('did-finish-load', () => {
+    flushPendingPaths();
+  });
+
+  await created.loadURL(target);
+  return created;
+}
+
+function registerIpc(): void {
+  ipcMain.handle(IPC.dialogOpen, async (event): Promise<string | null> => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const options: OpenDialogOptions = {
+      title: menuLabels(app.getLocale()).dialogOpenTitle,
+      properties: ['openFile'],
+      filters: [
+        { name: 'SIGame package', extensions: ['siq'] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    };
+    const result =
+      parent === null
+        ? await dialog.showOpenDialog(options)
+        : await dialog.showOpenDialog(parent, options);
+    if (result.canceled) {
+      return null;
+    }
+    return result.filePaths[0] ?? null;
+  });
+
+  ipcMain.handle(IPC.dialogSave, async (event, defaultName: unknown): Promise<string | null> => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      title: menuLabels(app.getLocale()).dialogSaveTitle,
+      defaultPath: defaultSavePath(defaultName),
+      filters: [{ name: 'SIGame package', extensions: ['siq'] }],
+    };
+    const result =
+      parent === null
+        ? await dialog.showSaveDialog(options)
+        : await dialog.showSaveDialog(parent, options);
+    if (result.canceled) {
+      return null;
+    }
+    return result.filePath ?? null;
+  });
+
+  ipcMain.on(IPC.dirty, (event, value: unknown) => {
+    if (window === null || event.sender !== window.webContents) {
+      return;
+    }
+    dirty = value === true;
+    if (!dirty && saveBeforeClose) {
+      saveBeforeClose = false;
+      closeConfirmed = true;
+      window.close();
+    }
+  });
+
+  ipcMain.on(IPC.closeCancelled, (event) => {
+    if (window === null || event.sender !== window.webContents) {
+      return;
+    }
+    saveBeforeClose = false;
+  });
+}
+
+function defaultSavePath(defaultName: unknown): string {
+  const name =
+    typeof defaultName === 'string' && defaultName.trim() !== '' ? defaultName.trim() : '';
+  const fileName = name === '' ? 'package.siq' : name;
+  if (isAbsolute(fileName)) {
+    return fileName;
+  }
+  return join(app.getPath('documents'), basename(fileName));
+}
+
+async function promptUnsaved(target: BrowserWindow): Promise<void> {
+  if (prompting) {
+    return;
+  }
+  prompting = true;
+  try {
+    const labels = menuLabels(app.getLocale());
+    const result = await dialog.showMessageBox(target, {
+      type: 'warning',
+      noLink: true,
+      buttons: [labels.unsavedSave, labels.unsavedDiscard, labels.unsavedCancel],
+      defaultId: 0,
+      cancelId: 2,
+      message: labels.unsavedMessage,
+      detail: labels.unsavedDetail,
+    });
+    if (result.response === 0) {
+      saveBeforeClose = true;
+      target.webContents.send(IPC.menuCommand, 'file.save');
+      return;
+    }
+    if (result.response === 1) {
+      closeConfirmed = true;
+      target.close();
+    }
+  } finally {
+    prompting = false;
+  }
+}
+
+function sendMenuCommand(command: DesktopMenuCommand): void {
+  window?.webContents.send(IPC.menuCommand, command);
+}
+
+function openFileInWindow(path: string): void {
+  const current = window;
+  if (current === null) {
+    return;
+  }
+  if (current.webContents.isLoadingMainFrame()) {
+    pendingOpenPaths.push(path);
+    return;
+  }
+  current.webContents.send(IPC.openFile, path);
+}
+
+function flushPendingPaths(): void {
+  const current = window;
+  if (current === null) {
+    return;
+  }
+  for (const path of pendingOpenPaths.splice(0)) {
+    current.webContents.send(IPC.openFile, path);
+  }
+}
+
+function openExternal(target: string): void {
+  if (!isExternalBrowserUrl(target)) {
+    return;
+  }
+  void shell.openExternal(target).catch((error: unknown) => {
+    console.error('Could not open the external link:', error);
+  });
+}
+
+function closeServer(): Promise<void> {
+  if (shutdownPromise !== null) {
+    return shutdownPromise;
+  }
+  const running = server;
+  server = null;
+  shutdownPromise =
+    running === null
+      ? Promise.resolve()
+      : running.close().catch((error: unknown) => {
+          console.error('Could not stop the local server:', error);
+        });
+  return shutdownPromise;
+}
+
+function fatal(error: unknown): void {
+  console.error(error);
+  dialog.showErrorBox('Siqraft', messageOf(error));
+  void closeServer().finally(() => {
+    app.quit();
+  });
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+
+import { openPathFromArgv, parseOpenPath } from './args.js';
+
+const ELECTRON = '/repo/node_modules/electron/dist/electron';
+const MAIN = '/repo/apps/desktop/dist/main.js';
+
+describe('parseOpenPath', () => {
+  it('returns undefined when there is no package argument', () => {
+    expect(parseOpenPath([ELECTRON, MAIN])).toBeUndefined();
+    expect(parseOpenPath([])).toBeUndefined();
+  });
+
+  it('finds a .siq argument after the Electron and app arguments', () => {
+    expect(parseOpenPath([ELECTRON, MAIN, '/tmp/My Pack.siq'])).toBe('/tmp/My Pack.siq');
+  });
+
+  it('accepts the extension in any case and returns the first match', () => {
+    expect(parseOpenPath([ELECTRON, MAIN, 'a.SIQ', 'b.siq'])).toBe('a.SIQ');
+  });
+
+  it('ignores switches, switch values and non-package arguments', () => {
+    expect(
+      parseOpenPath([ELECTRON, '--headless', MAIN, '--open=x.siq', 'notes.txt']),
+    ).toBeUndefined();
+  });
+});
+
+describe('openPathFromArgv', () => {
+  it('resolves a relative path against the working directory', () => {
+    expect(openPathFromArgv([ELECTRON, MAIN, 'fixtures/test.siq'], '/repo')).toBe(
+      '/repo/fixtures/test.siq',
+    );
+  });
+
+  it('keeps an absolute path unchanged', () => {
+    expect(openPathFromArgv([ELECTRON, MAIN, '/tmp/test.siq'], '/repo')).toBe('/tmp/test.siq');
+  });
+
+  it('returns undefined when the argv has no package', () => {
+    expect(openPathFromArgv([ELECTRON, MAIN], '/repo')).toBeUndefined();
+  });
+});
