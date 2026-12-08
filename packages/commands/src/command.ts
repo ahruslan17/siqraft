@@ -1,0 +1,97 @@
+import type { Issue } from '@siqraft/core';
+import type { z } from 'zod';
+
+import type { CommandBackend, MaybePromise } from './backend.js';
+import type { CreatedRefView, NodeRefView } from './refs.js';
+import type { CommandRegistry } from './registry.js';
+
+/**
+ * `["round", "add"]` becomes CLI `round add` and MCP `round_add`.
+ * A one-element name is a top-level CLI command.
+ */
+export type CommandName = readonly [string] | readonly [string, string];
+
+export interface CommandExample {
+  /** A runnable CLI invocation, for example `siqraft show r1.t1.q1 --file pack.siq`. */
+  readonly cli: string;
+  /** What the invocation should mean or show. */
+  readonly description: string;
+}
+
+/** CLI positional parameters, in order. Keys name schema fields. */
+export interface CommandPositional {
+  readonly key: string;
+  readonly description: string;
+}
+
+/** CLI flags that map to schema fields. */
+export interface CommandOption {
+  readonly key: string;
+  /** Commander flag string, for example `--depth <level>`. */
+  readonly flags: string;
+  readonly description: string;
+}
+
+/**
+ * How the shared definitions are exposed on the command line. Help generation
+ * and the MCP layer derive from the same definition, so this stays purely
+ * presentational.
+ */
+export interface CommandCli {
+  readonly positionals?: readonly CommandPositional[] | undefined;
+  readonly options?: readonly CommandOption[] | undefined;
+}
+
+/** Result shapes from docs/cli.md: reads, issues, static text and mutations. */
+export type CommandResult =
+  | { readonly kind: 'read'; readonly data: unknown }
+  | { readonly kind: 'issues'; readonly issues: readonly Issue[]; readonly data: unknown }
+  | { readonly kind: 'text'; readonly text: string; readonly data?: unknown }
+  | {
+      readonly kind: 'mutation';
+      readonly changed: readonly NodeRefView[];
+      readonly created?: CreatedRefView | undefined;
+      readonly issues: readonly Issue[];
+    };
+
+export interface CommandRunContext {
+  readonly registry: CommandRegistry;
+}
+
+/**
+ * One command described once and exposed by CLI, MCP and help (INV-K1).
+ * Mutations are thin wrappers that build one op or a batch from `core/ops`.
+ */
+export interface CommandDefinition<P = unknown> {
+  readonly name: CommandName;
+  /** One or two English sentences; used verbatim in help and MCP. */
+  readonly summary: string;
+  readonly params: z.ZodType<P>;
+  readonly examples: readonly CommandExample[];
+  /** True when the command changes the model and may write the file. */
+  readonly mutates: boolean;
+  /** False for `help`/`guide`: no target selection is needed. */
+  readonly requiresTarget?: boolean | undefined;
+  readonly liveOnly?: boolean | undefined;
+  readonly fileOnly?: boolean | undefined;
+  readonly cli?: CommandCli | undefined;
+  readonly run: (
+    backend: CommandBackend | undefined,
+    params: P,
+    context: CommandRunContext,
+  ) => MaybePromise<CommandResult>;
+}
+
+export function defineCommand<P>(definition: CommandDefinition<P>): CommandDefinition<P> {
+  return definition;
+}
+
+/** CLI spelling, for example `round add`. */
+export function commandCliName(definition: CommandDefinition<unknown>): string {
+  return definition.name.join(' ');
+}
+
+/** MCP tool spelling, for example `round_add`. */
+export function commandMcpName(definition: CommandDefinition<unknown>): string {
+  return definition.name.join('_');
+}

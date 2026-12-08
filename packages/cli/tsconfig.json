@@ -7,5 +7,10 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../mcp" }, { "path": "../server" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../commands" },
+    { "path": "../mcp" },
+    { "path": "../server" }
+  ]
 }

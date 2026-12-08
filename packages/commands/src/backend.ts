@@ -1,0 +1,246 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+import {
+  coreQueries,
+  createEmptyPackage,
+  createIdGenerator,
+  OpError,
+  QueryError,
+  readPackage,
+  validate,
+  writePackage,
+  type ContainerWarning,
+  type Issue,
+  type OpCall,
+  type Package,
+  type QueryCall,
+  type XmlWarning,
+} from '@siqraft/core';
+
+import { CommandError, notImplemented } from './errors.js';
+import { applyOpCalls } from './ops-transport.js';
+import { writePackageFile } from './package-file.js';
+import { describeChanged, describeCreated, type CreatedRefView, type NodeRefView } from './refs.js';
+import { nodeNotFound } from './target.js';
+
+export type MaybePromise<T> = T | Promise<T>;
+
+/** Result of one mutation in the contract shape from docs/cli.md. */
+export interface ApplyReport {
+  readonly changed: readonly NodeRefView[];
+  readonly created?: CreatedRefView;
+  /** Problems introduced by this call; earlier problems are not repeated. */
+  readonly issues: readonly Issue[];
+}
+
+/**
+ * Everything a command needs from a document, independent of where it lives.
+ * Live implementations land in K06; media methods in K04.
+ */
+export interface CommandBackend {
+  /** Current in-memory model; commands resolve refs against it. */
+  readonly pkg: Package;
+  apply(call: OpCall | readonly OpCall[]): MaybePromise<ApplyReport>;
+  query(call: QueryCall): MaybePromise<unknown>;
+  validate(): MaybePromise<Issue[]>;
+  history(): never;
+  save(): never;
+  mediaGet(): never;
+}
+
+export interface FileBackendOptions {
+  readonly file: string;
+  /** Directory that relative media paths are resolved against. */
+  readonly baseDir?: string;
+  /** Allow a missing file: the document starts as an empty package in memory. */
+  readonly create?: boolean;
+  /** Do not write when validation finds errors. */
+  readonly strict?: boolean;
+  /** Apply in memory and report, but never write the file. */
+  readonly dryRun?: boolean;
+}
+
+function issueKey(issue: Issue): string {
+  return `${issue.code}\u0000${issue.path}\u0000${JSON.stringify(issue.params)}`;
+}
+
+function newIssues(before: readonly Issue[], after: readonly Issue[]): Issue[] {
+  const known = new Set(before.map(issueKey));
+  return after.filter((issue) => !known.has(issueKey(issue)));
+}
+
+function refOfCall(call: QueryCall): string | undefined {
+  if (typeof call.params !== 'object' || call.params === null) {
+    return undefined;
+  }
+  const params = call.params as Record<string, unknown>;
+  for (const key of ['node', 'under']) {
+    const value = params[key];
+    if (typeof value === 'object' && value !== null) {
+      const record = value as Record<string, unknown>;
+      if (typeof record['id'] === 'string') {
+        return `#${record['id']}`;
+      }
+      if (typeof record['path'] === 'string') {
+        return record['path'];
+      }
+    }
+  }
+  return undefined;
+}
+
+function splitWarnings(warnings: readonly (ContainerWarning | XmlWarning)[]): {
+  containerWarnings: ContainerWarning[];
+  xmlWarnings: XmlWarning[];
+} {
+  const containerWarnings: ContainerWarning[] = [];
+  const xmlWarnings: XmlWarning[] = [];
+  for (const warning of warnings) {
+    if ('entry' in warning) {
+      containerWarnings.push(warning);
+    } else {
+      xmlWarnings.push(warning);
+    }
+  }
+  return { containerWarnings, xmlWarnings };
+}
+
+/**
+ * Backend over one `.siq` file. Reads run against the in-memory model; a
+ * mutation writes the file atomically unless `--dry-run` is set or `--strict`
+ * is set and validation found errors.
+ */
+export class FileBackend implements CommandBackend {
+  private model: Package;
+  private warnings: readonly (ContainerWarning | XmlWarning)[];
+  private packageBytes: number | undefined;
+  private readonly file: string;
+  private readonly baseDir: string;
+  private readonly strict: boolean;
+  private readonly dryRun: boolean;
+
+  private constructor(
+    pkg: Package,
+    file: string,
+    warnings: readonly (ContainerWarning | XmlWarning)[],
+    packageBytes: number | undefined,
+    options: FileBackendOptions,
+  ) {
+    this.model = pkg;
+    this.file = file;
+    this.warnings = warnings;
+    this.packageBytes = packageBytes;
+    this.baseDir = options.baseDir ?? process.cwd();
+    this.strict = options.strict === true;
+    this.dryRun = options.dryRun === true;
+  }
+
+  static open(options: FileBackendOptions): FileBackend {
+    if (!existsSync(options.file)) {
+      if (options.create !== true) {
+        // Let readFileSync report ENOENT so the CLI maps it to `io.ENOENT`.
+        readFileSync(options.file);
+      }
+      const name = basename(options.file).replace(/\.siq$/iu, '') || 'package';
+      const pkg = createEmptyPackage(createIdGenerator(), name);
+      return new FileBackend(pkg, options.file, [], undefined, options);
+    }
+
+    const bytes = readFileSync(options.file);
+    const { package: pkg, warnings } = readPackage(bytes);
+    return new FileBackend(pkg, options.file, warnings, bytes.byteLength, options);
+  }
+
+  get pkg(): Package {
+    return this.model;
+  }
+
+  apply(call: OpCall | readonly OpCall[]): ApplyReport {
+    const calls = Array.isArray(call) ? call : [call as OpCall];
+    const before = this.issues();
+    const pkgBefore = this.model;
+
+    let applied;
+    try {
+      applied = applyOpCalls(pkgBefore, calls, { baseDir: this.baseDir });
+    } catch (error) {
+      if (error instanceof OpError) {
+        throw new CommandError(error.code, error.message, {
+          hint: 'Run `siqraft ops` to inspect the operation parameters.',
+          see: 'siqraft help',
+        });
+      }
+      throw error;
+    }
+
+    this.model = applied.pkg;
+    const after = this.issues();
+    const changed = applied.results.flatMap((result) =>
+      describeChanged(pkgBefore, this.pkg, result.changed),
+    );
+    const created = applied.results.reduce<CreatedRefView | undefined>(
+      (last, result) => describeCreated(result.created, pkgBefore, this.pkg) ?? last,
+      undefined,
+    );
+
+    const errors = after.filter((issue) => issue.severity === 'error');
+    const shouldWrite = !this.dryRun && !(this.strict && errors.length > 0);
+    if (shouldWrite && calls.length > 0) {
+      writePackageFile(this.file, this.pkg);
+      this.packageBytes = writePackage(this.pkg).byteLength;
+      // The archive was rewritten by core; stale read warnings no longer apply.
+      this.warnings = [];
+    }
+
+    const report: ApplyReport = {
+      changed,
+      issues: newIssues(before, after),
+    };
+    return created === undefined ? report : { ...report, created };
+  }
+
+  query(call: QueryCall): unknown {
+    try {
+      return coreQueries.run(this.pkg, call);
+    } catch (error) {
+      if (error instanceof QueryError && error.code === 'node.notFound') {
+        const ref = refOfCall(call);
+        if (ref !== undefined) {
+          throw nodeNotFound(this.pkg, ref);
+        }
+      }
+      throw error;
+    }
+  }
+
+  validate(): Issue[] {
+    const { containerWarnings, xmlWarnings } = splitWarnings(this.warnings);
+    return validate(this.pkg, {
+      ...(this.packageBytes === undefined ? {} : { packageBytes: this.packageBytes }),
+      containerWarnings,
+      xmlWarnings,
+    });
+  }
+
+  history(): never {
+    throw notImplemented('The history log', 'K06');
+  }
+
+  save(): never {
+    throw notImplemented('Saving through the command backend', 'K06');
+  }
+
+  mediaGet(): never {
+    throw notImplemented('Binary media download', 'K04');
+  }
+
+  private issues(): Issue[] {
+    const { containerWarnings, xmlWarnings } = splitWarnings(this.warnings);
+    return validate(this.pkg, {
+      ...(this.packageBytes === undefined ? {} : { packageBytes: this.packageBytes }),
+      containerWarnings,
+      xmlWarnings,
+    });
+  }
+}
