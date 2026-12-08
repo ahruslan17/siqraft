@@ -1,17 +1,21 @@
 # Siqraft
 
+[English](README.en.md)
+
 [![CI](https://github.com/ahruslan17/siqraft/actions/workflows/ci.yml/badge.svg)](https://github.com/ahruslan17/siqraft/actions/workflows/ci.yml)
 
-Редактор пакетов вопросов для SIGame (`.siq`) с ИИ-агентом в чате.
+Редактор пакетов вопросов для SIGame (`.siq`) с ИИ-агентом в чате. Пакет можно
+собирать руками или поручить рутину агенту: «сделай тему про Прагу на пять
+вопросов», «проверь ответы», «найди дубли».
 
-- Собирайте пакет руками или поручайте агенту: «сделай тему на 5 вопросов», «проверь ответы».
-- Подключайте своего агента: Claude Code, OpenCode, Gemini CLI и другие с поддержкой ACP.
-  Подписка или API-ключ — как настроен ваш агент.
+![Главный экран: дерево пакета, редактор вопроса и чат с ходом агента](docs/screenshot-main.png)
+
+- Дерево раундов, тем и вопросов, редакторы содержимого и медиа.
+- Валидатор формата и ограничений SIGame до сохранения.
+- Подключайте своего агента: Claude Code, OpenCode, Gemini CLI и другие с
+  поддержкой ACP. Подписка или API-ключ — как настроен ваш агент.
 - CLI и MCP-сервер: агент в терминале собирает пакеты без интерфейса.
 - Браузерный интерфейс; приложения для Linux (Ubuntu) и Windows.
-
-Статус: проектирование. Документы: [спецификация](docs/spec.md),
-[архитектура](docs/architecture.md), [инварианты](docs/invariants.md), [план](docs/plan.md).
 
 Siqraft — независимый проект, не связанный с авторами SIGame и SIQuester.
 Совместимость с форматом проверяется эталонной библиотекой SIPackages (MIT).
@@ -64,14 +68,80 @@ sudo apparmor_parser -r /etc/apparmor.d/siqraft
 Запуск с `--no-sandbox` остаётся крайним средством: по умолчанию приложение песочницу
 не отключает, а AppRun добавляет флаг сам, только если user namespaces недоступны.
 
-### Сборка пакетов
+Сборка для Windows появится после первого релиза для Ubuntu.
+
+## Агенты
+
+Агент подключается из чата в приложении или из конфигурации своего CLI. Siqraft
+не хранит и не читает ключи и подписки: авторизацию держит сам агент.
+
+- Claude Code — `.mcp.json` в корне проекта.
+- OpenCode — `opencode.json`.
+- Codex CLI — `~/.codex/config.toml` или `.codex/config.toml`.
+- Gemini CLI — `.gemini/settings.json` или `~/.gemini/settings.json`.
+
+Готовые конфиги и требования к путям: [docs/agents/headless.md](docs/agents/headless.md).
+
+## Headless
+
+Сервер MCP работает по stdio и держит `.siq` в памяти до вызова `save`:
+
+```sh
+siqraft mcp --file /absolute/path/to/pack.siq
+```
+
+Флаг `--create` создаёт пустой пакет, если файла ещё нет. Инструменты `op_*`,
+`get_tree`, `validate` и `save` доступны любому MCP-клиенту; подробности и
+пример задания агенту — в [docs/agents/headless.md](docs/agents/headless.md).
+
+## Совместимость с SIGame
+
+Совместимость проверяется на трёх уровнях:
+
+1. **Файл.** Пакет, записанный Siqraft, читает эталонная библиотека SIPackages
+   (C#, MIT) без ошибок, а дамп совпадает с нашим.
+2. **Игра.** Движок SIGame (`SIEngine` из того же репозитория) проходит пакет от
+   первого вопроса до финала без ошибок.
+3. **Живая игра.** Перед релизом владелец открывает эталонные пакеты в SIGame и
+   SIGame Online по чек-листу.
+
+Оракулы запускаются командами `make oracle` и `make oracle-play-smoke`. Формат
+описан в [docs/format/](docs/format/), продуктовые ограничения — в
+[docs/spec.md](docs/spec.md).
+
+## Сборка из исходников
+
+Нужны Node.js 22 и npm. Зависимости ставятся из корня репозитория.
 
 ```sh
 npm ci
-npm run dist:linux        # или make dist-linux
+make check        # lint, tsc -b, depcruise, unit
+make fmt-check
+make licenses     # лицензии production-зависимостей
+npm run dist:linux
 ```
 
-Результат — `dist/siqraft_<версия>_amd64.deb` и `dist/Siqraft-<версия>.AppImage`.
-Иконки (16–512 px) генерируются из `design/icon.svg`, приложение собирается из
-`apps/web/dist` и `packages/*/dist`; версия берётся из корневого `package.json`.
+`make licenses` пишет `apps/desktop/build/THIRD_PARTY_NOTICES.txt` и
+`apps/web/public/third-party.txt`. Сборка падает, если лицензия зависимости
+неизвестна или входит в список копилефт-лицензий.
 
+Результат `npm run dist:linux` — `dist/siqraft_<версия>_amd64.deb` и
+`dist/Siqraft-<версия>.AppImage`. Иконки (16–512 px) генерируются из
+`design/icon.svg`, приложение собирается из `apps/web/dist` и `packages/*/dist`;
+версия берётся из корневого `package.json`.
+
+Разработка: `make install`, `npm run dev -w @siqraft/desktop`. Локальный режим в
+браузере: `npm run siqraft -- serve`.
+
+## О программе
+
+Окно «О программе» показывает версию, коммит, ссылки, лицензии сторонних
+компонентов и пути к данным и логам агентов.
+
+![Окно «О программе»](docs/about.png)
+
+## Лицензия
+
+Siqraft распространяется по лицензии MIT, см. [LICENSE](LICENSE). Лицензии
+сторонних компонентов перечислены в `apps/web/public/third-party.txt` и в окне
+«О программе».

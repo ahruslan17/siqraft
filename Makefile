@@ -14,7 +14,7 @@ L05_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/L05
 L05_PACKAGE ?= $(L05_ARTIFACTS_DIR)/siqraft-smoke.siq
 L05_REPORT ?= $(L05_ARTIFACTS_DIR)/report.md
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop
+.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop
 
 install:
 	$(NPM) ci
@@ -38,6 +38,11 @@ fmt:
 
 fmt-check:
 	$(NPM) run fmt:check
+
+# P05/INV-R3: production dependency licenses for the desktop package and the
+# static web build. Fails on unknown or copyleft licenses.
+licenses:
+	$(NODE) scripts/licenses.mjs
 
 dist-linux:
 	$(NPM) run dist:linux
