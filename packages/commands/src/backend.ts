@@ -34,6 +34,8 @@ export interface ApplyReport {
   readonly created?: CreatedRefView;
   /** Problems introduced by this call; earlier problems are not repeated. */
   readonly issues: readonly Issue[];
+  /** True when the call only touched the local snapshot (`--dry-run`). */
+  readonly dryRun?: boolean;
 }
 
 /** Bytes and final name of one media file to install. */
@@ -90,6 +92,8 @@ export interface HistoryReport {
 export interface CommandBackend {
   /** Current in-memory model; commands resolve refs against it. */
   readonly pkg: Package;
+  /** True when mutations are applied to a local copy and never sent. */
+  readonly dryRun?: boolean;
   apply(call: OpCall | readonly OpCall[]): MaybePromise<ApplyReport>;
   query(call: QueryCall): MaybePromise<unknown>;
   /** Validate the current model, or one explicit transaction state (`apply`). */
@@ -195,7 +199,7 @@ export class FileBackend implements CommandBackend {
   private readonly file: string;
   private readonly baseDir: string;
   private readonly strict: boolean;
-  private readonly dryRun: boolean;
+  private readonly dryRunMode: boolean;
 
   private constructor(
     pkg: Package,
@@ -210,7 +214,7 @@ export class FileBackend implements CommandBackend {
     this.packageBytes = packageBytes;
     this.baseDir = options.baseDir ?? process.cwd();
     this.strict = options.strict === true;
-    this.dryRun = options.dryRun === true;
+    this.dryRunMode = options.dryRun === true;
   }
 
   static open(options: FileBackendOptions): FileBackend {
@@ -231,6 +235,10 @@ export class FileBackend implements CommandBackend {
 
   get pkg(): Package {
     return this.model;
+  }
+
+  get dryRun(): boolean {
+    return this.dryRunMode;
   }
 
   apply(call: OpCall | readonly OpCall[]): ApplyReport {
@@ -259,7 +267,7 @@ export class FileBackend implements CommandBackend {
     );
 
     const errors = after.filter((issue) => issue.severity === 'error');
-    const shouldWrite = !this.dryRun && !(this.strict && errors.length > 0);
+    const shouldWrite = !this.dryRunMode && !(this.strict && errors.length > 0);
     if (shouldWrite && calls.length > 0) {
       writePackageFile(this.file, this.pkg);
       this.packageBytes = writePackage(this.pkg).byteLength;
@@ -326,19 +334,19 @@ export class FileBackend implements CommandBackend {
     if (errors.length > 0 && options.allowErrors !== true) {
       return { path: target, saved: false, issues };
     }
-    if (!this.dryRun) {
+    if (!this.dryRunMode) {
       writePackageFile(target, this.pkg);
       this.packageBytes = writePackage(this.pkg).byteLength;
       this.warnings = [];
     }
-    return { path: target, saved: !this.dryRun, issues };
+    return { path: target, saved: !this.dryRunMode, issues };
   }
 
   commit(pkg: Package, calls?: readonly OpCall[]): void {
     void calls;
     const blocked = this.strict && this.validate(pkg).some((issue) => issue.severity === 'error');
     this.model = pkg;
-    if (this.dryRun || blocked) {
+    if (this.dryRunMode || blocked) {
       return;
     }
     writePackageFile(this.file, pkg);

@@ -1,5 +1,7 @@
 import {
   MEDIA_CATEGORIES,
+  OpError,
+  validate,
   type Issue,
   type MediaCategory,
   type MediaEntry,
@@ -9,19 +11,23 @@ import {
   type QueryCall,
 } from '@siqraft/core';
 
-import type {
-  ApplyReport,
-  CommandBackend,
-  HistoryEntryView,
-  HistoryQuery,
-  HistoryReport,
-  MediaAddInput,
-  MediaGetInput,
-  SaveInput,
-  SaveReport,
+import {
+  newIssues,
+  translateOpError,
+  type ApplyReport,
+  type CommandBackend,
+  type HistoryEntryView,
+  type HistoryQuery,
+  type HistoryReport,
+  type MediaAddInput,
+  type MediaGetInput,
+  type SaveInput,
+  type SaveReport,
 } from './backend.js';
 import { CommandError } from './errors.js';
 import { requestBridge } from './bridge-client.js';
+import { describeChanged, describeCreated, type CreatedRefView } from './refs.js';
+import { applyOpCalls } from './ops-transport.js';
 import {
   BridgeCallError,
   type BridgeApplyReport,
@@ -38,6 +44,16 @@ export interface LiveCommandBackendOptions {
   readonly endpoint: string;
   /** `SIQRAFT_TOKEN`: token issued by the server for this agent session. */
   readonly token: string;
+  /** Apply mutations to the local snapshot and never send them (docs/cli.md). */
+  readonly dryRun?: boolean;
+  /** Refuse a mutation that introduces validation errors, without sending it. */
+  readonly strict?: boolean;
+}
+
+interface SimulatedMutation {
+  readonly pkg: Package;
+  readonly report: ApplyReport;
+  readonly errors: number;
 }
 
 const SAVE_HINT = 'Ask the user to confirm the save in the app, then retry.';
@@ -127,8 +143,22 @@ export class LiveCommandBackend implements CommandBackend {
     return this.model;
   }
 
+  get dryRun(): boolean {
+    return this.options.dryRun === true;
+  }
+
   async apply(call: OpCall | readonly OpCall[]): Promise<ApplyReport> {
     const calls = Array.isArray(call) ? call : [call as OpCall];
+
+    if (this.dryRun || this.options.strict === true) {
+      const simulated = this.simulate(calls);
+      this.refuseErrors(simulated);
+      if (this.dryRun) {
+        this.model = simulated.pkg;
+        return { ...simulated.report, dryRun: true };
+      }
+    }
+
     const report =
       calls.length === 1
         ? await request<BridgeApplyReport>(this.options, 'apply', wireOpCalls(calls)[0])
@@ -143,8 +173,8 @@ export class LiveCommandBackend implements CommandBackend {
     return request<unknown>(this.options, 'query', call);
   }
 
-  async validate(): Promise<Issue[]> {
-    return request<Issue[]>(this.options, 'validate', {});
+  validate(pkg: Package = this.model): Issue[] {
+    return validate(pkg);
   }
 
   async history(options: HistoryQuery = {}): Promise<readonly HistoryEntryView[]> {
@@ -156,18 +186,29 @@ export class LiveCommandBackend implements CommandBackend {
   }
 
   async undo(): Promise<HistoryReport | undefined> {
+    this.refuseJournalDryRun();
     return this.step('undo', {});
   }
 
   async redo(): Promise<HistoryReport | undefined> {
+    this.refuseJournalDryRun();
     return this.step('redo', {});
   }
 
   async revert(group: string): Promise<HistoryReport | undefined> {
+    this.refuseJournalDryRun();
     return this.step('revert', { group });
   }
 
   async save(options: SaveInput = {}): Promise<SaveReport> {
+    if (this.dryRun) {
+      return {
+        path: options.path ?? 'live',
+        saved: false,
+        issues: this.validate(),
+      };
+    }
+
     let report: BridgeSaveReport;
     try {
       report = await request<BridgeSaveReport>(this.options, 'save', {
@@ -176,7 +217,7 @@ export class LiveCommandBackend implements CommandBackend {
       });
     } catch (error) {
       if (error instanceof CommandError && error.code === 'doc.hasErrors') {
-        const issues = await this.validate();
+        const issues = this.validate();
         return { path: options.path ?? '', saved: false, issues };
       }
       throw error;
@@ -203,12 +244,90 @@ export class LiveCommandBackend implements CommandBackend {
     return new Uint8Array(Buffer.from(bytes, 'base64'));
   }
 
-  async commit(_pkg: Package, calls: readonly OpCall[] = []): Promise<void> {
+  async commit(pkg: Package, calls: readonly OpCall[] = []): Promise<void> {
+    if (this.dryRun) {
+      this.model = pkg;
+      return;
+    }
     if (calls.length === 0) {
       return;
     }
+    if (this.options.strict === true) {
+      this.refuseErrors(this.simulate(calls));
+    }
     await request<BridgeApplyReport>(this.options, 'applyMany', { calls: wireOpCalls(calls) });
     await this.refresh();
+  }
+
+  /**
+   * Applies calls to the local snapshot only. The result mirrors a backend
+   * report, so `--dry-run` and `--strict` never reach the bridge.
+   */
+  private simulate(calls: readonly OpCall[]): SimulatedMutation {
+    const before = this.model;
+    const beforeIssues = validate(before);
+    let applied;
+    try {
+      applied = applyOpCalls(before, calls, { baseDir: process.cwd() });
+    } catch (error) {
+      if (error instanceof OpError) {
+        throw translateOpError(before, error);
+      }
+      throw error;
+    }
+
+    const after = applied.pkg;
+    const issues = newIssues(beforeIssues, validate(after));
+    const changed = applied.results.flatMap((result) =>
+      describeChanged(before, after, result.changed),
+    );
+    const created = applied.results.reduce<CreatedRefView | undefined>(
+      (last, result) => describeCreated(result.created, before, after) ?? last,
+      undefined,
+    );
+    const report: ApplyReport = {
+      changed,
+      ...(created === undefined ? {} : { created }),
+      issues,
+    };
+    return {
+      pkg: after,
+      report,
+      errors: issues.filter((issue) => issue.severity === 'error').length,
+    };
+  }
+
+  /** `--strict`: refuse the mutation before anything is sent. */
+  private refuseErrors(simulated: SimulatedMutation): void {
+    if (this.options.strict !== true || simulated.errors === 0) {
+      return;
+    }
+    const first = simulated.report.issues.find((issue) => issue.severity === 'error');
+    throw new CommandError(
+      'validation.errors',
+      `The command would introduce ${String(simulated.errors)} validation error(s); nothing was changed.`,
+      {
+        hint:
+          first === undefined
+            ? 'Fix the package before applying the command.'
+            : `${first.path}: ${first.code}. Run \`siqraft validate\` for the full list.`,
+        see: 'siqraft help validate',
+      },
+    );
+  }
+
+  private refuseJournalDryRun(): void {
+    if (!this.dryRun) {
+      return;
+    }
+    throw new CommandError(
+      'dryRun.unsupported',
+      '`--dry-run` cannot preview undo, redo or revert: the journal lives on the server.',
+      {
+        hint: 'Run `history` to inspect the journal, then repeat the command without --dry-run.',
+        see: 'siqraft help history',
+      },
+    );
   }
 
   /** `undo`/`redo`/`revert` share one result shape and one refresh. */
@@ -221,7 +340,7 @@ export class LiveCommandBackend implements CommandBackend {
       return undefined;
     }
     await this.refresh();
-    return { seq: change.seq, changed: change.changed, issues: await this.validate() };
+    return { seq: change.seq, changed: change.changed, issues: this.validate() };
   }
 
   private async refresh(): Promise<void> {

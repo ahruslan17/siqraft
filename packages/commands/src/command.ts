@@ -85,6 +85,8 @@ export type CommandResult =
       readonly issues: readonly Issue[];
       /** Per-step reports for `apply`; single commands omit this. */
       readonly steps?: readonly MutationStepReport[] | undefined;
+      /** True when nothing was sent to the live document (`--dry-run`). */
+      readonly dryRun?: boolean | undefined;
       /** Optional next step for the agent; not part of the machine contract. */
       readonly hint?: string | undefined;
     };

@@ -102,6 +102,7 @@ export function outputResult(
           changed: result.changed,
           ...(result.created === undefined ? {} : { created: result.created }),
           ...(result.steps === undefined ? {} : { steps: result.steps }),
+          ...(result.dryRun === true ? { dryRun: true } : {}),
           issues: result.issues,
         });
         return 0;
@@ -163,15 +164,16 @@ function formatMutation(result: Extract<CommandResult, { kind: 'mutation' }>): s
       ? 'No new issues.'
       : `New issues: ${String(result.issues.length)}; run validate for details.`;
 
+  const dryRun = result.dryRun === true ? ['Dry run: nothing was written.'] : [];
   if (result.steps === undefined || result.steps.length === 0) {
-    return [...parts, issues].join(' ');
+    return [...parts, ...dryRun, issues].join(' ');
   }
 
   const steps = ['Steps:'];
   for (const [index, step] of result.steps.entries()) {
     steps.push(`  ${String(index + 1)}. ${step.cmd} → ${stepLabel(step)}`);
   }
-  return [parts.join(' '), ...steps, issues].join('\n');
+  return [parts.join(' '), ...dryRun, ...steps, issues].join('\n');
 }
 
 export function missingArgument(name: string): CliError {

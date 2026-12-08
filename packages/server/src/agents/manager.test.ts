@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { SpawnOptions } from 'node:child_process';
 import type * as acp from '@agentclientprotocol/sdk';
 import { coreQueries, writePackage, type TreeNode } from '@siqraft/core';
+import { requestBridge } from '@siqraft/mcp';
 import spawn from 'cross-spawn';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -327,6 +328,68 @@ describe('AgentManager', () => {
       .map((record) => record.params as { update: { sessionUpdate: string } })
       .filter((record) => record.update.sessionUpdate === 'agent_message_chunk');
     expect(said).toHaveLength(0);
+  });
+
+  it('turns a bridge save into an agent.permission dialog and saves after allow', async () => {
+    const harness = await startHarness();
+    const sessionId = await harness.manager.start(harness.docId);
+    const endpoint = harness.bridge.endpoint;
+    if (endpoint === undefined) {
+      throw new Error('Bridge did not start');
+    }
+    const token = harness.bridge.issueToken(sessionId, harness.docId);
+    const target = join(harness.directory, 'save.siq');
+
+    const saving = requestBridge({ endpoint, token }, 'save', { path: target, allowErrors: true });
+    await waitFor(() => permissionEvents(harness).length === 1);
+    const permission = harness.events.find((record) => record.event === 'agent.permission')
+      ?.params as {
+      requestId: string;
+      options: Array<{ optionId: string; kind: string }>;
+    };
+    expect(permission.options.map((option) => option.optionId)).toEqual([
+      'save-allow',
+      'save-deny',
+    ]);
+    expect(permission.options.map((option) => option.kind)).toEqual(['allow_once', 'reject_once']);
+
+    harness.manager.answerPermission(sessionId, permission.requestId, {
+      outcome: 'selected',
+      optionId: 'save-allow',
+    });
+    await expect(saving).resolves.toMatchObject({ path: target, saved: true });
+    expect((await stat(target)).isFile()).toBe(true);
+
+    await harness.manager.stop(sessionId);
+  });
+
+  it.each([
+    ['deny', 'save-deny'],
+    ['timeout', undefined],
+  ])('refuses save on %s with save.denied', async (_label, optionId) => {
+    const harness = await startHarness(50);
+    const sessionId = await harness.manager.start(harness.docId);
+    const endpoint = harness.bridge.endpoint;
+    if (endpoint === undefined) {
+      throw new Error('Bridge did not start');
+    }
+    const token = harness.bridge.issueToken(sessionId, harness.docId);
+    const target = join(harness.directory, 'denied.siq');
+
+    const saving = requestBridge({ endpoint, token }, 'save', { path: target, allowErrors: true });
+    await waitFor(() => permissionEvents(harness).length === 1);
+    if (optionId !== undefined) {
+      const permission = harness.events.find((record) => record.event === 'agent.permission')
+        ?.params as { requestId: string };
+      harness.manager.answerPermission(sessionId, permission.requestId, {
+        outcome: 'selected',
+        optionId,
+      });
+    }
+
+    await expect(saving).rejects.toMatchObject({ code: 'save.denied' });
+    await expect(stat(target)).rejects.toThrow();
+    await harness.manager.stop(sessionId);
   });
 
   it('continues the turn when the UI allows the permission request', async () => {

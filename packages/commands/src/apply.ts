@@ -123,6 +123,10 @@ class TransactionBackend implements CommandBackend {
     return this.model;
   }
 
+  get dryRun(): boolean {
+    return this.inner.dryRun === true;
+  }
+
   async apply(call: OpCall | readonly OpCall[]): Promise<ApplyReport> {
     const calls: readonly OpCall[] = Array.isArray(call)
       ? (call as readonly OpCall[])
@@ -498,6 +502,7 @@ export const applyCommand = defineCommand({
       ...(created === undefined ? {} : { created }),
       issues,
       steps: reports,
+      ...(backend.dryRun === true ? { dryRun: true } : {}),
       hint: `${String(reports.length)} steps applied as one transaction.`,
     };
     return response;

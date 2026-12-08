@@ -181,10 +181,71 @@ describe('CLI live target from the environment', () => {
     expect(history.code).toBe(0);
     expect(JSON.parse(history.stdout)).toHaveLength(1);
 
+    const preview = await runCli(['round', 'add', 'Preview', '--dry-run', '--json'], env);
+    expect(preview.code).toBe(0);
+    expect(JSON.parse(preview.stdout)).toMatchObject({ dryRun: true, created: { path: 'r2' } });
+    const afterPreview = await runCli(['history', '--json'], env);
+    expect(JSON.parse(afterPreview.stdout)).toHaveLength(1);
+
     const denied = await runCli(['save', '--as', join(live.directory, 'cli.siq'), '--json'], env);
     expect(denied.code).toBe(2);
     expect(JSON.parse(denied.stdout)).toMatchObject({ error: { code: 'save.denied' } });
     expect(existsSync(join(live.directory, 'cli.siq'))).toBe(false);
+  });
+});
+
+describe('live --dry-run and --strict', () => {
+  async function secondBackend(
+    live: LiveHarness,
+    options: { readonly dryRun?: boolean; readonly strict?: boolean } = {},
+  ): Promise<LiveCommandBackend> {
+    const endpoint = live.bridge.endpoint;
+    if (endpoint === undefined) {
+      throw new Error('Bridge did not start');
+    }
+    return LiveCommandBackend.open({
+      endpoint,
+      token: live.bridge.issueToken('test', live.docId),
+      ...options,
+    });
+  }
+
+  it('--dry-run applies to the local snapshot and leaves the live document untouched', async () => {
+    const live = await startLive();
+    const dry = await secondBackend(live, { dryRun: true });
+
+    const result = await run(dry, 'round add', { name: 'Preview round' });
+    expect(result.kind).toBe('mutation');
+    expect((result as { dryRun?: boolean }).dryRun).toBe(true);
+    expect(dry.pkg.rounds.map((round) => round.name)).toEqual(['Preview round']);
+
+    const handle = live.documents.get(live.docId);
+    expect(handle?.doc.pkg.rounds).toEqual([]);
+    const history = await run(await secondBackend(live), 'history');
+    expect((history as { data: HistoryEntryView[] }).data).toEqual([]);
+  });
+
+  it('--strict refuses a mutation that adds errors and sends a valid one', async () => {
+    const live = await startLive();
+    await run(live.backend, 'round add', { name: 'Round One' });
+    await run(live.backend, 'theme add', { round: 'r1', name: 'Theme A' });
+    await run(live.backend, 'question add', {
+      theme: 'r1.t1',
+      text: 'Question?',
+      answers: ['Answer'],
+      price: 10,
+    });
+
+    const strict = await secondBackend(live, { strict: true });
+    await expect(run(strict, 'theme remove', { ref: 'r1.t1' })).rejects.toMatchObject({
+      code: 'validation.errors',
+    });
+    const handle = live.documents.get(live.docId);
+    expect(handle?.doc.pkg.rounds[0]?.themes.map((theme) => theme.name)).toEqual(['Theme A']);
+
+    const renamed = await run(strict, 'theme rename', { ref: 'r1.t1', name: 'Renamed' });
+    expect(renamed.kind).toBe('mutation');
+    expect(handle?.doc.pkg.rounds[0]?.themes.map((theme) => theme.name)).toEqual(['Renamed']);
   });
 });
 

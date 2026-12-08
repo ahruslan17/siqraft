@@ -61,7 +61,12 @@ async function openBackend(command: Command): Promise<CommandBackend> {
         see: 'siqraft help',
       });
     }
-    return LiveCommandBackend.open({ endpoint: live, token });
+    return LiveCommandBackend.open({
+      endpoint: live,
+      token,
+      ...(options.dryRun === true ? { dryRun: true } : {}),
+      ...(options.strict === true ? { strict: true } : {}),
+    });
   }
 
   if (file === undefined) {
