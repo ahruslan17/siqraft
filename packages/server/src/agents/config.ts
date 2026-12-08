@@ -62,6 +62,15 @@ const PLUGINS = [
 
 const ALLOWED_ACTIONS = ['siqraft_*', 'webfetch', 'websearch', 'skill'];
 
+/**
+ * Policy resources are matched against `<tool>:<input>` (H09). The bare tool
+ * names used by `permissions` never match a `tool.use` statement, which is why
+ * `skill`, `webfetch` and `websearch` were denied by the catch-all rule.
+ * `siqraft_*` already covers `<tool>:<input>` because its wildcard matches the
+ * whole string, including the colon.
+ */
+const ALLOWED_POLICY_RESOURCES = ['siqraft_*', 'webfetch:*', 'websearch:*', 'skill:*'];
+
 function permissions(): unknown[] {
   return [
     { action: '*', resource: '*', effect: 'deny' },
@@ -72,9 +81,9 @@ function permissions(): unknown[] {
 function policies(): unknown[] {
   return [
     { action: 'tool.use', resource: '*', effect: 'deny' },
-    ...ALLOWED_ACTIONS.map((action) => ({
+    ...ALLOWED_POLICY_RESOURCES.map((resource) => ({
       action: 'tool.use',
-      resource: action,
+      resource,
       effect: 'allow',
     })),
   ];
