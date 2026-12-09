@@ -4,6 +4,7 @@ import { useT } from '../i18n/index.js';
 import type { RecoveryInfo, RecoveryOutcome } from '../store/store.js';
 import ui from '../styles/ui.module.css';
 import { Icon } from './Icon.js';
+import { formatRecoveryTime, recoveryChanges } from './recovery-format.js';
 import styles from './RecoveryBanner.module.css';
 
 export interface RecoveryBannerProps {
@@ -36,11 +37,6 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
   const setMode = (docId: string, mode: RowMode): void => {
     setModes((current) => ({ ...current, [docId]: mode }));
   };
-
-  const timeFormat = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  });
 
   const restore = async (docId: string, overwrite: boolean): Promise<void> => {
     setBusyId(docId);
@@ -81,15 +77,21 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
         {recoveries.map((entry) => {
           const mode = modeOf(entry.docId);
           const busy = busyId === entry.docId;
-          const updated = new Date(entry.updatedAt);
-          const time = Number.isNaN(updated.getTime())
-            ? entry.updatedAt
-            : timeFormat.format(updated);
+          const name = entry.name.trim() === '' ? t('untitledPack') : entry.name;
+          const time = formatRecoveryTime(
+            entry.updatedAt,
+            t('recoveryToday'),
+            t('recoveryYesterday'),
+          );
 
           return (
             <li key={entry.docId} className={styles.item} data-testid="recovery-item">
               <span className={styles.text}>
-                {t('recoveryItem', { name: entry.name, ops: entry.ops, time })}
+                {t('recoveryItem', {
+                  name,
+                  changes: recoveryChanges(t, lang, entry.ops),
+                  time,
+                })}
               </span>
 
               {mode.kind === 'idle' ? (
@@ -105,7 +107,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   </button>
                   <button
                     type="button"
-                    className={`${ui.btnSmall} ${ui.btnDanger}`}
+                    className={ui.btnSmall}
                     disabled={busy}
                     data-testid="recovery-discard"
                     onClick={() => setMode(entry.docId, { kind: 'discard' })}
@@ -117,9 +119,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
 
               {mode.kind === 'discard' ? (
                 <span className={styles.actions}>
-                  <span className={styles.confirm}>
-                    {t('recoveryDiscardConfirm', { name: entry.name })}
-                  </span>
+                  <span className={styles.confirm}>{t('recoveryDiscardConfirm', { name })}</span>
                   <button
                     type="button"
                     className={`${ui.btnSmall} ${ui.btnDanger}`}

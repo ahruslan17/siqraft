@@ -8,7 +8,12 @@ export const ru = {
   unsaved: 'не сохранено',
 
   recoveryTitle: 'Найдены несохранённые изменения',
-  recoveryItem: 'Найдены несохранённые изменения: {name} · {ops} правок · {time}',
+  recoveryItem: '{name} · {changes} · {time}',
+  recoveryChangesOne: '{n} правка',
+  recoveryChangesFew: '{n} правки',
+  recoveryChangesMany: '{n} правок',
+  recoveryToday: 'сегодня',
+  recoveryYesterday: 'вчера',
   recoveryRestore: 'Восстановить',
   recoveryDiscard: 'Отбросить',
   recoveryDiscardConfirm: 'Удалить журнал «{name}»? Правки будут потеряны.',

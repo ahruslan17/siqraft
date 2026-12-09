@@ -9,7 +9,12 @@ export const en: Record<MessageKey, string> = {
   unsaved: 'unsaved',
 
   recoveryTitle: 'Found unsaved changes',
-  recoveryItem: 'Found unsaved changes: {name} · {ops} edits · {time}',
+  recoveryItem: '{name} · {changes} · {time}',
+  recoveryChangesOne: '{n} change',
+  recoveryChangesFew: '{n} changes',
+  recoveryChangesMany: '{n} changes',
+  recoveryToday: 'today',
+  recoveryYesterday: 'yesterday',
   recoveryRestore: 'Restore',
   recoveryDiscard: 'Discard',
   recoveryDiscardConfirm: 'Delete the journal “{name}”? Its edits will be lost.',

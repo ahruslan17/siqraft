@@ -165,17 +165,23 @@ async function journalOperationCount(dir: string): Promise<number> {
   return total;
 }
 
-async function prepare(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+async function prepare(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.addInitScript((mode: string) => {
     window.localStorage.setItem('siqraft.lang', 'ru');
-  });
+    window.localStorage.setItem('siqraft.theme', mode);
+  }, theme);
 }
 
 async function editPrice(page: Page, value: string): Promise<void> {
   await page.locator('[data-kind="question"]').filter({ hasText: 'Какой пражский замок' }).click();
   const price = page.getByTestId('question-price');
-  await price.fill(value);
-  await price.press('Control+Enter');
+  await price.click();
+  await price.press('Control+A');
+  await price.press('Backspace');
+  await price.pressSequentially(value);
+  // CommitField commits after 500 ms of idle typing; Tab commits immediately.
+  await page.waitForTimeout(650);
+  await price.press('Tab');
 }
 
 test.describe('X20b recovery banner', () => {
@@ -188,7 +194,7 @@ test.describe('X20b recovery banner', () => {
     let server = await startServer(dir, packageFile);
 
     try {
-      await prepare(page);
+      await prepare(page, 'light');
       await page.goto(server.url);
       await expect(page.getByTestId('tree-panel')).toContainText('Раунд 1');
 
@@ -197,7 +203,7 @@ test.describe('X20b recovery banner', () => {
       await expect(page.getByTestId('question-price')).toHaveValue('777');
       await expect.poll(() => journalOperationCount(dir)).toBeGreaterThan(0);
 
-      const created = (await rpc(page, 'doc.new', { name: 'Untitled' })) as {
+      const created = (await rpc(page, 'doc.new', { name: '' })) as {
         readonly docId: string;
       };
       await rpc(page, 'doc.apply', {
@@ -210,11 +216,18 @@ test.describe('X20b recovery banner', () => {
       server = await restartAfterCrash(page, server, packageFile);
       const banner = page.getByTestId('recovery-banner');
       const fileRow = page.getByTestId('recovery-item').filter({ hasText: 'prague.siq' });
-      const draftRow = page.getByTestId('recovery-item').filter({ hasText: 'Untitled' });
-      await expect(fileRow).toContainText('правок');
+      const draftRow = page.getByTestId('recovery-item').filter({ hasText: 'Без названия' });
+      await expect(fileRow).toContainText('правка');
       await expect(draftRow).toBeVisible();
+      await expect(draftRow).toContainText('Без названия');
       await page.evaluate(() => document.fonts.ready);
       await capture(page, 'X20b', 'recovery-banner.png');
+
+      // The same banner in the dark theme: the button cycles light → dark.
+      await page.getByRole('button', { name: /^Тема:/ }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await page.evaluate(() => document.fonts.ready);
+      await capture(page, 'X20b', 'recovery-banner-dark.png');
 
       // Restore the file journal: the edit is back and the document is dirty.
       await fileRow.getByTestId('recovery-restore').click();
@@ -244,7 +257,7 @@ test.describe('X20b recovery banner', () => {
     let server = await startServer(dir, packageFile);
 
     try {
-      await prepare(page);
+      await prepare(page, 'light');
       await page.goto(server.url);
       await expect(page.getByTestId('tree-panel')).toContainText('Раунд 1');
       await editPrice(page, '555');

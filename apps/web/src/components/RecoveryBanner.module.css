@@ -2,8 +2,8 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 3px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--warn-soft);
   color: var(--warn);
@@ -23,13 +23,13 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .item {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
