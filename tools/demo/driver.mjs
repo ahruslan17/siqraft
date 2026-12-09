@@ -183,11 +183,27 @@ const video = join(out, `raw-take-${take}.mp4`);
 const ffmpeg = spawn(
   'ffmpeg',
   [
-    '-loglevel', 'error', '-y',
-    '-f', 'x11grab', '-draw_mouse', '1',
-    '-video_size', '1280x800', '-framerate', '15',
-    '-i', display,
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-loglevel',
+    'error',
+    '-y',
+    '-f',
+    'x11grab',
+    '-draw_mouse',
+    '1',
+    '-video_size',
+    '1280x800',
+    '-framerate',
+    '15',
+    '-i',
+    display,
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '18',
+    '-pix_fmt',
+    'yuv420p',
     video,
   ],
   { env, stdio: ['ignore', 'ignore', 'inherit'] },
@@ -197,12 +213,42 @@ await sleep(600);
 await frame('01-start');
 
 // 1. The cursor picks the round in the tree.
-xdo('mousemove', '420', '520', 'sleep', '0.15', 'mousemove', '190', '300', 'sleep', '0.15',
-  'mousemove', '95', '151', 'sleep', '0.25', 'click', '1');
+xdo(
+  'mousemove',
+  '420',
+  '520',
+  'sleep',
+  '0.15',
+  'mousemove',
+  '190',
+  '300',
+  'sleep',
+  '0.15',
+  'mousemove',
+  '95',
+  '151',
+  'sleep',
+  '0.25',
+  'click',
+  '1',
+);
 await sleep(700);
 
 // 2. The prompt is typed into the chat, visibly.
-xdo('mousemove', '910', '690', 'sleep', '0.2', 'mousemove', '1090', '718', 'sleep', '0.3', 'click', '1');
+xdo(
+  'mousemove',
+  '910',
+  '690',
+  'sleep',
+  '0.2',
+  'mousemove',
+  '1090',
+  '718',
+  'sleep',
+  '0.3',
+  'click',
+  '1',
+);
 await sleep(500);
 xdo('type', '--delay', '55', 'Сделай тему про пражское метро на 5 вопросов');
 await sleep(500);
@@ -248,7 +294,9 @@ while (Date.now() < deadline) {
   if (idle >= 0 && idle > idleBefore) break;
   if (Date.now() - lastLog > 5000) {
     lastLog = Date.now();
-    log(`waiting: cards=${cards} theme=${themeSeen} idle=${idle} disabled=${await composerDisabled()}`);
+    log(
+      `waiting: cards=${cards} theme=${themeSeen} idle=${idle} disabled=${await composerDisabled()}`,
+    );
   }
   await sleep(250);
 }
@@ -267,7 +315,20 @@ await frame('05-final-answer');
 
 // 4. Open one of the new questions.
 focusMain();
-xdo('mousemove', '260', '420', 'sleep', '0.2', 'mousemove', '115', '372', 'sleep', '0.3', 'click', '1');
+xdo(
+  'mousemove',
+  '260',
+  '420',
+  'sleep',
+  '0.2',
+  'mousemove',
+  '115',
+  '372',
+  'sleep',
+  '0.3',
+  'click',
+  '1',
+);
 await sleep(900);
 await frame('06-editor-question');
 const editor = await page.getByTestId('editor-pane').innerText();
@@ -321,7 +382,9 @@ await new Promise((resolve) => ffmpeg.once('exit', resolve));
 events.endedAt = Number(((Date.now() - recStart) / 1000).toFixed(3));
 
 // Collected evidence for the report (no keys involved).
-const tree = await page.evaluate(() => document.querySelector('[data-testid="tree-panel"]')?.innerText ?? '');
+const tree = await page.evaluate(
+  () => document.querySelector('[data-testid="tree-panel"]')?.innerText ?? '',
+);
 const chat = await page.evaluate(() => document.body.innerText);
 const savedFile = await readFile(pack);
 await writeFile(join(out, 'take.json'), `${JSON.stringify({ ...events, tree }, null, 2)}\n`);
@@ -329,9 +392,11 @@ await writeFile(join(out, 'chat.txt'), chat);
 await writeFile(join(out, 'saved-package.siq'), savedFile);
 
 console.log(JSON.stringify(events, null, 1));
-await page.evaluate(() => {
-  window.siqraftDesktop?.setDirty?.(false);
-}).catch(() => {});
+await page
+  .evaluate(() => {
+    window.siqraftDesktop?.setDirty?.(false);
+  })
+  .catch(() => {});
 rpc.ws.terminate();
 await app.close().catch(() => {});
 console.log(`[take ${take}] done: ${video}`);
