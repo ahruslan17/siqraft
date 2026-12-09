@@ -161,10 +161,10 @@ test('agent tree badge and editor banner, light theme', async ({ page }) => {
   await selectQuestion(page, 'Какой пражский замок');
   await expect(page.getByTestId('question-agent-badge')).toBeVisible();
   await expect(page.getByTestId('agent-notice')).toContainText('изменено агентом, не проверено');
-  await expect(page.getByRole('button', { name: 'Проверено' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Отметить проверенным' })).toBeVisible();
   await screenshot(page, '01-tree-badge-and-editor-banner-light.png');
 
-  await page.getByRole('button', { name: 'Проверено' }).click();
+  await page.getByRole('button', { name: 'Отметить проверенным' }).click();
   await expect(page.getByTestId('question-agent-badge')).toHaveCount(0);
   await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(0);
   await screenshot(page, '02-verified-light.png');

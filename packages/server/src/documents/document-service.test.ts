@@ -59,6 +59,11 @@ class MemoryFs implements FsAdapter {
     this.check('fsync', path);
   }
 
+  async fsyncDirectory(path: string): Promise<void> {
+    await Promise.resolve();
+    this.check('fsyncDirectory', path);
+  }
+
   async stat(path: string): Promise<{ size: number; mtimeMs: number } | undefined> {
     await Promise.resolve();
     this.check('stat', path);

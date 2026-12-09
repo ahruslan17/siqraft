@@ -646,14 +646,7 @@ export class DocumentService {
       throw error;
     }
 
-    if (process.platform !== 'win32') {
-      try {
-        await this.fs.fsync(directory);
-      } catch {
-        // Directory fsync is not available on every platform; rename already
-        // made the new file visible. Windows forbids opening a directory.
-      }
-    }
+    await this.fs.fsyncDirectory(directory);
   }
 
   private async readIfPresent(path: string): Promise<Uint8Array | undefined> {

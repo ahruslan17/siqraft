@@ -41,6 +41,9 @@ export function atomicWrite(file: string, data: Uint8Array | string): void {
 
 /** Best-effort directory fsync; Windows does not allow opening directories. */
 function syncDirectory(directory: string): void {
+  if (process.platform === 'win32') {
+    return;
+  }
   let descriptor: number | undefined;
   try {
     descriptor = openSync(directory, 'r');

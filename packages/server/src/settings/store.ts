@@ -167,13 +167,6 @@ export class SettingsStore {
       throw error;
     }
 
-    if (process.platform !== 'win32') {
-      try {
-        await this.fs.fsync(directory);
-      } catch {
-        // Directory fsync is not available everywhere; rename already made the
-        // new file visible. Windows forbids opening a directory.
-      }
-    }
+    await this.fs.fsyncDirectory(directory);
   }
 }

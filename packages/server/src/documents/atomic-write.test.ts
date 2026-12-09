@@ -13,6 +13,7 @@ function fakeFs(rename: FsAdapter['rename']): FsAdapter {
     writeFile: () => Promise.resolve(),
     rename,
     fsync: () => Promise.resolve(),
+    fsyncDirectory: () => Promise.resolve(),
     stat: () => Promise.resolve(undefined),
     unlink: () => Promise.resolve(),
     mkdir: () => Promise.resolve(),

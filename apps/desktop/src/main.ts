@@ -1,7 +1,7 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,12 +26,21 @@ import {
 } from './graphics.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
-import { opencodeBinaryPath, packagedCli } from './packaging.js';
+import { opencodeBinaryPath, packagedCli, windowIconPath } from './packaging.js';
 import { createSafeStorageSecretStore } from './secret-store.js';
 
 /** `apps/web/dist` relative to the compiled `apps/desktop/dist/main.js`. */
 const WEB_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const PRELOAD = fileURLToPath(new URL('./preload.cjs', import.meta.url));
+
+/**
+ * X13: the Linux window icon. Without it an AppImage without desktop
+ * integration and an X11 window show the generic Electron icon.
+ */
+const WINDOW_ICON = windowIconPath({
+  resourcesPath: process.resourcesPath,
+  isPackaged: app.isPackaged,
+});
 
 const IPC = {
   dialogOpen: 'dialog:open',
@@ -338,6 +347,7 @@ async function createWindow(target: string): Promise<BrowserWindow> {
     show: false,
     title: 'Siqraft',
     backgroundColor: '#14161a',
+    ...(existsSync(WINDOW_ICON) ? { icon: WINDOW_ICON } : {}),
     webPreferences: {
       preload: PRELOAD,
       contextIsolation: true,

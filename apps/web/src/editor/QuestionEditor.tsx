@@ -317,6 +317,7 @@ export function QuestionEditor({
               type="button"
               className={ui.btnSmall}
               onClick={onVerify}
+              title={t('agentVerifyTitle')}
               data-testid="agent-verify"
             >
               <Icon name="check" size={12} />
