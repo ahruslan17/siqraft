@@ -7,7 +7,7 @@ import { InProcessBackend } from '../backend/in-process.js';
 import { I18nProvider } from '../i18n/index.js';
 import { BackendDocStore } from '../store/store.js';
 import { EditorPane } from './EditorPane.js';
-import { answerOptionsOf, questionContentItems } from './helpers.js';
+import { answerContentItems, answerOptionsOf, questionContentItems } from './helpers.js';
 import { QuestionEditor } from './QuestionEditor.js';
 
 function questionOf(store: BackendDocStore) {
@@ -92,6 +92,81 @@ describe('QuestionEditor', () => {
       expect(questionContentItems(questionOf(store))[0]?.value).toBe('Новый текст вопроса');
     });
 
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('shows answer content, edits its text and keeps the order', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+    await store.apply({
+      op: 'question.setAnswerContent',
+      params: {
+        question: { id: questionOf(store).id },
+        items: [
+          { type: 'text', value: 'Первый' },
+          { type: 'text', value: 'Второй' },
+        ],
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('answer-content-text-0')).toBeTruthy();
+    });
+
+    const first = screen.getByTestId<HTMLInputElement>('answer-content-text-0');
+    expect(first.value).toBe('Первый');
+
+    const second = screen.getByTestId('answer-content-text-1');
+    await user.clear(second);
+    await user.type(second, 'Второй ответ');
+    await user.tab();
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))[1]?.value).toBe('Второй ответ');
+    });
+
+    await user.click(screen.getByTestId('move-up-answer-content-1'));
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store)).map((item) => item.value)).toEqual([
+        'Второй ответ',
+        'Первый',
+      ]);
+    });
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('keeps an empty answer content as a compact row that expands', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    expect(screen.queryByTestId('answer-content-dropzone')).toBeNull();
+    await user.click(screen.getByTestId('answer-content-empty'));
+    expect(screen.getByTestId('answer-content-dropzone')).toBeTruthy();
+
+    await user.click(screen.getByTestId('add-answer-content-text'));
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))).toHaveLength(1);
+    });
+  });
+
+  it('adds and removes answer media through question.setAnswerContent', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+    await user.click(screen.getByTestId('answer-content-empty'));
+
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const file = new File([bytes], 'answer.png', { type: 'image/png' });
+    // jsdom's File does not implement Blob.arrayBuffer yet.
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: () => Promise.resolve(bytes.buffer),
+    });
+    await user.upload(screen.getByTestId('answer-media-file-image'), file);
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))[0]?.value).toBe('answer.png');
+    });
+
+    await user.click(screen.getByTestId('remove-answer-content-0'));
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))).toEqual([]);
+    });
     expect(store.getState().error).toBeNull();
   });
 

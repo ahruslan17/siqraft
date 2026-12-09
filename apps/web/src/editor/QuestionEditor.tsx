@@ -1,37 +1,18 @@
-import { useRef, useState } from 'react';
-import type { DragEvent } from 'react';
-import {
-  QUESTION_TYPES,
-  type Author,
-  type ContentItem,
-  type Issue,
-  type NodeGetResult,
-  type OpCall,
-  type Question,
-} from '@siqraft/core';
+import { QUESTION_TYPES, type Author, type Issue, type OpCall, type Question } from '@siqraft/core';
 
-import { bytesToBase64 } from '../backend/base64.js';
 import type { UiBackend } from '../backend/types.js';
-import { Icon, type IconName } from '../components/Icon.js';
+import { Icon } from '../components/Icon.js';
 import { agentName } from '../history/model.js';
 import { useT, type MessageKey } from '../i18n/index.js';
-import {
-  acceptFor,
-  categoryForFile,
-  categoryForType,
-  CATEGORY_BY_KIND,
-  type MediaKind,
-} from '../media/media-utils.js';
-import { MediaPreview } from '../media/MediaPreview.js';
 import ui from '../styles/ui.module.css';
 import { AnswerList } from './AnswerList.js';
 import { AnswerOptions } from './AnswerOptions.js';
 import { CommitField } from './CommitField.js';
+import { ContentEditor } from './ContentEditor.js';
 import {
+  answerContentItems,
   answerOptionsOf,
   answerTypeOf,
-  contentItemsInput,
-  newTextItem,
   questionContentItems,
   splitList,
   type AnswerType,
@@ -52,20 +33,6 @@ export interface QuestionEditorProps {
   readonly onApply: (call: OpCall, group?: string) => void;
 }
 
-const MEDIA_KINDS: readonly MediaKind[] = ['image', 'audio', 'video'];
-
-const MEDIA_ICON: Record<MediaKind, IconName> = {
-  image: 'image',
-  audio: 'sound',
-  video: 'video',
-};
-
-const MEDIA_LABEL: Record<MediaKind, MessageKey> = {
-  image: 'image',
-  audio: 'sound',
-  video: 'video',
-};
-
 const QUESTION_TYPE_KEY: Record<string, MessageKey> = {
   '': 'typeNormal',
   stake: 'typeStake',
@@ -83,32 +50,6 @@ const ANSWER_TYPE_KEY: Record<AnswerType, MessageKey> = {
   number: 'answerTypeNumber',
   point: 'answerTypePoint',
 };
-
-const CONTENT_ICON: Record<string, IconName> = {
-  text: 'text',
-  image: 'image',
-  audio: 'sound',
-  sound: 'sound',
-  video: 'video',
-  html: 'globe',
-};
-
-const CONTENT_LABEL: Record<string, MessageKey> = {
-  text: 'text',
-  image: 'image',
-  audio: 'sound',
-  sound: 'sound',
-  video: 'video',
-  html: 'html',
-};
-
-function contentIcon(type: string): IconName {
-  return CONTENT_ICON[type] ?? 'text';
-}
-
-function contentLabel(type: string): MessageKey {
-  return CONTENT_LABEL[type] ?? 'contentElement';
-}
 
 /** The centre pane for one question: price, type, content, answers and info. */
 export function QuestionEditor({
@@ -136,6 +77,7 @@ export function QuestionEditor({
   const agentLabel = agentChangedBy === null ? null : agentName(agentChangedBy);
 
   const content = questionContentItems(question);
+  const answerContent = answerContentItems(question);
   const answerType = answerTypeOf(question);
   const options = answerOptionsOf(question);
 
@@ -172,125 +114,6 @@ export function QuestionEditor({
       },
       group('answerOptions'),
     );
-  };
-
-  const setContent = (items: readonly ContentItem[]): void => {
-    onApply(
-      {
-        op: 'question.setContent',
-        params: { question: ref, items: contentItemsInput(items) },
-      },
-      group('content'),
-    );
-  };
-
-  const setText = (index: number, text: string): void => {
-    onApply(
-      { op: 'content.setText', params: { question: ref, param: 'question', index, text } },
-      group(`content:${index}`),
-    );
-  };
-
-  const addText = (): void => {
-    onApply(
-      {
-        op: 'question.setContent',
-        params: { question: ref, items: [...contentItemsInput(content), newTextItem('')] },
-      },
-      group('contentAdd'),
-    );
-  };
-
-  const removeItem = (index: number): void => {
-    setContent(content.filter((_, at) => at !== index));
-  };
-
-  const [mediaError, setMediaError] = useState<string | null>(null);
-  const [addingMedia, setAddingMedia] = useState(false);
-  const imageInput = useRef<HTMLInputElement>(null);
-  const audioInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
-
-  const inputFor = (kind: MediaKind): HTMLInputElement | null => {
-    switch (kind) {
-      case 'image':
-        return imageInput.current;
-      case 'audio':
-        return audioInput.current;
-      case 'video':
-        return videoInput.current;
-    }
-  };
-
-  const addMedia = async (kind: MediaKind, files: readonly File[]): Promise<void> => {
-    if (files.length === 0) {
-      return;
-    }
-    setAddingMedia(true);
-    setMediaError(null);
-    const addedItems: Record<string, unknown>[] = [];
-    let failure: string | null = null;
-
-    for (const file of files) {
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const result = await backend['media.add']({
-          docId,
-          category: CATEGORY_BY_KIND[kind],
-          name: file.name,
-          base64: bytesToBase64(bytes),
-        });
-        addedItems.push({ type: kind, value: result.name });
-      } catch (cause) {
-        failure = t('mediaAddFailed', {
-          name: file.name,
-          message: cause instanceof Error ? cause.message : String(cause),
-        });
-      }
-    }
-
-    setAddingMedia(false);
-    if (failure !== null) {
-      setMediaError(failure);
-    }
-    if (addedItems.length > 0) {
-      // Re-read the node so a concurrently committed text edit is not lost.
-      const current = (await backend['doc.query']({
-        docId,
-        call: { query: 'node.get', params: { node: ref } },
-      })) as NodeGetResult;
-      const latest = current.kind === 'question' ? questionContentItems(current.node) : content;
-      onApply(
-        {
-          op: 'question.setContent',
-          params: { question: ref, items: [...contentItemsInput(latest), ...addedItems] },
-        },
-        group('contentAdd'),
-      );
-    }
-  };
-
-  const dropMedia = (event: DragEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    const files = event.dataTransfer.files;
-    const first = files[0];
-    if (first === undefined) {
-      return;
-    }
-    const category = categoryForFile(first);
-    const kind: MediaKind | undefined =
-      category === 'Images'
-        ? 'image'
-        : category === 'Audio'
-          ? 'audio'
-          : category === 'Video'
-            ? 'video'
-            : undefined;
-    if (kind === undefined) {
-      setMediaError(t('mediaUnsupported', { name: first.name }));
-      return;
-    }
-    void addMedia(kind, Array.from(files));
   };
 
   const setInfo = (field: 'comments' | 'sources' | 'authors', value: string): void => {
@@ -403,130 +226,14 @@ export function QuestionEditor({
 
         <TypeParams question={question} issues={issues} onApply={onApply} />
 
-        <div className={ui.card}>
-          <div className={ui.cardHead}>
-            {t('questionContent')}
-            <span className={styles.cardActions}>
-              <button
-                type="button"
-                className={ui.btnSmall}
-                onClick={addText}
-                data-testid="add-content-text"
-              >
-                <Icon name="plus" size={12} />
-                {t('addElement')}
-              </button>
-            </span>
-          </div>
-          <div
-            className={ui.cardBody}
-            data-testid="content-dropzone"
-            onDragOver={(event) => {
-              event.preventDefault();
-            }}
-            onDrop={dropMedia}
-          >
-            <div className={styles.mediaBar}>
-              <span className={styles.mediaBarLabel}>{t('addMedia')}</span>
-              {MEDIA_KINDS.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={ui.btnSmall}
-                  data-testid={`add-content-${kind}`}
-                  disabled={addingMedia}
-                  onClick={() => inputFor(kind)?.click()}
-                >
-                  <Icon name={MEDIA_ICON[kind]} size={12} />
-                  {t(MEDIA_LABEL[kind])}
-                </button>
-              ))}
-              <span className={styles.mediaHint}>{t('mediaDropHint')}</span>
-            </div>
-            {mediaError !== null ? (
-              <div className={styles.mediaError} role="alert">
-                <Icon name="alertCircle" size={13} />
-                {mediaError}
-              </div>
-            ) : null}
-            <div className={styles.elements}>
-              {content.map((item, index) => {
-                const category = categoryForType(item.type);
-                return (
-                  <div key={`content-${index}`} className={styles.el}>
-                    <span className={styles.elGrip}>
-                      <Icon name="list" size={13} />
-                    </span>
-                    <span className={styles.elKind}>
-                      <Icon name={contentIcon(item.type)} size={13} />
-                    </span>
-                    <div className={styles.elBody}>
-                      <span className={styles.elLabel}>{t(contentLabel(item.type))}</span>
-                      {item.type === 'text' ? (
-                        <CommitField
-                          value={item.value}
-                          onCommit={(text) => setText(index, text)}
-                          inputClassName={styles.elInput}
-                          testId={`content-text-${index}`}
-                          ariaLabel={`${t('questionContent')} ${index + 1}`}
-                        />
-                      ) : category !== undefined && item.isRef ? (
-                        <div className={styles.elMedia}>
-                          <MediaPreview
-                            backend={backend}
-                            docId={docId}
-                            category={category}
-                            name={item.value}
-                            missingLabel={t('mediaMissingHint')}
-                            testId={`content-media-${index}`}
-                          />
-                          <span className={styles.elPlate}>
-                            {t('fileMedia', { name: item.value })}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className={styles.elPlate}>
-                          {item.isRef
-                            ? t('fileMedia', { name: item.value })
-                            : `${t('externalMedia')}: ${item.value}`}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className={ui.iconBtn}
-                      title={t('remove')}
-                      aria-label={t('remove')}
-                      data-testid={`remove-content-${index}`}
-                      onClick={() => removeItem(index)}
-                    >
-                      <Icon name="x" size={13} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <div className={styles.mediaLimits}>
-              <Icon name="info" size={12} />
-              <span>{t('mediaLimitHint')}</span>
-            </div>
-            {MEDIA_KINDS.map((kind) => (
-              <input
-                key={kind}
-                ref={kind === 'image' ? imageInput : kind === 'audio' ? audioInput : videoInput}
-                type="file"
-                accept={acceptFor(CATEGORY_BY_KIND[kind])}
-                className={ui.visuallyHidden}
-                data-testid={`media-file-${kind}`}
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = '';
-                  void addMedia(kind, files);
-                }}
-              />
-            ))}
-          </div>
-        </div>
+        <ContentEditor
+          param="question"
+          questionId={question.id}
+          items={content}
+          backend={backend}
+          docId={docId}
+          onApply={onApply}
+        />
 
         <div className={styles.grid2}>
           <AnswerList
@@ -555,6 +262,16 @@ export function QuestionEditor({
         </div>
 
         {answerType === 'select' ? <AnswerOptions values={options} onCommit={setOptions} /> : null}
+
+        <ContentEditor
+          param="answer"
+          questionId={question.id}
+          items={answerContent}
+          backend={backend}
+          docId={docId}
+          onApply={onApply}
+          compactWhenEmpty
+        />
 
         <div className={ui.card}>
           <div className={ui.cardHead}>

@@ -418,6 +418,8 @@ export const en: Record<MessageKey, string> = {
   completionFirstCorrect: 'First correct answer',
   paramDefault: 'Default',
   questionContent: 'Question content',
+  answerContent: 'Answer content',
+  addAnswerMedia: 'Add media to the answer',
   contentElement: 'Element',
   fileMedia: 'file: {name}',
   addElement: 'Add element',
