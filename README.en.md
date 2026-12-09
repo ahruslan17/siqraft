@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/ahruslan17/siqraft/releases/latest"><b>Download</b></a> ·
+  <a href="https://ruslan-akhmetzyanov.itch.io/siqraft">itch.io</a> ·
   <a href="docs/install.en.md">Install</a> ·
   <a href="README.md">Русский</a>
 </p>
