@@ -47,12 +47,18 @@ describe('buildAgentEnvironment', () => {
     expect(JSON.stringify(env)).not.toContain('/home/user');
   });
 
-  it('uses a minimal Windows PATH', () => {
+  it('uses a minimal Windows PATH and Windows home/temp variables', () => {
     const env = buildAgentEnvironment({
       dataDir: 'C:\\Siqraft',
       platform: 'win32',
       hostEnv: { SystemRoot: 'D:\\Windows' },
     });
     expect(env['PATH']).toBe('D:\\Windows\\System32;D:\\Windows');
+    // Windows apps read USERPROFILE/TEMP/TMP instead of HOME/TMPDIR.
+    expect(env['USERPROFILE']).toBe(join('C:\\Siqraft', 'agent', 'home'));
+    expect(env['APPDATA']).toBe(join('C:\\Siqraft', 'agent', 'config'));
+    expect(env['LOCALAPPDATA']).toBe(join('C:\\Siqraft', 'agent', 'data'));
+    expect(env['TEMP']).toBe(join('C:\\Siqraft', 'agent', 'tmp'));
+    expect(env['TMP']).toBe(join('C:\\Siqraft', 'agent', 'tmp'));
   });
 });
