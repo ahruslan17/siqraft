@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 
 export interface FileStat {
   readonly size: number;
@@ -13,7 +14,16 @@ export interface FsAdapter {
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
   rename(from: string, to: string): Promise<void>;
+  /**
+   * Flushes a regular file to disk. Opens it for writing because Windows
+   * requires write access for `FlushFileBuffers`.
+   */
   fsync(path: string): Promise<void>;
+  /**
+   * Flushes a directory entry to disk. No-op on win32, where directories
+   * cannot be opened as file handles.
+   */
+  fsyncDirectory(path: string): Promise<void>;
   /** `undefined` when the path does not exist. */
   stat(path: string): Promise<FileStat | undefined>;
   unlink(path: string): Promise<void>;
@@ -45,11 +55,38 @@ export const nodeFsAdapter: FsAdapter = {
   },
 
   async fsync(path) {
-    const handle = await fs.open(path, 'r');
+    // `'r+'` opens for read/write without truncating. A read-only handle makes
+    // `FlushFileBuffers` fail with EPERM on Windows (Node `FileHandle.sync`).
+    const handle = await fs.open(path, 'r+');
     try {
       await handle.sync();
     } finally {
       await handle.close();
+    }
+  },
+
+  async fsyncDirectory(path) {
+    // Windows forbids opening a directory as a file handle, so there is
+    // nothing to flush there. Other platforms support it.
+    if (process.platform === 'win32') {
+      return;
+    }
+    // Best-effort: the rename already made the file visible, and some
+    // filesystems (FUSE, network mounts, container overlays) reject directory
+    // fsync with EINVAL/EBADF/EISDIR. Reporting a failure here would claim the
+    // save failed even though the data is in place.
+    let handle: FileHandle | undefined;
+    try {
+      handle = await fs.open(path, 'r');
+      await handle.sync();
+    } catch {
+      // Ignore: only durability of the rename is lost, not the write itself.
+    } finally {
+      try {
+        await handle?.close();
+      } catch {
+        // Ignore close failures on the directory handle.
+      }
     }
   },
 
