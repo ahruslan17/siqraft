@@ -1,11 +1,12 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import type { SpawnOptions } from 'node:child_process';
 import type * as acp from '@agentclientprotocol/sdk';
 import { coreQueries, writePackage, type TreeNode } from '@siqraft/core';
+import type { AgentAttachment } from '@siqraft/protocol';
 import { requestBridge } from '@siqraft/mcp';
 import spawn from 'cross-spawn';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -51,6 +52,10 @@ interface Harness {
 
 const open: Harness[] = [];
 
+/** X23: the eight PNG signature bytes; enough for the magic check and a file. */
+const PNG_BASE64 = 'iVBORw0KGgo=';
+const PNG_BYTES = Buffer.from(PNG_BASE64, 'base64');
+
 async function startHarness(
   permissionTimeoutMs = 5_000,
   embeddedContext = true,
@@ -58,9 +63,18 @@ async function startHarness(
     readonly settings?: AgentLaunchSettings;
     readonly extraEnv?: Readonly<Record<string, string>>;
     readonly onModelSelected?: (model: string) => void | Promise<void>;
+    /** X23: scenario file for turns whose prompt carries no `#script:` line. */
+    readonly script?: readonly string[];
   } = {},
 ): Promise<Harness> {
   const directory = await mkdtemp(join(tmpdir(), 'siqraft-agent-'));
+  const scriptEnv: Record<string, string> = {};
+  if (extra.script !== undefined) {
+    const scriptPath = join(directory, 'script.json');
+    await writeFile(scriptPath, JSON.stringify(extra.script));
+    scriptEnv['FAKE_AGENT_SCRIPT'] = scriptPath;
+  }
+  const extraEnv = { ...scriptEnv, ...(extra.extraEnv ?? {}) };
   const dataDir = join(directory, 'data');
   const documents = new DocumentService({
     fs: nodeFsAdapter,
@@ -76,6 +90,10 @@ async function startHarness(
 
   const events: AgentEventRecord[] = [];
   const spawns: SpawnCall[] = [];
+  const environment = {
+    ...(embeddedContext ? {} : { FAKE_AGENT_EMBEDDED_CONTEXT: 'false' }),
+    ...extraEnv,
+  };
   const manager = new AgentManager({
     dataDir,
     bridge,
@@ -85,8 +103,7 @@ async function startHarness(
     commandArgs: ['--experimental-strip-types', AGENT],
     settings: () => Promise.resolve(extra.settings ?? { websearch: { enabled: true } }),
     ...(extra.onModelSelected === undefined ? {} : { onModelSelected: extra.onModelSelected }),
-    ...(embeddedContext ? {} : { extraEnv: { FAKE_AGENT_EMBEDDED_CONTEXT: 'false' } }),
-    ...(extra.extraEnv === undefined ? {} : { extraEnv: extra.extraEnv }),
+    ...(Object.keys(environment).length === 0 ? {} : { extraEnv: environment }),
     packageTree: (docId) => {
       const handle = documents.get(docId);
       return handle === undefined
@@ -152,6 +169,18 @@ function permissionEvents(harness: Harness): Array<{
   return harness.events
     .filter((record) => record.event === 'agent.permission')
     .map((record) => record.params as { sessionId: string; requestId: string });
+}
+
+/** Blocks the fake agent echoed for the last prompt (`echo` step). */
+function echoedBlocks(harness: Harness): acp.ContentBlock[] {
+  const text = harness.events
+    .filter((record) => record.event === 'agent.update')
+    .map((record) => record.params as { update?: { content?: { text?: unknown } } })
+    .flatMap((params) =>
+      typeof params.update?.content?.text === 'string' ? [params.update.content.text] : [],
+    )
+    .find((value) => value.startsWith('['));
+  return text === undefined ? [] : (JSON.parse(text) as acp.ContentBlock[]);
 }
 
 /** Windows environment variable names are case-insensitive in the OS API. */
@@ -499,5 +528,126 @@ describe('AgentManager', () => {
       sessionId,
       cwd: join(harness.dataDir, 'sessions', sessionId),
     });
+  });
+
+  it('saves an attachment in the session folder and sends image blocks with a path hint (X23)', async () => {
+    const harness = await startHarness();
+    const sessionId = await harness.manager.start(harness.docId);
+
+    const result = await harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['echo', 'end end_turn']),
+      undefined,
+      [{ name: 'Cat Photo.png', mimeType: 'image/png', base64: PNG_BASE64 }],
+    );
+    expect(result.stopReason).toBe('end_turn');
+
+    const blocks = echoedBlocks(harness);
+    const image = blocks.find((block) => block.type === 'image');
+    if (image === undefined || image.type !== 'image') {
+      throw new Error('Expected an image block');
+    }
+    expect(image.mimeType).toBe('image/png');
+    expect(image.data).toBe(PNG_BASE64);
+
+    const attachmentsDir = join(harness.dataDir, 'sessions', sessionId, 'attachments');
+    const file = join(attachmentsDir, '01-Cat-Photo.png');
+    expect(image.uri).toBe(pathToFileURL(file).href);
+    expect(await readdir(attachmentsDir)).toEqual(['01-Cat-Photo.png']);
+    expect(await readFile(file)).toEqual(PNG_BYTES);
+
+    const hint = blocks.at(-1);
+    if (hint === undefined || hint.type !== 'text') {
+      throw new Error('Expected the attachment hint after the image');
+    }
+    expect(hint.text).toContain('Вложения (файлы в папке сессии):');
+    expect(hint.text).toContain(file);
+    expect(hint.text).toContain('media_add source="');
+    expect(hint.text).toContain('category="Images"');
+    expect(hint.text).toContain('Лимит Images в пакете — 1 МиБ.');
+  });
+
+  it.each([
+    { files: ['cat.png'], label: '🖼 cat.png' },
+    { files: ['cat.png', 'dog.png'], label: '🖼 2 картинок' },
+  ])(
+    'allows an image-only turn and labels it in the journal ($files)',
+    async ({ files, label }) => {
+      const harness = await startHarness(5_000, true, {
+        script: ['echo', 'tool round_add {"name":"Round One"}', 'end end_turn'],
+      });
+      const sessionId = await harness.manager.start(harness.docId);
+
+      await harness.manager.prompt(
+        sessionId,
+        [],
+        undefined,
+        files.map((name) => ({ name, mimeType: 'image/png', base64: PNG_BASE64 })),
+      );
+
+      const blocks = echoedBlocks(harness);
+      expect(blocks[0]).toMatchObject({ type: 'text', text: 'См. вложение.' });
+      expect(blocks.filter((block) => block.type === 'image')).toHaveLength(files.length);
+
+      const entries = harness.documents.get(harness.docId)?.doc.entries() ?? [];
+      expect(entries[0]?.label).toBe(label);
+    },
+  );
+
+  it('rejects bad attachments without writing bytes to the log (X23)', async () => {
+    const harness = await startHarness();
+    const sessionId = await harness.manager.start(harness.docId);
+
+    const reject = async (
+      attachments: readonly AgentAttachment[],
+      code: string = 'agent.attachmentRejected',
+    ): Promise<void> => {
+      const error = await harness.manager
+        .prompt(sessionId, [], undefined, attachments)
+        .then(() => undefined)
+        .catch((reason: unknown) => reason);
+      expect(error).toMatchObject({ code });
+      const message = error instanceof Error ? error.message : '';
+      expect(message).not.toContain(PNG_BASE64);
+    };
+
+    await reject([{ name: '', mimeType: 'image/png', base64: PNG_BASE64 }]);
+    await reject([
+      { name: 'x.avif', mimeType: 'image/avif', base64: PNG_BASE64 } as unknown as AgentAttachment,
+    ]);
+    await reject([{ name: 'fake.png', mimeType: 'image/png', base64: 'QUJD' }]);
+    await reject([
+      {
+        name: 'big.png',
+        mimeType: 'image/png',
+        base64: Buffer.concat([PNG_BYTES, Buffer.alloc(1024 * 1024)]).toString('base64'),
+      },
+    ]);
+    await reject(
+      Array.from({ length: 7 }, (_value, index) => ({
+        name: `p${String(index)}.png`,
+        mimeType: 'image/png' as const,
+        base64: PNG_BASE64,
+      })),
+    );
+
+    const log = await readFile(join(harness.dataDir, 'sessions', sessionId, 'agent.log'), 'utf8');
+    expect(log).not.toContain(PNG_BASE64);
+    await expect(
+      stat(join(harness.dataDir, 'sessions', sessionId, 'attachments')),
+    ).rejects.toThrow();
+  });
+
+  it('refuses images when the agent does not advertise image prompts (X23)', async () => {
+    const harness = await startHarness(5_000, true, {
+      extraEnv: { FAKE_AGENT_IMAGE: 'false' },
+    });
+    const sessionId = await harness.manager.start(harness.docId);
+
+    await expect(
+      harness.manager.prompt(sessionId, [], undefined, [
+        { name: 'cat.png', mimeType: 'image/png', base64: PNG_BASE64 },
+      ]),
+    ).rejects.toMatchObject({ code: 'agent.imageUnsupported' });
   });
 });

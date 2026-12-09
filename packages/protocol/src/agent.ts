@@ -1,9 +1,41 @@
 import { z } from 'zod';
 
+import { Base64Schema } from './schemas.js';
+
 /**
  * ACP shapes used by the agent methods and events (R3 §2.3–2.6). ACP payloads
  * the editor does not interpret are passed through as-is.
  */
+
+/**
+ * X23: image formats the chat accepts. `avif` is deliberately absent — the
+ * package validator knows it, but chat providers rarely accept it.
+ */
+export const AGENT_ATTACHMENT_MIME_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+] as const;
+
+/** X23: the owner's limit is six images per chat message. */
+export const MAX_AGENT_ATTACHMENTS = 6;
+
+/** X23: every attachment must fit the package Images limit after compression. */
+export const MAX_AGENT_ATTACHMENT_BYTES = 1024 * 1024;
+
+/**
+ * X23: one image attached to `agent.prompt`. The server decides what is saved
+ * and what reaches the agent; the browser only sends the bytes.
+ */
+export const AgentAttachmentSchema = z.strictObject({
+  /** Original file name; the server sanitises it when building the file path. */
+  name: z.string(),
+  mimeType: z.enum(AGENT_ATTACHMENT_MIME_TYPES),
+  base64: Base64Schema,
+});
+
+export type AgentAttachment = z.output<typeof AgentAttachmentSchema>;
 
 export const AGENT_STOP_REASONS = [
   'end_turn',

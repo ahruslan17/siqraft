@@ -431,14 +431,18 @@ function configOptions(current: string): acp.SessionConfigOption[] {
 
 const app = acp.agent({ name: AGENT_NAME });
 
-app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
-  protocolVersion: params.protocolVersion,
-  agentCapabilities:
-    process.env['FAKE_AGENT_EMBEDDED_CONTEXT'] === 'false'
-      ? {}
-      : { promptCapabilities: { embeddedContext: true } },
-  agentInfo: { name: AGENT_NAME, version: '0.0.0' },
-}));
+app.onRequest(acp.methods.agent.initialize, ({ params }) => {
+  // X23: both capabilities default to true; env flags turn them off for tests.
+  const promptCapabilities = {
+    ...(process.env['FAKE_AGENT_EMBEDDED_CONTEXT'] === 'false' ? {} : { embeddedContext: true }),
+    ...(process.env['FAKE_AGENT_IMAGE'] === 'false' ? {} : { image: true }),
+  };
+  return {
+    protocolVersion: params.protocolVersion,
+    agentCapabilities: Object.keys(promptCapabilities).length === 0 ? {} : { promptCapabilities },
+    agentInfo: { name: AGENT_NAME, version: '0.0.0' },
+  };
+});
 
 app.onRequest(acp.methods.agent.session.new, ({ params }) => {
   const models = modelValues();
