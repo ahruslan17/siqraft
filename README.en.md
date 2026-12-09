@@ -72,6 +72,25 @@ sudo apparmor_parser -r /etc/apparmor.d/siqraft
 `--no-sandbox` remains a last resort: the app keeps the sandbox on by default and
 AppRun adds the flag only when user namespaces are unavailable.
 
+### Graphics: X11 by default, Wayland on request
+
+On Linux the app starts on X11 (XWayland). With Electron and the proprietary
+NVIDIA driver the Wayland path can hang before the window appears, so the
+platform is chosen conservatively: when Chromium selected Wayland, the app
+restarts itself once with `--ozone-platform=x11`. Wayland can be kept with an
+environment variable or an explicit switch:
+
+```sh
+SIQRAFT_WAYLAND=1 ./Siqraft-<version>.AppImage
+./Siqraft-<version>.AppImage --ozone-platform=wayland
+```
+
+If the GPU process dies during startup, the app falls back to software
+rendering and remembers it in `<userData>/graphics.json`. The remembered mode is
+reset automatically when the app version changes; `--disable-hardware-acceleration`
+turns it on (and persists it) and `--enable-hardware-acceleration` turns
+hardware rendering back on.
+
 The Windows build follows the first Ubuntu release.
 
 ## Agents

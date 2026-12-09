@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
+import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +16,12 @@ import { aboutInfo, openDataDir } from './about.js';
 import { isSmokeRun, openPathFromArgv } from './args.js';
 import {
   GRAPHICS_STATE_FILE,
+  X11_PLATFORM_SWITCH,
   isGpuStartupFailure,
   readGraphicsState,
   relaunchExecPath,
   resolveHardwareAcceleration,
+  shouldRestartOnX11Platform,
   writeGraphicsState,
 } from './graphics.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
@@ -70,10 +73,12 @@ const smokeRun = isSmokeRun(process.argv);
 // the persisted graphics decision has to be read at module load. `setName()`
 // runs here too, so `getPath('userData')` matches the packaged app name.
 app.setName('Siqraft');
+const appVersion = app.getVersion();
 const graphicsStatePath = join(app.getPath('userData'), GRAPHICS_STATE_FILE);
 const hardwareAcceleration = resolveHardwareAcceleration({
   argv: process.argv,
   state: readGraphicsState(graphicsStatePath),
+  version: appVersion,
 });
 if (hardwareAcceleration.persist !== null) {
   writeGraphicsState(graphicsStatePath, hardwareAcceleration.persist);
@@ -87,6 +92,15 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
   app.quit();
+} else if (
+  shouldRestartOnX11Platform({
+    platform: process.platform,
+    ozonePlatform: app.commandLine.getSwitchValue('ozone-platform'),
+    argv: process.argv,
+    env: process.env,
+  })
+) {
+  restartOnX11();
 } else {
   // SQ-X12: when the Chromium GPU process dies during startup Chromium aborts
   // the app with "GPU process isn't usable". Restart once with software
@@ -98,9 +112,11 @@ if (!hasSingleInstanceLock) {
     console.error(
       `GPU process failed (${details.reason}); relaunching without hardware acceleration`,
     );
-    writeGraphicsState(graphicsStatePath, { hardwareAccelerationDisabled: true });
-    app.relaunch({ execPath: relaunchExecPath(process.env, process.execPath) });
-    app.exit(0);
+    writeGraphicsState(graphicsStatePath, {
+      hardwareAccelerationDisabled: true,
+      version: appVersion,
+    });
+    spawnRestart([]);
   });
 
   app.on('second-instance', (_event, argv, workingDirectory) => {
@@ -141,6 +157,41 @@ if (!hasSingleInstanceLock) {
     .catch((error: unknown) => {
       fatal(error);
     });
+}
+
+/**
+ * SQ-X12: starts a detached copy of the app with `extraArgs` on top of the
+ * current command line and lets this process exit. `app.relaunch()` cannot
+ * launch an AppImage file (verified: the child never appears), so the new
+ * process is spawned directly. The single-instance lock is released first,
+ * otherwise the new process would quit as a second instance.
+ */
+function spawnRestart(extraArgs: readonly string[]): void {
+  const execPath = relaunchExecPath(process.env, process.execPath);
+  app.releaseSingleInstanceLock();
+  try {
+    const child = spawn(execPath, [...process.argv.slice(1), ...extraArgs], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    child.unref();
+  } catch (error) {
+    console.error('Could not restart the app:', error);
+  }
+  app.exit(0);
+}
+
+/**
+ * SQ-X12: restarts the process on the X11 (XWayland) platform. Chromium picks
+ * the Ozone platform before this script runs, so the choice can only be changed
+ * by starting again with an explicit switch.
+ */
+function restartOnX11(): void {
+  console.error(
+    `Wayland platform detected; restarting on X11 via ` +
+      `${relaunchExecPath(process.env, process.execPath)} (SIQRAFT_WAYLAND=1 keeps Wayland)`,
+  );
+  spawnRestart([X11_PLATFORM_SWITCH]);
 }
 
 async function start(): Promise<void> {
