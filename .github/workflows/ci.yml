@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # CI1: manual runs are needed to verify a branch before it reaches a PR.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,6 +28,17 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # CI1: contract.test.ts resolves the pinned binary at
+      # apps/desktop/build/opencode/<platform>-<arch>/ and throws when it is
+      # missing under CI=true. The archive cache is shared with release.yml;
+      # fetch:opencode verifies both pinned sha256 values and stages the binary.
+      - name: Cache OpenCode binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft/opencode
+          key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
+      - name: Fetch OpenCode binary
+        run: npm run fetch:opencode -w @siqraft/desktop
       # windows-latest does not ship GNU make, so run the same npm scripts
       # that the Makefile targets call.
       - name: Check (Linux)
