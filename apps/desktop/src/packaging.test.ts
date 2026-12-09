@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { opencodeBinaryPath, packagedCli } from './packaging.js';
+import { opencodeBinaryPath, packagedCli, windowIconPath } from './packaging.js';
 
 describe('packagedCli', () => {
   it('points AgentManager at the packaged wrapper on Linux', () => {
@@ -86,5 +86,36 @@ describe('opencodeBinaryPath', () => {
 
     expect(binary.endsWith(join('build', 'opencode', 'win32-x64', 'opencode.exe'))).toBe(true);
     expect(binary.includes(join('apps', 'desktop'))).toBe(true);
+  });
+});
+
+describe('windowIconPath', () => {
+  it('uses the extraResource copied next to the packaged app', () => {
+    expect(
+      windowIconPath({
+        resourcesPath: '/opt/Siqraft/resources',
+        isPackaged: true,
+      }),
+    ).toBe('/opt/Siqraft/resources/icon.png');
+  });
+
+  it('uses the icon rendered by `npm run icons` in a checkout', () => {
+    expect(
+      windowIconPath({
+        resourcesPath: '/unused',
+        isPackaged: false,
+        appRoot: '/repo/apps/desktop',
+      }),
+    ).toBe('/repo/apps/desktop/build/icons/128x128.png');
+  });
+
+  it('defaults the dev app root to the directory above the compiled module', () => {
+    const icon = windowIconPath({
+      resourcesPath: '/unused',
+      isPackaged: false,
+    });
+
+    expect(icon.endsWith(join('build', 'icons', '128x128.png'))).toBe(true);
+    expect(icon.includes(join('apps', 'desktop'))).toBe(true);
   });
 });

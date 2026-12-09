@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Siqraft app icon (P02). Colours follow design/mockup/styles.css:
+  dark window background, blue accent, purple agent accent.
+  PNG sizes are generated from this file by apps/desktop/scripts/icons.mjs,
+  which understands this subset of SVG: <rect rx>, <circle>, <polygon>.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect x="0" y="0" width="1024" height="1024" rx="208" fill="#14161a" />
+  <circle cx="512" cy="500" r="300" fill="#2563eb" />
+  <polygon points="512,306 706,500 512,694 318,500" fill="#ffffff" />
+  <circle cx="790" cy="790" r="132" fill="#6d28d9" />
+</svg>

@@ -42,6 +42,38 @@ export function opencodeBinaryPath(location: OpencodeBinaryLocation): string {
 }
 
 /**
+ * Where to look for the Linux window icon staged for `BrowserWindow({ icon })`.
+ */
+export interface WindowIconLocation {
+  /** Electron's `process.resourcesPath`; only used when `isPackaged`. */
+  readonly resourcesPath: string;
+  /** `app.isPackaged`. In a checkout the icons live under `apps/desktop/build`. */
+  readonly isPackaged: boolean;
+  /** Repository app root in dev mode; defaults to the directory above `dist/`. */
+  readonly appRoot?: string;
+}
+
+/**
+ * X13: absolute path to the Linux window icon.
+ *
+ * Packaged builds ship it as `extraResources` (`<resources>/icon.png`) because
+ * an AppImage without desktop integration and an X11 window get no icon from
+ * the `.desktop` entry. In a checkout `npm run icons` renders the same PNG into
+ * `apps/desktop/build/icons/`.
+ *
+ * 128 px is deliberate: in the Electron 45/X11 check Chromium published
+ * `_NET_WM_ICON` for 128 px but silently dropped 256 and 512 px, while the
+ * launcher still gets the larger hicolor PNGs from `build/icons`.
+ */
+export function windowIconPath(location: WindowIconLocation): string {
+  if (location.isPackaged) {
+    return join(location.resourcesPath, 'icon.png');
+  }
+  const appRoot = location.appRoot ?? fileURLToPath(new URL('..', import.meta.url));
+  return join(appRoot, 'build', 'icons', '128x128.png');
+}
+
+/**
  * Launcher for the Windows `.cmd` shim: `ComSpec` names the command shell, so
  * the wrapper does not depend on `cmd.exe` being on `PATH`.
  */
