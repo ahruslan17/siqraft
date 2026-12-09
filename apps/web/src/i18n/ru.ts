@@ -419,6 +419,8 @@ export const ru = {
   completionFirstCorrect: 'Первый верный ответ',
   paramDefault: 'По умолчанию',
   questionContent: 'Содержимое вопроса',
+  answerContent: 'Содержимое ответа',
+  addAnswerMedia: 'Добавить медиа к ответу',
   contentElement: 'Элемент',
   fileMedia: 'файл: {name}',
   addElement: 'Добавить элемент',

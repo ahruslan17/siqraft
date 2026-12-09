@@ -33,10 +33,19 @@ export function answerOptionsOf(question: Question): string[] {
   );
 }
 
+function contentItemsOf(question: Question, name: 'question' | 'answer'): readonly ContentItem[] {
+  const param = paramByName(question, name);
+  return param?.kind === 'content' ? param.items : [];
+}
+
 /** Content items of the `question` parameter, in display order. */
 export function questionContentItems(question: Question): readonly ContentItem[] {
-  const param = paramByName(question, 'question');
-  return param?.kind === 'content' ? param.items : [];
+  return contentItemsOf(question, 'question');
+}
+
+/** Content items of the `answer` parameter (shown after the answer). */
+export function answerContentItems(question: Question): readonly ContentItem[] {
+  return contentItemsOf(question, 'answer');
 }
 
 /**

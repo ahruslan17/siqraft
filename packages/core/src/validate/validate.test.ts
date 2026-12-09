@@ -62,14 +62,22 @@ function textOption(value: string): ContentItem {
   return mediaItem('text', value, false);
 }
 
-function addQuestionItem(pkg: Draft, item: ContentItem): void {
+function addParamItem(pkg: Draft, name: 'question' | 'answer', item: ContentItem): void {
   const question = firstQuestion(pkg);
-  const param = question.params.find((candidate) => candidate.name === 'question');
+  const param = question.params.find((candidate) => candidate.name === name);
   if (param?.kind === 'content') {
     param.items.push(item);
     return;
   }
-  question.params.push({ name: 'question', isRef: false, kind: 'content', items: [item] });
+  question.params.push({ name, isRef: false, kind: 'content', items: [item] });
+}
+
+function addQuestionItem(pkg: Draft, item: ContentItem): void {
+  addParamItem(pkg, 'question', item);
+}
+
+function addAnswerItem(pkg: Draft, item: ContentItem): void {
+  addParamItem(pkg, 'answer', item);
 }
 
 function addMedia(pkg: Draft, category: MediaCategory, name: string, size = 1): void {
@@ -340,6 +348,25 @@ describe('validate', () => {
   it('does not flag a small text package as unpackedTooLarge', () => {
     const issues = validate(clonePackage(), { packageBytes: 293 });
     expect(issues.map((issue) => issue.code)).not.toContain('package.unpackedTooLarge');
+  });
+
+  it('reports missing media referenced by the answer content', () => {
+    const pkg = clonePackage();
+    addAnswerItem(pkg, mediaItem('image', 'answer-missing.png'));
+
+    const issues = validate(pkg);
+    const issue = issues.find((candidate) => candidate.code === 'media.missing');
+
+    expect(issue).toBeDefined();
+    expect(issue?.params['name']).toBe('answer-missing.png');
+  });
+
+  it('does not report answer media as unused', () => {
+    const pkg = clonePackage();
+    addMedia(pkg, 'Images', 'answer.png');
+    addAnswerItem(pkg, mediaItem('image', 'answer.png'));
+
+    expect(validate(pkg).map((issue) => issue.code)).not.toContain('media.unused');
   });
 
   it('sorts by document order and then by code', () => {

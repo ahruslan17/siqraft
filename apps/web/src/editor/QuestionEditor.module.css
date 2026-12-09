@@ -91,6 +91,28 @@
   letter-spacing: 0;
 }
 
+.emptyAdd {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  border: 1px dashed var(--border-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 6px 9px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.emptyAdd:hover {
+  border-color: var(--accent);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
 .metabar {
   display: flex;
   align-items: center;
@@ -274,6 +296,19 @@
   color: var(--muted);
   padding-top: 3px;
   flex: none;
+}
+
+.elOrder {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+.elOrder button {
+  height: 15px;
+  padding: 0 2px;
+  font-size: 10px;
+  line-height: 1;
 }
 
 .elKind {
