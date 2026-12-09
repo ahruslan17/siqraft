@@ -5,6 +5,7 @@ import { commandNameFromToolName, type MethodParams } from '@siqraft/protocol';
 import { useT, type I18n, type Lang, type MessageKey } from '../i18n/index.js';
 import { plural } from '../i18n/lang.js';
 import { modelDisplayName } from '../lib/model-name.js';
+import { modelLabel } from './model-label.js';
 import type { SelectedNode } from '../store/nodes.js';
 import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
@@ -734,11 +735,23 @@ export function ChatPanel({
     );
   }
 
-  const defaultModel = state.selectedModel;
   const modelGroups = state.models;
+  const selectedModel =
+    state.selectedModel === null
+      ? null
+      : (modelGroups
+          .flatMap((group) => group.models.map((model) => ({ group, model })))
+          .find((entry) => entry.model.id === state.selectedModel) ?? null);
   const currentModelName =
-    modelGroups.flatMap((group) => group.models).find((model) => model.id === state.selectedModel)
-      ?.name ?? (defaultModel === null ? undefined : modelDisplayName(defaultModel));
+    selectedModel === null
+      ? state.selectedModel === null
+        ? undefined
+        : modelDisplayName(state.selectedModel)
+      : modelLabel(selectedModel.model, selectedModel.group.name);
+  const modelTitle =
+    selectedModel === null
+      ? (state.selectedModel ?? undefined)
+      : `${selectedModel.group.name} · ${selectedModel.model.id}`;
 
   return (
     <aside className={`${ui.pane} ${styles.chat}`}>
@@ -756,6 +769,7 @@ export function ChatPanel({
                 aria-label={t('chatModel')}
                 aria-haspopup="listbox"
                 aria-expanded={modelMenu}
+                title={modelTitle}
                 data-testid="chat-model"
               >
                 <span className={styles.modelName}>{currentModelName ?? t('chatModelNone')}</span>
