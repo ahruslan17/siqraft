@@ -726,8 +726,10 @@ function classify(error: unknown, fallback: ChatError['text']): ChatError {
     // X25: a provider that refuses an image gets a human hint instead of its
     // raw JSON payload.
     if (
-      (error.code === 'provider.invalid-request' || error.code === 'internal') &&
-      /provider\.invalid-request|image|картин/iu.test(error.message)
+      /provider\.invalid-request|image|картин/iu.test(error.message) &&
+      (error.code === 'provider.invalid-request' ||
+        error.code === 'internal' ||
+        error.code === 'agent.requestFailed')
     ) {
       return { text: 'chatImageProviderRejected', detail: null };
     }

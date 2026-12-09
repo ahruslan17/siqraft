@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { Buffer } from 'node:buffer';
 
+import { RequestError } from '@agentclientprotocol/sdk';
 import {
   OpError,
   QueryError,
@@ -46,6 +47,74 @@ export class RpcError extends Error {
     this.rpcCode = rpcCode;
     this.data = data;
   }
+}
+
+/** Provider text is useful to the user, but never at an unbounded length. */
+const MAX_AGENT_ERROR_MESSAGE = 1_200;
+
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * X25 follow-up: an agent/provider failure travels to the UI as its own code
+ * and message instead of `internal`. The message may quote the provider
+ * payload, so base64 blobs and key-shaped strings are redacted first (INV-A1).
+ */
+export function sanitizeAgentErrorMessage(message: string): string {
+  let text = message.replace(
+    /data:[A-Za-z0-9.+-]*\/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gu,
+    'data:<…>',
+  );
+  text = text.replace(
+    /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{200,}={0,2}(?![A-Za-z0-9+/=])/gu,
+    '<base64>',
+  );
+  text = text.replace(/Bearer\s+\S+/giu, 'Bearer <…>');
+  text = text.replace(/\boc_sk_[A-Za-z0-9_-]+/gu, 'oc_sk_<…>');
+  text = text.replace(/\bsk-[A-Za-z0-9_-]{8,}/gu, 'sk-<…>');
+  text = text.replace(
+    /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)["']?\s*[:=]\s*["']?)[^\s"',}]+/giu,
+    '$1<…>',
+  );
+  text = text.trim();
+  return text.length > MAX_AGENT_ERROR_MESSAGE
+    ? `${text.slice(0, MAX_AGENT_ERROR_MESSAGE)}…`
+    : text;
+}
+
+/** Code OpenCode uses for a provider 4xx; also found inside its message. */
+const PROVIDER_INVALID_REQUEST = 'provider.invalid-request';
+
+/**
+ * ACP `RequestError` carries the provider's own error code in `data.code` (or
+ * only in the message). The JSON-RPC numeric code is transport detail, so the
+ * UI gets a stable string code instead.
+ */
+function agentRequestError(error: RequestError): RpcErrorReply {
+  const data = recordOf(error.data);
+  const nested = recordOf(data?.['error']);
+  const rawCode = data?.['code'] ?? nested?.['code'];
+  const message = sanitizeAgentErrorMessage(
+    error.message !== ''
+      ? error.message
+      : typeof data?.['message'] === 'string'
+        ? data['message']
+        : '',
+  );
+  const code =
+    typeof rawCode === 'string' && rawCode !== ''
+      ? rawCode
+      : message.includes(PROVIDER_INVALID_REQUEST)
+        ? PROVIDER_INVALID_REQUEST
+        : 'agent.requestFailed';
+  return {
+    code: -32000,
+    message: message === '' ? 'Agent request failed' : message,
+    data: { code },
+  };
 }
 
 export interface RpcErrorReply {
@@ -273,6 +342,10 @@ export async function dispatch<M extends MethodName>(
 export function toRpcError(error: unknown): RpcErrorReply {
   if (error instanceof RpcError) {
     return { code: error.rpcCode, message: error.message, data: error.data };
+  }
+
+  if (error instanceof RequestError) {
+    return agentRequestError(error);
   }
 
   if (error instanceof AgentError) {

@@ -674,6 +674,8 @@ export function ChatPanel({
     state.status === 'thinking';
   const agentName = t('agentTitle');
   const canSend = draft.trim() !== '' || pending.length > 0;
+  /** X25: the send button stays disabled while images cannot go to this model. */
+  const imageBlocked = pending.length > 0 && imageSendSupport(state) === 'notSupported';
 
   /** X24: prepares files one by one; the limit is enforced before any work. */
   const addFiles = useCallback(
@@ -1393,8 +1395,8 @@ export function ChatPanel({
               type="button"
               className={styles.send}
               onClick={() => submit()}
-              disabled={composerDisabled || attaching || !canSend}
-              title={t('send')}
+              disabled={composerDisabled || attaching || !canSend || imageBlocked}
+              title={imageBlocked ? t('chatImageModelOff') : t('send')}
               aria-label={t('send')}
             >
               <Icon name="send" size={14} />

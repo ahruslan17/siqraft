@@ -822,6 +822,9 @@ describe('ChatPanel', () => {
 
     await user.upload(screen.getByTestId('chat-file-input'), PNG_FILE);
     await screen.findByTestId('chat-attachment-preview');
+    const send = screen.getByRole('button', { name: 'Отправить' });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(send.getAttribute('title')).toContain('не понимает картинки');
     await user.type(
       screen.getByLabelText('Задание агенту. @ — упомянуть узел'),
       'Посмотри картинку',
