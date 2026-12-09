@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { isSmokeRun, openPathFromArgv, parseOpenPath } from './args.js';
@@ -40,8 +42,10 @@ describe('isSmokeRun', () => {
 
 describe('openPathFromArgv', () => {
   it('resolves a relative path against the working directory', () => {
+    // Resolve on the same host as the implementation, so the separator matches
+    // (`\` on Windows, `/` on POSIX) while the assertion stays identical.
     expect(openPathFromArgv([ELECTRON, MAIN, 'fixtures/test.siq'], '/repo')).toBe(
-      '/repo/fixtures/test.siq',
+      resolve('/repo', 'fixtures/test.siq'),
     );
   });
 

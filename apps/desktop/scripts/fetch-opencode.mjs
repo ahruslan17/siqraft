@@ -81,25 +81,18 @@ function extractTarGz(archive, destination) {
   }
 }
 
-function powershellQuote(value) {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
 function extractZip(archive, destination) {
   if (process.platform === 'win32') {
-    const command =
-      `Expand-Archive -LiteralPath ${powershellQuote(archive)} ` +
-      `-DestinationPath ${powershellQuote(destination)} -Force`;
-    const result = spawnSync(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', command],
-      { stdio: 'inherit' },
-    );
+    // Windows ships bsdtar (`System32\tar.exe`), and it reads zip archives.
+    // `Expand-Archive` is unusable here: on the GitHub runner the PowerShell 7
+    // module fails with "Cannot find an overload for ExtractToDirectory".
+    const tar = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'tar.exe');
+    const result = spawnSync(tar, ['-xf', archive, '-C', destination], { stdio: 'inherit' });
     if (result.error !== undefined) {
-      throw new Error(`cannot run powershell.exe: ${result.error.message}`);
+      throw new Error(`cannot run tar: ${result.error.message}`);
     }
     if (result.status !== 0) {
-      throw new Error(`Expand-Archive exited with ${result.status} for ${archive}`);
+      throw new Error(`tar exited with ${result.status} for ${archive}`);
     }
     return;
   }

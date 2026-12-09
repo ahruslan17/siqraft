@@ -50,15 +50,15 @@ const SCENARIO = [
       },
     ],
   })}`,
-  `tool op_theme_add ${JSON.stringify({ round: { path: 'r1' }, name: AGENT_THEME })}`,
-  `tool op_question_add ${JSON.stringify({
-    theme: { path: 'r1.t2' },
+  `tool theme_add ${JSON.stringify({ round: 'r1', name: AGENT_THEME })}`,
+  `tool question_add ${JSON.stringify({
+    theme: 'r1.t2',
     price: 200,
     text: 'Какой пражский мост украшают тридцать статуй?',
     answers: ['Карлов мост'],
   })}`,
-  `tool op_question_add ${JSON.stringify({
-    theme: { path: 'r1.t2' },
+  `tool question_add ${JSON.stringify({
+    theme: 'r1.t2',
     price: 400,
     text: 'На какой реке стоит Прага?',
     answers: ['Влтава'],

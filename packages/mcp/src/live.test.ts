@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -119,12 +120,17 @@ class FakeBridge {
   readonly requests: RecordedRequest[] = [];
   private readonly server: Server;
   private readonly sockets = new Set<Socket>();
-  private readonly directory: string;
+  private readonly socketPath: string;
   /** When set, `snapshot`/`apply`/`applyMany` run against this real document. */
   private readonly doc: Doc | undefined;
 
   constructor(directory: string, options: { readonly document?: boolean } = {}) {
-    this.directory = directory;
+    // Windows cannot listen on a Unix socket; mirror the production
+    // `bridgeEndpoint()` split with a stable per-instance named pipe.
+    this.socketPath =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\siqraft-test-${randomUUID()}`
+        : join(directory, 'bridge.sock');
     if (options.document === true) {
       const pkg = createEmptyPackage(createIdGenerator(), 'live');
       this.doc = new Doc(pkg, coreRegistry, { newId: continuingIdGenerator(pkg) });
@@ -139,7 +145,7 @@ class FakeBridge {
   }
 
   get endpoint(): string {
-    return join(this.directory, 'bridge.sock');
+    return this.socketPath;
   }
 
   async start(): Promise<void> {

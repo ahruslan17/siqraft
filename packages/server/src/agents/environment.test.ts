@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { buildAgentEnvironment } from './environment.js';
@@ -6,8 +8,11 @@ const dataDir = '/var/lib/siqraft';
 
 describe('buildAgentEnvironment', () => {
   it('isolates HOME and every XDG directory under dataDir/agent', () => {
+    // POSIX layout on purpose: pass the platform explicitly, and build the
+    // expected paths with `join` so the assert holds on a Windows host too.
     const env = buildAgentEnvironment({
       dataDir,
+      platform: 'linux',
       hostEnv: {
         HOME: '/home/user',
         XDG_CONFIG_HOME: '/home/user/.config',
@@ -15,12 +20,12 @@ describe('buildAgentEnvironment', () => {
       },
     });
 
-    expect(env['HOME']).toBe('/var/lib/siqraft/agent/home');
-    expect(env['XDG_CONFIG_HOME']).toBe('/var/lib/siqraft/agent/config');
-    expect(env['XDG_DATA_HOME']).toBe('/var/lib/siqraft/agent/data');
-    expect(env['XDG_CACHE_HOME']).toBe('/var/lib/siqraft/agent/cache');
-    expect(env['XDG_STATE_HOME']).toBe('/var/lib/siqraft/agent/state');
-    expect(env['OPENCODE_CONFIG_DIR']).toBe('/var/lib/siqraft/agent/config');
+    expect(env['HOME']).toBe(join(dataDir, 'agent', 'home'));
+    expect(env['XDG_CONFIG_HOME']).toBe(join(dataDir, 'agent', 'config'));
+    expect(env['XDG_DATA_HOME']).toBe(join(dataDir, 'agent', 'data'));
+    expect(env['XDG_CACHE_HOME']).toBe(join(dataDir, 'agent', 'cache'));
+    expect(env['XDG_STATE_HOME']).toBe(join(dataDir, 'agent', 'state'));
+    expect(env['OPENCODE_CONFIG_DIR']).toBe(join(dataDir, 'agent', 'config'));
     expect(env['PATH']).toBe('/usr/bin:/bin');
     expect(env['OPENCODE_DISABLE_AUTOUPDATE']).toBe('1');
     expect(env['OPENCODE_DISABLE_MODELS_FETCH']).toBe('1');
@@ -31,6 +36,7 @@ describe('buildAgentEnvironment', () => {
   it('passes only the two keys and no host environment', () => {
     const env = buildAgentEnvironment({
       dataDir,
+      platform: 'linux',
       keys: { opencodeApiKey: 'oc_sk_test', providerApiKey: 'sk-test' },
       hostEnv: { HOME: '/home/user', SECRET_HOST_VALUE: 'nope' },
     });
