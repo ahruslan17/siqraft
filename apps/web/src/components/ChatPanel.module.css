@@ -713,6 +713,21 @@
   .chat {
     width: 300px;
   }
+
+  /* X15: the narrow breakpoint must still fit a name like «DeepSeek V4 Pro». */
+  .head {
+    gap: 2px;
+    padding: 7px 6px;
+  }
+
+  .agent {
+    gap: 4px;
+  }
+
+  .agentSelect {
+    gap: 4px;
+    padding-right: 3px;
+  }
 }
 
 @media (max-width: 1100px) {
