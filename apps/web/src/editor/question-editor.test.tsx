@@ -178,7 +178,7 @@ describe('QuestionEditor', () => {
     expect(screen.getByTestId('question-issues').textContent).toContain('Пустая клетка');
   });
 
-  it('shows the agent badge, banner and Verified button for a changed question', async () => {
+  it('shows the agent badge, banner and verify button for a changed question', async () => {
     const user = userEvent.setup();
     const { store, backend } = await setup(false);
     let verified = false;
@@ -207,7 +207,10 @@ describe('QuestionEditor', () => {
     expect(notice.textContent).toContain('изменено агентом, не проверено');
     expect(notice.textContent).toContain('Claude Code');
 
-    await user.click(screen.getByRole('button', { name: 'Проверено' }));
+    const verifyButton = screen.getByRole('button', { name: 'Отметить проверенным' });
+    expect(verifyButton.getAttribute('title')).toBe('Снять отметку агента: вы проверили вопрос');
+
+    await user.click(verifyButton);
     expect(verified).toBe(true);
   });
 });
