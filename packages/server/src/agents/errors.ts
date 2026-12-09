@@ -4,11 +4,14 @@ export type AgentErrorCode =
   | 'agent.startFailed'
   | 'agent.exited'
   | 'agent.binaryMissing'
-  | 'agent.binaryTampered';
+  | 'agent.binaryTampered'
+  | 'agent.attachmentRejected'
+  | 'agent.imageUnsupported';
 
 /**
  * An agent failure with a protocol-level code. Messages name the profile or
- * command and never include profile environment values (INV-A1).
+ * command and never include profile environment values (INV-A1). Attachment
+ * messages name the file only: base64 bytes never reach a message or a log.
  */
 export class AgentError extends Error {
   readonly code: AgentErrorCode;

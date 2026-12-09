@@ -8,10 +8,18 @@ import { Readable, Writable } from 'node:stream';
 
 import * as acp from '@agentclientprotocol/sdk';
 import type { NodeRef, TreeNode } from '@siqraft/core';
-import type { EventParams } from '@siqraft/protocol';
+import type { AgentAttachment, EventParams } from '@siqraft/protocol';
 import type { BridgeConfirmRequest } from '@siqraft/mcp';
 import spawn from 'cross-spawn';
 
+import {
+  ATTACHMENT_PLACEHOLDER,
+  attachmentBlocks,
+  attachmentHint,
+  attachmentLabel,
+  saveAttachments,
+  type SavedAttachment,
+} from './attachments.js';
 import { AgentError } from './errors.js';
 import { resolveOpencodeBinary, type OpencodeBinary } from './binary.js';
 import { writeOpencodeConfig } from './config.js';
@@ -123,6 +131,10 @@ interface RunningSession {
   status: AgentSessionStatus;
   /** True when the agent allows `resource` blocks in prompts (ACP capability). */
   supportsEmbeddedContext: boolean;
+  /** True when the agent accepts `image` prompt blocks (ACP capability, X23). */
+  supportsImage: boolean;
+  /** Last attachment number used in this session; files of past turns survive. */
+  attachmentSeq: number;
   turnGroup: string | undefined;
   turns: number;
   permissionSeq: number;
@@ -154,12 +166,18 @@ function cancelledResponse(): acp.RequestPermissionResponse {
 }
 
 /** First 120 characters of the prompt text; the history panel turn title. */
-function promptLabel(prompt: readonly acp.ContentBlock[]): string | undefined {
+function promptLabel(
+  prompt: readonly acp.ContentBlock[],
+  attachments: readonly AgentAttachment[],
+): string | undefined {
   const text = prompt
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('\n')
     .trim();
-  return text === '' ? undefined : text.slice(0, 120);
+  if (text !== '') {
+    return text.slice(0, 120);
+  }
+  return attachmentLabel(attachments)?.slice(0, 120);
 }
 
 interface TreeEntry {
@@ -458,6 +476,8 @@ export class AgentManager {
       permissions: new Map(),
       status: 'running',
       supportsEmbeddedContext: false,
+      supportsImage: false,
+      attachmentSeq: 0,
       turnGroup: undefined,
       turns: 0,
       permissionSeq: 0,
@@ -515,6 +535,7 @@ export class AgentManager {
       });
       session.supportsEmbeddedContext =
         initialized.agentCapabilities?.promptCapabilities?.embeddedContext === true;
+      session.supportsImage = initialized.agentCapabilities?.promptCapabilities?.image === true;
 
       const token = this.bridge.issueToken(sessionId, docId);
       const mcpServer: acp.McpServerStdio = {
@@ -543,15 +564,54 @@ export class AgentManager {
     return sessionId;
   }
 
-  /** Sends one prompt as a single closed bridge group. */
+  /**
+   * Sends one prompt as a single closed bridge group. X23: images are saved to
+   * the session folder and reach the agent as `image` blocks plus a text hint;
+   * an image-only turn gets the placeholder text so the label and the model
+   * still see a message.
+   */
   async prompt(
     sessionId: string,
     prompt: readonly acp.ContentBlock[],
     context?: PromptContext,
+    attachments: readonly AgentAttachment[] = [],
   ): Promise<PromptOutcome> {
     const session = this.requireRunning(sessionId);
     if (session.turnGroup !== undefined) {
       throw new Error(`Agent session already has a turn in progress: ${sessionId}`);
+    }
+    if (attachments.length > 0 && !session.supportsImage) {
+      throw new AgentError(
+        'agent.imageUnsupported',
+        `Agent session does not accept images: ${sessionId}`,
+      );
+    }
+
+    // Reserve the turn before the first await: two concurrent prompts must not
+    // write attachment files with the same numbers.
+    const group = `turn-${session.turns + 1}-${randomBytes(4).toString('hex')}`;
+    session.turnGroup = group;
+
+    let saved: SavedAttachment[] = [];
+    try {
+      saved =
+        attachments.length === 0
+          ? []
+          : await saveAttachments(session.cwd, attachments, session.attachmentSeq + 1);
+    } catch (error) {
+      session.turnGroup = undefined;
+      throw error;
+    }
+    session.attachmentSeq += saved.length;
+
+    const hasText = prompt.some((block) => block.type === 'text' && block.text.trim() !== '');
+    const userPrompt: acp.ContentBlock[] = [...prompt];
+    if (saved.length > 0) {
+      if (!hasText) {
+        userPrompt.unshift({ type: 'text', text: ATTACHMENT_PLACEHOLDER });
+      }
+      userPrompt.push(...attachmentBlocks(saved));
+      userPrompt.push({ type: 'text', text: attachmentHint(saved) });
     }
 
     const contextBlock =
@@ -564,14 +624,12 @@ export class AgentManager {
           );
     const requestPrompt =
       contextBlock === null
-        ? [...prompt]
+        ? [...userPrompt]
         : contextBlock.type === 'resource'
-          ? [...prompt, contextBlock]
-          : [contextBlock, ...prompt];
+          ? [...userPrompt, contextBlock]
+          : [contextBlock, ...userPrompt];
 
-    const group = `turn-${session.turns + 1}-${randomBytes(4).toString('hex')}`;
-    session.turnGroup = group;
-    this.bridge.beginTurn(sessionId, group, promptLabel(prompt));
+    this.bridge.beginTurn(sessionId, group, promptLabel(prompt, attachments));
     try {
       const response = await session.connection.agent.request(acp.methods.agent.session.prompt, {
         sessionId: session.acpSessionId,

@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { NodeRefSchema } from '@siqraft/core';
 
-import { ContentBlockSchema, PermissionOutcomeSchema, StopReasonSchema } from './agent.js';
+import {
+  AgentAttachmentSchema,
+  ContentBlockSchema,
+  PermissionOutcomeSchema,
+  StopReasonSchema,
+} from './agent.js';
 import { OpenedDocumentSchema, SnapshotSchema } from './package-json.js';
 import { OpenCodeModelsSchema, SettingsViewSchema } from './settings.js';
 import {
@@ -235,6 +240,11 @@ export const METHODS = {
       sessionId: SessionIdSchema,
       prompt: z.array(ContentBlockSchema),
       context: AgentPromptContextSchema.optional(),
+      /**
+       * X23: images for this turn. A message may carry images without text;
+       * the server then sends the agent a placeholder text block.
+       */
+      attachments: z.array(AgentAttachmentSchema).optional(),
     }),
     result: z.strictObject({
       stopReason: StopReasonSchema,
