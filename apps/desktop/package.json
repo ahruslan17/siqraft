@@ -1,6 +1,6 @@
 {
   "name": "@siqraft/desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "main": "dist/main.js",
@@ -17,6 +17,6 @@
     "dist:win": "npm run fetch:opencode && npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --win"
   },
   "dependencies": {
-    "@siqraft/server": "0.2.1"
+    "@siqraft/server": "0.2.2"
   }
 }
