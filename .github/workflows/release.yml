@@ -64,6 +64,9 @@ jobs:
           path: ~/.cache/siqraft/opencode
           key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
 
+      - name: Fetch OpenCode binary
+        run: npm run fetch:opencode -w @siqraft/desktop
+
       - name: Read pinned SI SHA from Makefile
         id: si
         run: echo "sha=$(sed -n 's/^SI_SHA ?= //p' Makefile)" >> "$GITHUB_OUTPUT"
@@ -141,6 +144,9 @@ jobs:
         with:
           path: ~/.cache/siqraft/opencode
           key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
+
+      - name: Fetch OpenCode binary
+        run: npm run fetch:opencode -w @siqraft/desktop
 
       # windows-latest does not ship GNU make: run the npm scripts the Makefile
       # targets call, exactly like the `check` job in ci.yml (W01).
