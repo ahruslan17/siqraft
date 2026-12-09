@@ -9,7 +9,7 @@ import { BackendError } from '../backend/types.js';
 import { ChatPanel } from '../components/ChatPanel.js';
 import { I18nProvider } from '../i18n/index.js';
 import { ChatStore } from './chat-store.js';
-import type { AgentSessionUpdate, ChatBackend } from './types.js';
+import type { AgentSessionUpdate, ChatAttachmentInput, ChatBackend } from './types.js';
 
 type UpdateHandler = EventHandlers['agent.update'];
 type PermissionHandler = EventHandlers['agent.permission'];
@@ -182,6 +182,16 @@ function permissionEvent(patch: Partial<PermissionEvent> = {}): PermissionEvent 
     ...patch,
   };
 }
+
+const ATTACHMENT: ChatAttachmentInput = {
+  id: 'a1',
+  name: 'photo.png',
+  mimeType: 'image/png',
+  size: 70,
+  base64:
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+};
 
 const TREE: TreeNode = {
   id: 'pkg',
@@ -709,6 +719,46 @@ describe('ChatPanel', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Агент отключился');
     expect(alert.textContent).toContain('Agent process exited with code 1');
+
+    store.dispose();
+  });
+
+  it('sends an image-only turn and keeps its thumbnail in history', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    const sent = store.send('', undefined, 'doc-1', [ATTACHMENT]);
+    await waitFor(() => {
+      expect(backend.prompts).toHaveLength(1);
+    });
+    expect(backend.prompts[0]?.prompt).toEqual([]);
+    expect(backend.prompts[0]?.attachments).toEqual([
+      { name: 'photo.png', mimeType: 'image/png', base64: ATTACHMENT.base64 },
+    ]);
+    expect(await screen.findByTestId('chat-message-attachment')).toBeTruthy();
+
+    act(() => backend.finishPrompt());
+    expect(await sent).toBe(true);
+    store.dispose();
+  });
+
+  it('keeps attachments in history when the agent refuses images', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.promptFailure = new BackendError(
+      'agent.imageUnsupported',
+      'Agent session does not accept images: s1',
+    );
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    const accepted = await store.send('Посмотри картинку', undefined, 'doc-1', [ATTACHMENT]);
+    expect(accepted).toBe(false);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Этот агент не принимает картинки.');
+    expect(screen.getAllByTestId('chat-message-attachment')).toHaveLength(1);
 
     store.dispose();
   });

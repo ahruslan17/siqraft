@@ -11,13 +11,17 @@ export async function prepareFakeOpencode(
   dataDir: string,
   agentPath: string,
   scenario?: string,
+  extraEnv: Readonly<Record<string, string>> = {},
 ): Promise<{ bin: string; lock: string }> {
   const bin = join(dataDir, 'opencode-fake.sh');
   const scenarioLine =
     scenario === undefined ? '' : `export FAKE_AGENT_SCRIPT=${JSON.stringify(scenario)}\n`;
+  const envLines = Object.entries(extraEnv)
+    .map(([name, value]) => `export ${name}=${JSON.stringify(value)}\n`)
+    .join('');
   await writeFile(
     bin,
-    `#!/bin/sh\n${scenarioLine}exec ${JSON.stringify(process.execPath)} --experimental-strip-types ${JSON.stringify(agentPath)} "$@"\n`,
+    `#!/bin/sh\n${scenarioLine}${envLines}exec ${JSON.stringify(process.execPath)} --experimental-strip-types ${JSON.stringify(agentPath)} "$@"\n`,
     'utf8',
   );
   await chmod(bin, 0o755);
