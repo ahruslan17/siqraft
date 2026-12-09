@@ -210,6 +210,29 @@ test('verification clears only the current question mark', async ({ page }) => {
   await expect(page.getByTestId('question-agent-badge')).toBeVisible();
 });
 
+test('mark all as verified clears every tree badge', async ({ page }) => {
+  await prepare(page, 'light');
+  await page.goto('/');
+  await openDemoPackage(page);
+  await seedAgentTurn(page, [3, 4]);
+
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(2);
+  const verifyAll = page.getByTestId('agent-verify-all');
+  await expect(verifyAll).toBeVisible();
+  await expect(verifyAll).toContainText('Отметить все проверенными (2)');
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const overflow = await verifyAll.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBe(0);
+  await expect(page.getByTestId('tree-panel')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture(page, 'X19', 'verify-all.png');
+
+  await verifyAll.click();
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(0);
+  await expect(verifyAll).toHaveCount(0);
+});
+
 test('history with a labelled agent turn, light theme', async ({ page }) => {
   await prepare(page, 'light');
   await page.goto('/');

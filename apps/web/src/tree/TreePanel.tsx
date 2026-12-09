@@ -27,6 +27,7 @@ export interface TreePanelProps {
   readonly onSelect: (id: string) => void;
   readonly onApply: (call: OpCall) => Promise<MethodResult<'doc.apply'>>;
   readonly onSearch: (text: string) => Promise<readonly SearchMatch[]>;
+  readonly onVerifyAll: () => void;
 }
 
 interface MenuState {
@@ -60,6 +61,7 @@ export function TreePanel({
   onSelect,
   onApply,
   onSearch,
+  onVerifyAll,
 }: TreePanelProps) {
   const { t } = useT();
   const [query, setQuery] = useState('');
@@ -401,6 +403,18 @@ export function TreePanel({
         </div>
         {matchedIds !== null ? (
           <div className={styles.searchMeta}>{t('treeMatchCount', { count: matchedIds.size })}</div>
+        ) : null}
+        {agentChangedIds.size > 0 ? (
+          <button
+            type="button"
+            className={`${ui.btnSmall} ${styles.verifyAll}`}
+            onClick={onVerifyAll}
+            title={t('agentVerifyAllTitle')}
+            data-testid="agent-verify-all"
+          >
+            <Icon name="check" size={12} />
+            {t('agentVerifyAll', { count: agentChangedIds.size })}
+          </button>
         ) : null}
       </div>
 

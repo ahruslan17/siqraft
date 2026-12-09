@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toPackageJson } from '../backend/package-json.js';
 import type { UiBackend } from '../backend/types.js';
 import { I18nProvider } from '../i18n/index.js';
+import { TreePanel } from '../tree/TreePanel.js';
 import { BackendDocStore } from './store.js';
 
 function createdId(ref: CreatedRef | undefined): string {
@@ -161,6 +162,27 @@ function Harness({
   );
 }
 
+/** Exercises the real tree header against the store's agent marks. */
+function TreeHarness({ store }: { readonly store: BackendDocStore }) {
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  if (state.snapshot === null) {
+    return null;
+  }
+  return (
+    <TreePanel
+      pkg={state.snapshot}
+      tree={state.tree}
+      selectedId={state.selectedId}
+      issues={state.issues}
+      agentChangedIds={state.agentChangedIds}
+      onSelect={(id) => store.select(id)}
+      onApply={(call) => store.applyOp(call)}
+      onSearch={(text) => store.search(text)}
+      onVerifyAll={() => store.verifyAllAgentChanges()}
+    />
+  );
+}
+
 async function setup(questionCount = 1): Promise<Fixture> {
   const newId = createIdGenerator();
   const doc = new Doc(createEmptyPackage(newId, 'Метки'), coreRegistry, { newId });
@@ -295,6 +317,37 @@ describe('agent change marks', () => {
     expect(store.getState().agentMarks.get(second)?.by).toBe('agent:other');
     expect(store.getState().agentMarks.get(second)?.at).not.toBe(secondAt);
     expect(store.getState().agentMarks.get(first)?.at).toBe(firstAt);
+
+    backend.dispose();
+  });
+
+  it('shows Mark all only with marks and clears every node through the tree header', async () => {
+    const { store, backend, questionIds } = await setup(2);
+    render(
+      <I18nProvider>
+        <TreeHarness store={store} />
+      </I18nProvider>,
+    );
+    expect(screen.queryByTestId('agent-verify-all')).toBeNull();
+
+    for (const id of questionIds) {
+      await store.applyOp(
+        { op: 'question.setPrice', params: { question: { id }, price: 450 } },
+        'turn-1',
+      );
+    }
+    const verifyAll = await screen.findByRole('button', {
+      name: 'Отметить все проверенными (2)',
+    });
+    expect(verifyAll.textContent).toContain('Отметить все проверенными (2)');
+    expect(verifyAll.getAttribute('title')).toBe('Снять отметки агента со всех узлов');
+
+    fireEvent.click(verifyAll);
+    await waitFor(() => {
+      expect(screen.queryByTestId('agent-verify-all')).toBeNull();
+    });
+    expect(store.getState().agentChangedIds.size).toBe(0);
+    expect(store.getState().agentMarks.size).toBe(0);
 
     backend.dispose();
   });
