@@ -10,6 +10,8 @@ export interface AgentCustomProvider {
 /** What config generation needs from settings; keys travel only in env (INV-A1). */
 export interface AgentLaunchSettings {
   readonly custom?: AgentCustomProvider;
+  /** X22: model picked in the chat header and applied on the next `session/new`. */
+  readonly selectedModel?: string;
   readonly websearch: { readonly enabled: boolean };
   readonly opencodeApiKey?: string;
   readonly providerApiKey?: string;

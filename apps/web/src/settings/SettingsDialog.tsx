@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { OpenCodeModels, SettingsView } from '@siqraft/protocol';
+import type { OpenCodeModels, SecretStorage, SettingsView } from '@siqraft/protocol';
 
 import { BackendError, type UiBackend } from '../backend/types.js';
 import { Icon } from '../components/Icon.js';
@@ -49,6 +49,17 @@ function opencodeSummary(
       return `${name} — ${String(group.modelCount)} ${noun}`;
     })
     .join(', ');
+}
+
+/** X22: tells the owner where the key is stored, without ever showing the key. */
+function keyStorageText(storage: SecretStorage, t: (key: MessageKey) => string): string {
+  if (storage === 'keyring') {
+    return t('settingsKeyStorageKeyring');
+  }
+  if (storage === 'file') {
+    return t('settingsKeyStorageFile');
+  }
+  return t('settingsKeyStorageMemory');
 }
 
 /**
@@ -333,6 +344,9 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     </div>
                   </>
                 )}
+                <div className={styles.keyStorage} data-testid="settings-key-storage">
+                  {keyStorageText(settings.storage, t)}
+                </div>
                 {openCodeError === null ? null : (
                   <div className={styles.fieldError} role="alert">
                     {openCodeError}
@@ -386,6 +400,9 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     </button>
                   </div>
                 </label>
+                <div className={styles.keyStorage} data-testid="settings-custom-key-storage">
+                  {keyStorageText(settings.storage, t)}
+                </div>
                 {customError === null ? null : (
                   <div className={styles.fieldError} role="alert">
                     {customError}

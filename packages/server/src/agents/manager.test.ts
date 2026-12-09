@@ -17,7 +17,12 @@ import {
   readCodecPart,
   type ChangedEvent,
 } from '../documents/index.js';
-import { AgentManager, agentMethods, type AgentEventName } from './index.js';
+import {
+  AgentManager,
+  agentMethods,
+  type AgentEventName,
+  type AgentLaunchSettings,
+} from './index.js';
 
 const CLI = fileURLToPath(new URL('../../../cli/dist/main.js', import.meta.url));
 const AGENT = fileURLToPath(new URL('../../test-agent/fake-acp-agent.ts', import.meta.url));
@@ -46,7 +51,15 @@ interface Harness {
 
 const open: Harness[] = [];
 
-async function startHarness(permissionTimeoutMs = 5_000, embeddedContext = true): Promise<Harness> {
+async function startHarness(
+  permissionTimeoutMs = 5_000,
+  embeddedContext = true,
+  extra: {
+    readonly settings?: AgentLaunchSettings;
+    readonly extraEnv?: Readonly<Record<string, string>>;
+    readonly onModelSelected?: (model: string) => void | Promise<void>;
+  } = {},
+): Promise<Harness> {
   const directory = await mkdtemp(join(tmpdir(), 'siqraft-agent-'));
   const dataDir = join(directory, 'data');
   const documents = new DocumentService({
@@ -70,8 +83,10 @@ async function startHarness(permissionTimeoutMs = 5_000, embeddedContext = true)
     binaryPath: process.execPath,
     verifyBinary: false,
     commandArgs: ['--experimental-strip-types', AGENT],
-    settings: () => Promise.resolve({ websearch: { enabled: true } }),
+    settings: () => Promise.resolve(extra.settings ?? { websearch: { enabled: true } }),
+    ...(extra.onModelSelected === undefined ? {} : { onModelSelected: extra.onModelSelected }),
     ...(embeddedContext ? {} : { extraEnv: { FAKE_AGENT_EMBEDDED_CONTEXT: 'false' } }),
+    ...(extra.extraEnv === undefined ? {} : { extraEnv: extra.extraEnv }),
     packageTree: (docId) => {
       const handle = documents.get(docId);
       return handle === undefined
@@ -149,6 +164,31 @@ function envValue(env: NodeJS.ProcessEnv | undefined, name: string): string | un
 }
 
 describe('AgentManager', () => {
+  it('applies the remembered chat model and remembers a switch (X22)', async () => {
+    const saved: string[] = [];
+    const harness = await startHarness(5_000, true, {
+      settings: { websearch: { enabled: true }, selectedModel: 'beta' },
+      extraEnv: { FAKE_AGENT_MODELS: 'alpha,beta' },
+      onModelSelected: (model) => {
+        saved.push(model);
+      },
+    });
+
+    const { sessionId } = await agentMethods(harness.manager)['agent.start']({
+      docId: harness.docId,
+    });
+
+    const modelEvents = (): Array<{ selected?: string }> =>
+      harness.events
+        .filter((record) => record.event === 'agent.models')
+        .map((record) => record.params as { selected?: string });
+    expect(modelEvents().at(-1)?.selected).toBe('beta');
+
+    await harness.manager.setModel(sessionId, 'alpha');
+    expect(saved).toEqual(['alpha']);
+    expect(modelEvents().at(-1)?.selected).toBe('alpha');
+  });
+
   it('applies a tool change as one closed agent group with the agent author', async () => {
     const harness = await startHarness();
     const methods = agentMethods(harness.manager);

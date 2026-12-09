@@ -19,9 +19,18 @@ export interface EditorSettings {
   readonly autosave: boolean;
 }
 
+/**
+ * X22: the model picked in the chat header. It lives next to the connection
+ * settings so the next `session/new` can start on the same model.
+ */
+export interface AgentModelSettings {
+  readonly selectedModel?: string;
+}
+
 export interface Settings {
   readonly opencode?: OpenCodeSettings;
   readonly custom?: CustomProviderSettings;
+  readonly agent?: AgentModelSettings;
   readonly websearch: WebsearchSettings;
   readonly editor: EditorSettings;
 }

@@ -312,6 +312,9 @@ export const ru = {
   settingsAutosaveHint:
     'Сохранять пакет в файл после каждого действия, в том числе после правок агента.',
   settingsNotPersisted: 'Ключ хранится до закрытия приложения: в системе нет хранилища ключей.',
+  settingsKeyStorageKeyring: 'Ключ хранится в системном хранилище ключей.',
+  settingsKeyStorageFile: 'Ключ хранится в файле в папке приложения (доступ только у вас).',
+  settingsKeyStorageMemory: 'Ключ хранится только в памяти до закрытия приложения.',
   settingsLoadError: 'Не удалось загрузить настройки модели',
   settingsSaveError: 'Не удалось сохранить настройки',
   settingsConnected: 'Подключено',

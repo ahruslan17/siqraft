@@ -130,6 +130,9 @@ async function agentSettings(
     secrets.get('providerApiKey').catch(() => undefined),
   ]);
   return {
+    ...(settings.agent?.selectedModel === undefined
+      ? {}
+      : { selectedModel: settings.agent.selectedModel }),
     ...(settings.custom === undefined
       ? {}
       : {
@@ -219,6 +222,7 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     ...(opts.verifyOpencodeBinary === undefined ? {} : { verifyBinary: opts.verifyOpencodeBinary }),
     ...(opts.agentCommandArgs === undefined ? {} : { commandArgs: opts.agentCommandArgs }),
     settings: opts.agentSettings ?? (() => agentSettings(settingsStore, secrets)),
+    onModelSelected: (model) => settings.setSelectedModel(model),
     packageTree: (docId) => {
       const handle = service.get(docId);
       return handle === undefined

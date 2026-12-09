@@ -1,4 +1,4 @@
-import type { OpenCodeModels, SettingsView } from '@siqraft/protocol';
+import type { OpenCodeModels, SecretStorage, SettingsView } from '@siqraft/protocol';
 
 import {
   checkOpenCodeKey,
@@ -49,6 +49,7 @@ function withOpenCode(settings: Settings, enabled: boolean): Settings {
 
 function buildView(
   settings: Settings,
+  storage: SecretStorage,
   opencode: { readonly hasKey: boolean; readonly persisted: boolean },
   custom: { readonly hasKey: boolean; readonly persisted: boolean },
 ): SettingsView {
@@ -67,6 +68,12 @@ function buildView(
         : { selectedModel: customSettings.selectedModel }),
       hasKey: custom.hasKey,
       persisted: custom.persisted,
+    },
+    storage,
+    agent: {
+      ...(settings.agent?.selectedModel === undefined
+        ? {}
+        : { selectedModel: settings.agent.selectedModel }),
     },
     websearch: { enabled: settings.websearch.enabled },
     editor: { autosave: settings.editor.autosave },
@@ -124,6 +131,7 @@ export class SettingsService {
     const persisted = this.secrets.isPersisted();
     return buildView(
       settings,
+      this.secrets.storageKind(),
       { hasKey: opencodeKey !== undefined, persisted },
       { hasKey: providerKey !== undefined, persisted },
     );
@@ -189,6 +197,20 @@ export class SettingsService {
       custom: { ...custom, selectedModel: input.model },
     });
     return { settings: await this.get() };
+  }
+
+  /**
+   * X22: remembers the model picked in the chat header. The agent applies it on
+   * the next `session/new` when it still offers that model; membership is
+   * checked there because the model list comes from the running agent.
+   */
+  async setSelectedModel(model: string): Promise<void> {
+    const value = model.trim();
+    if (value === '') {
+      return;
+    }
+    const current = await this.store.load();
+    await this.store.save({ ...current, agent: { selectedModel: value } });
   }
 
   async refreshModels(): Promise<RefreshModelsResult> {

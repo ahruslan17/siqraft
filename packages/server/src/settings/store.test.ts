@@ -39,6 +39,7 @@ describe('SettingsStore', () => {
         models: ['a', 'b'],
         selectedModel: 'b',
       },
+      agent: { selectedModel: 'opencode-go/kimi-k3' },
       websearch: { enabled: false },
       editor: { autosave: false },
     });
@@ -53,6 +54,7 @@ describe('SettingsStore', () => {
         models: ['a', 'b'],
         selectedModel: 'b',
       },
+      agent: { selectedModel: 'opencode-go/kimi-k3' },
       websearch: { enabled: false },
       editor: { autosave: false },
     });

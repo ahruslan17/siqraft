@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import {
   H06_ARTIFACTS_DIR,
@@ -113,10 +113,16 @@ function filesBelow(root: string): string[] {
 
 /** INV-A1: the provider key appears in no file the app or the agent wrote. */
 async function expectNoKeyOnDisk(launched: LaunchedApp): Promise<void> {
+  // X22: the owner-only secret store is the one allowed place for the value;
+  // everything else (agent config, logs, the package, artifacts) must stay clean.
+  const secretsDir = `${join(launched.dataDir, 'secrets')}${sep}`;
   const roots = [launched.dataDir, launched.homePath, join(launched.root, 'config')];
   let scanned = 0;
   for (const root of roots) {
     for (const file of filesBelow(root)) {
+      if (file.startsWith(secretsDir)) {
+        continue;
+      }
       const text = await readFile(file, 'utf8').catch(() => '');
       expect(text, `the test key leaked into ${file}`).not.toContain(H06_KEY);
       scanned += 1;
@@ -177,7 +183,13 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
   const fake = await startFakeModel({ toolDelayMs: 1_200 });
   const realDirs = userOpencodeDirs();
   const realBefore = new Map(realDirs.map((dir) => [dir, JSON.stringify(snapshot(dir))]));
-  const launched = await launchP03App({ openPath: H06_FIXTURE, isolatedHome: true });
+  const launched = await launchP03App({
+    openPath: H06_FIXTURE,
+    isolatedHome: true,
+    // X22: never touch the owner's session keyring from an e2e run; without
+    // DBus the app uses the owner-only file fallback, which this spec allows.
+    withoutDbus: true,
+  });
   const sentinel = join(launched.homePath, '.config', 'opencode', 'opencode.jsonc');
 
   try {

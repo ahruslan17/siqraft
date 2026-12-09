@@ -140,6 +140,16 @@ export interface LaunchOptions {
    * touch the real `~/.config/opencode`.
    */
   readonly isolatedHome?: boolean;
+  /**
+   * X22: reuse an existing profile root, so a test can restart the app on the
+   * same data dir. The caller owns (and removes) that directory.
+   */
+  readonly profileRoot?: string;
+  /**
+   * X22: drop DBus from the child environment, so Electron reports
+   * `basic_text` and the app exercises the owner-only file fallback.
+   */
+  readonly withoutDbus?: boolean;
 }
 
 export interface LaunchedApp {
@@ -173,17 +183,29 @@ function stringEnv(): Record<string, string> {
 export async function launchP03App(options: LaunchOptions = {}): Promise<LaunchedApp> {
   expect(existsSync(APP_EXECUTABLE), `build linux-unpacked first: ${APP_EXECUTABLE}`).toBe(true);
 
-  const root = await mkdtemp(join(tmpdir(), 'siqraft-p03-'));
+  const reuseRoot = options.profileRoot;
+  const root = reuseRoot ?? (await mkdtemp(join(tmpdir(), 'siqraft-p03-')));
   const savePath = join(root, 'package.siq');
   const dataDir = join(root, 'data', 'siqraft');
   const homePath = join(root, 'home');
   await mkdir(homePath, { recursive: true });
+
+  const env = stringEnv();
+  if (options.withoutDbus === true) {
+    delete env['DBUS_SESSION_BUS_ADDRESS'];
+    delete env['DBUS_SYSTEM_BUS_ADDRESS'];
+  }
+
   const app = await electron.launch({
     executablePath: APP_EXECUTABLE,
-    args: [...E2E_ELECTRON_ARGS, ...(options.openPath === undefined ? [] : [options.openPath])],
+    args: [
+      ...E2E_ELECTRON_ARGS,
+      `--user-data-dir=${join(root, 'user-data')}`,
+      ...(options.openPath === undefined ? [] : [options.openPath]),
+    ],
     cwd: REPO_ROOT,
     env: {
-      ...stringEnv(),
+      ...env,
       ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
       XDG_CONFIG_HOME: join(root, 'config'),
       XDG_DATA_HOME: join(root, 'data'),
@@ -230,7 +252,9 @@ export async function launchP03App(options: LaunchOptions = {}): Promise<Launche
       }
       rpc.close();
       await app.close().catch(() => {});
-      await rm(root, { recursive: true, force: true });
+      if (reuseRoot === undefined) {
+        await rm(root, { recursive: true, force: true });
+      }
     },
   };
   return launched;

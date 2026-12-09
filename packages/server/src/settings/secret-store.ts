@@ -4,6 +4,13 @@ export const SECRET_NAMES = ['opencodeApiKey', 'providerApiKey'] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 
 /**
+ * X22: where persisted secrets actually live. `file` is the no-keyring
+ * fallback — a 0600 file in the application data directory; `memory` means the
+ * value cannot survive the process.
+ */
+export type SecretStorageKind = 'keyring' | 'file' | 'memory';
+
+/**
  * Storage for API keys. The server only sees this interface; the desktop
  * supplies an Electron `safeStorage` implementation and `siqraft serve` uses
  * the in-memory one. Implementations must never log values.
@@ -14,6 +21,8 @@ export interface SecretStore {
   delete(name: SecretName): Promise<void>;
   /** Whether values survive the process; `false` means memory only. */
   isPersisted(): boolean;
+  /** Where values survive the process (X22 settings screen). */
+  storageKind(): SecretStorageKind;
 }
 
 /**
@@ -48,5 +57,9 @@ export class MemorySecretStore implements SecretStore {
 
   isPersisted(): boolean {
     return false;
+  }
+
+  storageKind(): SecretStorageKind {
+    return 'memory';
   }
 }
