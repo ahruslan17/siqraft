@@ -54,9 +54,13 @@ interface BackendLike {
 }
 
 /** Seeds one labelled agent turn and refreshes the mirrored document. */
-async function seedAgentTurn(page: Page, questionIndex: number): Promise<void> {
+async function seedAgentTurn(
+  page: Page,
+  questionIndices: number | readonly number[],
+): Promise<void> {
+  const indexes = typeof questionIndices === 'number' ? [questionIndices] : [...questionIndices];
   const result = await page.evaluate(
-    ({ index, label }: { index: number; label: string }) => {
+    ({ indexes: ids, label }: { indexes: readonly number[]; label: string }) => {
       const root = document.getElementById('root');
       if (root === null) {
         return 'no root';
@@ -102,26 +106,36 @@ async function seedAgentTurn(page: Page, questionIndex: number): Promise<void> {
 
       const entry = [...(backend?.docs.entries() ?? [])][0];
       const doc = entry?.[1].doc;
-      const question = doc?.pkg.rounds[0]?.themes[0]?.questions[index];
-      if (backend === null || entry === undefined || doc === undefined || question === undefined) {
+      const questions = ids.map((index) => doc?.pkg.rounds[0]?.themes[0]?.questions[index]);
+      if (
+        backend === null ||
+        entry === undefined ||
+        doc === undefined ||
+        questions.some((question) => question === undefined)
+      ) {
         return 'no document';
       }
 
       const group = doc.beginGroup('agent:claude-code', label);
-      doc.apply(
-        { op: 'question.setPrice', params: { question: { id: question.id }, price: 450 } },
-        { author: 'agent:claude-code', group },
-      );
-      doc.apply(
-        {
-          op: 'question.setInfo',
-          params: {
-            node: { id: question.id },
-            comments: 'Агент подготовил вопрос и проверил факты.',
+      for (const question of questions) {
+        if (question === undefined) {
+          continue;
+        }
+        doc.apply(
+          { op: 'question.setPrice', params: { question: { id: question.id }, price: 450 } },
+          { author: 'agent:claude-code', group },
+        );
+        doc.apply(
+          {
+            op: 'question.setInfo',
+            params: {
+              node: { id: question.id },
+              comments: 'Агент подготовил вопрос и проверил факты.',
+            },
           },
-        },
-        { author: 'agent:claude-code', group },
-      );
+          { author: 'agent:claude-code', group },
+        );
+      }
       doc.endGroup(group);
       backend.emit('doc.changed', {
         docId: entry[0],
@@ -131,7 +145,7 @@ async function seedAgentTurn(page: Page, questionIndex: number): Promise<void> {
       });
       return 'ok';
     },
-    { index: questionIndex, label: TURN_LABEL },
+    { indexes, label: TURN_LABEL },
   );
 
   expect(result).toBe('ok');
@@ -168,6 +182,55 @@ test('agent tree badge and editor banner, light theme', async ({ page }) => {
   await expect(page.getByTestId('question-agent-badge')).toHaveCount(0);
   await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(0);
   await screenshot(page, '02-verified-light.png');
+});
+
+test('verification clears only the current question mark', async ({ page }) => {
+  await prepare(page, 'light');
+  await page.goto('/');
+  await openDemoPackage(page);
+  await seedAgentTurn(page, [3, 4]);
+
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(2);
+
+  await selectQuestion(page, 'Какой пражский замок');
+  await expect(page.getByTestId('question-agent-badge')).toBeVisible();
+  await page.getByRole('button', { name: 'Отметить проверенным' }).click();
+  await expect(page.getByTestId('question-agent-badge')).toHaveCount(0);
+  await expect(page.getByTestId('agent-notice')).toHaveCount(0);
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(1);
+  await screenshot(page, '04-per-node-verified-light.png');
+
+  await selectQuestion(page, 'Сколько пролётов');
+  await expect(page.getByTestId('question-agent-badge')).toBeVisible();
+  await expect(page.getByTestId('agent-notice')).toContainText('изменено агентом, не проверено');
+
+  await seedAgentTurn(page, 4);
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(2);
+  await selectQuestion(page, 'Какой пражский замок');
+  await expect(page.getByTestId('question-agent-badge')).toBeVisible();
+});
+
+test('mark all as verified clears every tree badge', async ({ page }) => {
+  await prepare(page, 'light');
+  await page.goto('/');
+  await openDemoPackage(page);
+  await seedAgentTurn(page, [3, 4]);
+
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(2);
+  const verifyAll = page.getByTestId('agent-verify-all');
+  await expect(verifyAll).toBeVisible();
+  await expect(verifyAll).toContainText('Отметить все проверенными (2)');
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const overflow = await verifyAll.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBe(0);
+  await expect(page.getByTestId('tree-panel')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture(page, 'X19', 'verify-all.png');
+
+  await verifyAll.click();
+  await expect(page.locator('[data-kind="question"]').filter({ hasText: 'агент' })).toHaveCount(0);
+  await expect(verifyAll).toHaveCount(0);
 });
 
 test('history with a labelled agent turn, light theme', async ({ page }) => {

@@ -264,6 +264,7 @@ export function App() {
               }}
               onApply={applyOp}
               onSearch={searchTree}
+              onVerifyAll={() => docStore.verifyAllAgentChanges()}
             />
             <div data-testid="editor-pane" className={styles.editorPane}>
               {checkOpen ? (

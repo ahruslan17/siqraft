@@ -18,6 +18,15 @@ import { findNode, firstNodeId, type SelectedNode } from './nodes.js';
 /** Everything in `doc.save` except the document id. */
 export type SaveOptions = Omit<MethodParams<'doc.save'>, 'docId'>;
 
+/** Newest unverified agent change to one node (A07/X19). */
+export interface AgentMark {
+  /** Journal revision of the newest unverified agent entry touching the node. */
+  readonly seq: number;
+  /** When the UI first saw that revision. */
+  readonly at: Date;
+  readonly by: Author;
+}
+
 export interface DocState {
   readonly docId: string | null;
   readonly snapshot: PackageJson | null;
@@ -31,11 +40,10 @@ export interface DocState {
   readonly history: readonly JournalEntry[];
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  /** Node ids changed by agent turns since the last "Verified" action (A07). */
+  /** Node ids changed by agent turns since their last "Verified" action (A07). */
   readonly agentChangedIds: ReadonlySet<string>;
-  /** When the newest unverified agent change arrived; `null` without marks. */
-  readonly agentChangedAt: Date | null;
-  readonly agentChangedBy: Author | null;
+  /** Per-node newest unverified agent change; empty without marks. */
+  readonly agentMarks: ReadonlyMap<string, AgentMark>;
   /** When the issues above were produced; `null` before the first check. */
   readonly validatedAt: Date | null;
   readonly dirty: boolean;
@@ -64,8 +72,10 @@ export interface DocStore {
   undo(): Promise<boolean>;
   redo(): Promise<boolean>;
   revertGroup(group: string): Promise<boolean>;
+  /** Marks the agent changes of one node as reviewed (A07/X19). */
+  verifyAgentChanges(nodeId: string): void;
   /** Marks every agent change up to the current revision as reviewed (A07). */
-  verifyAgentChanges(): void;
+  verifyAllAgentChanges(): void;
   nodeGet(id: string): Promise<NodeGetResult | null>;
   mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
@@ -88,8 +98,7 @@ const INITIAL: DocState = {
   canUndo: false,
   canRedo: false,
   agentChangedIds: new Set<string>(),
-  agentChangedAt: null,
-  agentChangedBy: null,
+  agentMarks: new Map<string, AgentMark>(),
   validatedAt: null,
   dirty: false,
   busy: false,
@@ -109,11 +118,14 @@ export class BackendDocStore implements DocStore {
   private refreshQueued = false;
   /** Number of successful undos not followed by a redo or a new operation. */
   private redoDepth = 0;
-  /** Highest revision the user marked as reviewed; reset when a document opens. */
+  /**
+   * Verified revisions, per node plus the whole-document floor set by
+   * `verifyAllAgentChanges`; reset when a document opens.
+   */
   private verifiedSeq = 0;
-  /** Last agent revision already reflected in `agentChangedAt`. */
-  private agentChangeSeq = 0;
-  private agentChangeAt: Date | null = null;
+  private readonly verifiedSeqByNode = new Map<string, number>();
+  /** Newest unverified agent mark per node, kept so its time stays stable. */
+  private readonly agentMarksByNode = new Map<string, AgentMark>();
   /** Journal group → the revert group that cancelled it (A07). */
   private readonly revertedGroups = new Map<string, string>();
 
@@ -319,11 +331,16 @@ export class BackendDocStore implements DocStore {
     }
   }
 
-  verifyAgentChanges(): void {
+  verifyAgentChanges(nodeId: string): void {
+    this.verifiedSeqByNode.set(nodeId, this.state.seq);
+    this.refreshAgentMarks();
+  }
+
+  verifyAllAgentChanges(): void {
     this.verifiedSeq = this.state.seq;
-    this.agentChangeSeq = 0;
-    this.agentChangeAt = null;
-    this.set({ agentChangedIds: new Set<string>(), agentChangedAt: null, agentChangedBy: null });
+    this.verifiedSeqByNode.clear();
+    this.agentMarksByNode.clear();
+    this.set({ agentChangedIds: new Set<string>(), agentMarks: new Map<string, AgentMark>() });
   }
 
   /**
@@ -506,8 +523,8 @@ export class BackendDocStore implements DocStore {
     history: readonly JournalEntry[] = [],
   ): void {
     this.verifiedSeq = 0;
-    this.agentChangeSeq = 0;
-    this.agentChangeAt = null;
+    this.verifiedSeqByNode.clear();
+    this.agentMarksByNode.clear();
     this.revertedGroups.clear();
     this.set({
       docId,
@@ -521,8 +538,7 @@ export class BackendDocStore implements DocStore {
       canUndo: history.length > 0,
       canRedo: false,
       agentChangedIds: new Set<string>(),
-      agentChangedAt: null,
-      agentChangedBy: null,
+      agentMarks: new Map<string, AgentMark>(),
       dirty,
       error: null,
     });
@@ -576,13 +592,14 @@ export class BackendDocStore implements DocStore {
   }
 
   /**
-   * Agent changes newer than the last "Verified" mark. A reverted turn keeps its
-   * journal entries, so the revert group excludes the turn it cancelled.
+   * Agent changes newer than the verified revision of each node. A reverted turn
+   * keeps its journal entries, so the revert group excludes the turn it
+   * cancelled. Mark time and author belong to the node's newest live entry.
    */
   private agentMarkPatch(
     history: readonly JournalEntry[],
     snapshot: PackageJson,
-  ): Pick<DocState, 'agentChangedIds' | 'agentChangedAt' | 'agentChangedBy'> {
+  ): Pick<DocState, 'agentChangedIds' | 'agentMarks'> {
     const liveGroups = new Set(history.map((entry) => entry.group));
     const cancelled = new Set<string>();
     for (const [group, revertGroup] of this.revertedGroups) {
@@ -591,39 +608,39 @@ export class BackendDocStore implements DocStore {
       }
     }
 
-    const ids = new Set<string>();
-    let lastSeq = 0;
-    let lastAuthor: Author | null = null;
+    const marks = new Map<string, AgentMark>();
     for (const entry of history) {
-      if (entry.seq <= this.verifiedSeq || entry.author === 'user' || entry.author === 'cli') {
+      if (entry.author === 'user' || entry.author === 'cli') {
         continue;
       }
       if (cancelled.has(entry.group)) {
         continue;
       }
-      lastSeq = Math.max(lastSeq, entry.seq);
-      lastAuthor = entry.author;
       for (const ref of entry.changed) {
         const id = refNodeId(snapshot, ref);
-        if (id !== undefined) {
-          ids.add(id);
+        if (id === undefined) {
+          continue;
         }
+        const verified = Math.max(this.verifiedSeq, this.verifiedSeqByNode.get(id) ?? 0);
+        if (entry.seq <= verified) {
+          continue;
+        }
+        const current = marks.get(id);
+        if (current !== undefined && current.seq >= entry.seq) {
+          continue;
+        }
+        const cached = this.agentMarksByNode.get(id);
+        const at = cached !== undefined && cached.seq === entry.seq ? cached.at : new Date();
+        marks.set(id, { seq: entry.seq, at, by: entry.author });
       }
     }
 
-    if (lastSeq === 0) {
-      this.agentChangeSeq = 0;
-      this.agentChangeAt = null;
-    } else if (lastSeq !== this.agentChangeSeq) {
-      this.agentChangeSeq = lastSeq;
-      this.agentChangeAt = new Date();
+    this.agentMarksByNode.clear();
+    for (const [id, mark] of marks) {
+      this.agentMarksByNode.set(id, mark);
     }
 
-    return {
-      agentChangedIds: ids,
-      agentChangedAt: this.agentChangeAt,
-      agentChangedBy: lastAuthor,
-    };
+    return { agentChangedIds: new Set(marks.keys()), agentMarks: marks };
   }
 
   private set(patch: Partial<DocState>): void {
