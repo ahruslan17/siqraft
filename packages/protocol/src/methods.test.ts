@@ -82,6 +82,34 @@ const validCases: Record<MethodName, Case> = {
     params: { docId: 'doc1' },
     result: [createIssue()],
   },
+  'doc.recoveries': {
+    params: {},
+    result: {
+      recoveries: [
+        {
+          docId: 'doc1',
+          name: 'Package',
+          path: '/tmp/package.siq',
+          ops: 3,
+          updatedAt: '2026-01-02T03:04:05.000Z',
+        },
+      ],
+    },
+  },
+  'doc.recover': {
+    params: { docId: 'doc1' },
+    result: {
+      docId: 'doc1',
+      snapshot: createSnapshot(),
+      warnings: [],
+      replayed: 3,
+      path: '/tmp/package.siq',
+    },
+  },
+  'doc.discardRecovery': {
+    params: { docId: 'doc1' },
+    result: {},
+  },
   'media.get': {
     params: { docId: 'doc1', category: 'Images', name: 'logo.png' },
     result: { mime: 'image/png', base64: 'QUJD' },
@@ -169,6 +197,9 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   'doc.list': [{ extra: true }],
   'doc.query': [{ docId: 'doc1', call: { query: '', params: {} } }],
   'doc.validate': [{ docId: [] }],
+  'doc.recoveries': [{ extra: true }],
+  'doc.recover': [{ docId: '' }, { docId: 'doc1', overwrite: 'yes' }],
+  'doc.discardRecovery': [{ docId: null }],
   'media.get': [{ docId: 'doc1', category: 'Images' }],
   'media.add': [{ docId: 'doc1', category: 'Files', name: 'a', base64: 'QUJD' }],
   'settings.get': [{ extra: true }],

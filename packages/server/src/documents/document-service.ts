@@ -79,6 +79,8 @@ export interface RecoverableDocument {
   readonly path: string | undefined;
   readonly name: string;
   readonly ops: number;
+  /** Journal modification time, ISO 8601. */
+  readonly updatedAt: string;
 }
 
 export type DocumentErrorCode =
@@ -87,6 +89,7 @@ export type DocumentErrorCode =
   | 'doc.hasErrors'
   | 'doc.changedOnDisk'
   | 'recovery.alreadyOpen'
+  | 'recovery.sourceChanged'
   | 'recovery.unsupportedFs'
   | 'recovery.invalid';
 
@@ -491,15 +494,29 @@ export class DocumentService {
         continue;
       }
 
+      const docId = fileName.slice(0, -'.jsonl'.length);
+      // A journal of an open document belongs to the running service: it is not
+      // a crash leftover and must not appear in the recovery banner.
+      if (this.documents.has(docId)) {
+        continue;
+      }
+
       const recoveryPath = join(dir, fileName);
       try {
         const parsed = parseRecovery(await this.fs.readFile(recoveryPath));
+        // `save` keeps the journal but resets it to a header with no operations;
+        // there is nothing to replay, so such journals are not recoverable.
+        if (parsed.operationLines.length === 0) {
+          continue;
+        }
+        const stat = await this.fs.stat(recoveryPath);
         result.push({
-          docId: fileName.slice(0, -'.jsonl'.length),
+          docId,
           recoveryPath,
           path: parsed.header.path ?? undefined,
           name: parsed.header.name,
           ops: parsed.operationLines.length,
+          updatedAt: new Date(stat?.mtimeMs ?? this.now()).toISOString(),
         });
       } catch {
         // A corrupt journal must not hide the other recoverable documents.
@@ -509,10 +526,84 @@ export class DocumentService {
   }
 
   /**
+   * Deletes journals that no longer carry operations (written by `save` or by
+   * opening a document before its first edit). Best-effort and safe to call at
+   * startup: a failure to remove one journal leaves it for the next run.
+   */
+  async pruneEmptyRecoveries(): Promise<void> {
+    const readdir = this.fs.readdir?.bind(this.fs);
+    if (readdir === undefined) {
+      return;
+    }
+
+    const dir = this.recoveryDir();
+    let names: string[];
+    try {
+      names = await readdir(dir);
+    } catch {
+      return;
+    }
+
+    for (const fileName of names) {
+      if (!fileName.endsWith('.jsonl')) {
+        continue;
+      }
+      const docId = fileName.slice(0, -'.jsonl'.length);
+      if (this.documents.has(docId)) {
+        continue;
+      }
+      const recoveryPath = join(dir, fileName);
+      try {
+        const parsed = parseRecovery(await this.fs.readFile(recoveryPath));
+        if (
+          parsed.operationLines.length === 0 &&
+          (await this.sourceMatches(docId, parsed.header))
+        ) {
+          await safeUnlink(this.fs, recoveryPath);
+          await safeUnlink(this.fs, this.bytesPath(docId));
+        }
+      } catch {
+        // Corrupt or unreadable journal: leave it for the manual recovery flow.
+      }
+    }
+  }
+
+  /** Whether the journal source is still the exact file or sidecar it pins. */
+  private async sourceMatches(docId: string, header: RecoveryHeader): Promise<boolean> {
+    if (header.source === 'new') {
+      return true;
+    }
+    const path = header.source === 'file' ? header.path : this.bytesPath(docId);
+    if (path === null) {
+      return false;
+    }
+    try {
+      const bytes = await this.fs.readFile(path);
+      return header.hash === null || sha256(bytes) === header.hash;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Deletes one recovery journal from disk. Only the journal file is touched;
+   * the source `.siq` and the sidecar of an already open document are separate.
+   */
+  async discardRecovery(docId: string): Promise<void> {
+    if (docId === '' || basename(docId) !== docId) {
+      throw new DocumentError('recovery.invalid', `Invalid recovery id: ${docId}`);
+    }
+    await safeUnlink(this.fs, this.recoveryPath(docId));
+    await safeUnlink(this.fs, this.bytesPath(docId));
+  }
+
+  /**
    * Reopens the source recorded in a recovery journal and replays its operations.
    * `file` is either the journal path from `listRecoverable()` or a document id.
+   * When the source changed after the crash, `overwrite` replays the journal over
+   * the current file; without it the call fails with `recovery.sourceChanged`.
    */
-  async recover(file: string): Promise<RecoverResult> {
+  async recover(file: string, opts: { overwrite?: boolean } = {}): Promise<RecoverResult> {
     const recoveryPath = await this.resolveRecoveryPath(file);
     const parsed = parseRecovery(await this.fs.readFile(recoveryPath));
     const docId = basename(recoveryPath, '.jsonl');
@@ -525,6 +616,7 @@ export class DocumentService {
     let warnings: Issue[] = [];
     let diskHash: string | undefined;
     let sourcePath: string | undefined;
+    let overwrittenHeader: RecoveryHeader | undefined;
 
     if (header.source === 'file') {
       if (header.path === null) {
@@ -533,10 +625,15 @@ export class DocumentService {
       const bytes = await this.fs.readFile(header.path);
       const hash = sha256(bytes);
       if (header.hash !== null && header.hash !== hash) {
-        throw new DocumentError(
-          'recovery.invalid',
-          `Source changed since the recovery journal was written: ${header.path}`,
-        );
+        if (opts.overwrite !== true) {
+          throw new DocumentError(
+            'recovery.sourceChanged',
+            `Source changed since the recovery journal was written: ${header.path}`,
+          );
+        }
+        // The journal is replayed over the current bytes and the header is
+        // rewritten to point at them; the next crash must match this file.
+        overwrittenHeader = { ...header, hash };
       }
       const read = this.codec.read(bytes);
       pkg = read.package;
@@ -604,6 +701,16 @@ export class DocumentService {
     }
     if (sourcePath !== undefined) {
       state.path = sourcePath;
+    }
+    if (overwrittenHeader !== undefined) {
+      state.recoveryHeader = overwrittenHeader;
+      // The journal on disk still points at the previous bytes; rewrite it so a
+      // later crash replays against the file the document was recovered over.
+      state.recoveryDirty = true;
+      await this.flushRecoveryNow(state).catch(() => {
+        // Recovery itself succeeded in memory; a failed header rewrite is
+        // retried by the next operation and the next awaited flush.
+      });
     }
     this.documents.set(docId, state);
 

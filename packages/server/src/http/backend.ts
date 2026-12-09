@@ -171,6 +171,36 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
 
     'doc.validate': (params) => validate(requireHandle(service, params.docId).doc.pkg),
 
+    // X20b: recovery journals left by a crash. Open documents are filtered out
+    // by the service; the UI turns this list into the startup banner.
+    'doc.recoveries': async () => ({
+      recoveries: (await service.listRecoverable()).map((entry) => ({
+        docId: entry.docId,
+        name: entry.name,
+        ...(entry.path === undefined ? {} : { path: entry.path }),
+        ops: entry.ops,
+        updatedAt: entry.updatedAt,
+      })),
+    }),
+
+    'doc.recover': async (params) => {
+      const recovered = await service.recover(params.docId, {
+        ...(params.overwrite === undefined ? {} : { overwrite: params.overwrite }),
+      });
+      return {
+        docId: recovered.handle.id,
+        snapshot: toSnapshot(recovered.handle),
+        warnings: recovered.warnings,
+        replayed: recovered.replayed,
+        ...(recovered.handle.path === undefined ? {} : { path: recovered.handle.path }),
+      };
+    },
+
+    'doc.discardRecovery': async (params) => {
+      await service.discardRecovery(params.docId);
+      return {};
+    },
+
     'media.get': (params) => {
       const handle = requireHandle(service, params.docId);
       const entry = handle.doc.pkg.media[params.category].find((item) => item.name === params.name);

@@ -163,6 +163,22 @@ export class RemoteBackend implements UiBackend {
     return this.call('doc.validate', params);
   }
 
+  async 'doc.recoveries'(
+    params: MethodParams<'doc.recoveries'>,
+  ): Promise<MethodResult<'doc.recoveries'>> {
+    return this.call('doc.recoveries', params);
+  }
+
+  async 'doc.recover'(params: MethodParams<'doc.recover'>): Promise<MethodResult<'doc.recover'>> {
+    return this.call('doc.recover', params);
+  }
+
+  async 'doc.discardRecovery'(
+    params: MethodParams<'doc.discardRecovery'>,
+  ): Promise<MethodResult<'doc.discardRecovery'>> {
+    return this.call('doc.discardRecovery', params);
+  }
+
   async 'media.get'(params: MethodParams<'media.get'>): Promise<MethodResult<'media.get'>> {
     return this.call('media.get', params);
   }

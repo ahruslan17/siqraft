@@ -204,6 +204,30 @@ export class InProcessBackend implements UiBackend {
     return validate(this.requireDoc(params.docId).doc.pkg);
   }
 
+  // X20b: the browser-only backend has no durable data directory, so there are
+  // no crash journals to list or restore.
+  async 'doc.recoveries'(
+    _params: MethodParams<'doc.recoveries'>,
+  ): Promise<MethodResult<'doc.recoveries'>> {
+    void _params;
+    return { recoveries: [] };
+  }
+
+  async 'doc.recover'(_params: MethodParams<'doc.recover'>): Promise<MethodResult<'doc.recover'>> {
+    void _params;
+    throw new BackendError(
+      'recovery.unsupported',
+      'Recovery journals need the server; the Web mode keeps no data directory.',
+    );
+  }
+
+  async 'doc.discardRecovery'(
+    _params: MethodParams<'doc.discardRecovery'>,
+  ): Promise<MethodResult<'doc.discardRecovery'>> {
+    void _params;
+    return {};
+  }
+
   async 'media.get'(params: MethodParams<'media.get'>): Promise<MethodResult<'media.get'>> {
     const record = this.requireDoc(params.docId);
     const entry = record.doc.pkg.media[params.category].find(

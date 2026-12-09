@@ -27,6 +27,12 @@ export interface AgentMark {
   readonly by: Author;
 }
 
+/** One crash recovery journal as the banner shows it (X20b). */
+export type RecoveryInfo = MethodResult<'doc.recoveries'>['recoveries'][number];
+
+/** Outcome of clicking "Restore" on a journal. */
+export type RecoveryOutcome = 'restored' | 'sourceChanged' | 'failed';
+
 export interface DocState {
   readonly docId: string | null;
   readonly snapshot: PackageJson | null;
@@ -49,6 +55,8 @@ export interface DocState {
   readonly dirty: boolean;
   readonly busy: boolean;
   readonly error: string | null;
+  /** Unapplied crash journals; open documents are already excluded (X20b). */
+  readonly recoveries: readonly RecoveryInfo[];
 }
 
 export type SaveOutcome =
@@ -79,6 +87,12 @@ export interface DocStore {
   nodeGet(id: string): Promise<NodeGetResult | null>;
   mediaList(): Promise<readonly MediaListItem[]>;
   validate(): Promise<void>;
+  /** Reloads the crash recovery journals shown in the banner (X20b). */
+  refreshRecoveries(): Promise<void>;
+  /** Reopens one recovery journal; `overwrite` replays over a changed file. */
+  recoverRecovery(docId: string, overwrite?: boolean): Promise<RecoveryOutcome>;
+  /** Deletes one journal without applying it. */
+  discardRecovery(docId: string): Promise<boolean>;
   save(): Promise<MethodResult<'doc.save'> | null>;
   saveTo(path: string, force?: boolean): Promise<MethodResult<'doc.save'> | null>;
   /** Save with the D07 validation block and confirmation outcome. */
@@ -103,6 +117,7 @@ const INITIAL: DocState = {
   dirty: false,
   busy: false,
   error: null,
+  recoveries: [],
 };
 
 /**
@@ -203,6 +218,7 @@ export class BackendDocStore implements DocStore {
         entry.path ?? null,
         history,
       );
+      await this.refreshRecoveries();
       return true;
     } catch (error) {
       this.set({ error: messageOf(error) });
@@ -381,6 +397,66 @@ export class BackendDocStore implements DocStore {
     }
   }
 
+  async refreshRecoveries(): Promise<void> {
+    const backend = this.backend;
+    if (backend === null) {
+      return;
+    }
+    try {
+      const result = await backend['doc.recoveries']({});
+      this.set({ recoveries: result.recoveries });
+    } catch {
+      // A failed discovery must not replace the document error area: the
+      // banner simply stays empty (or keeps the previous list).
+    }
+  }
+
+  async recoverRecovery(docId: string, overwrite = false): Promise<RecoveryOutcome> {
+    const backend = this.requireBackend();
+    this.set({ busy: true, error: null });
+    try {
+      const recovered = await backend['doc.recover']({
+        docId,
+        ...(overwrite ? { overwrite: true } : {}),
+      });
+      const [tree, history] = await Promise.all([
+        this.loadTree(backend, recovered.docId),
+        backend['doc.history']({ docId: recovered.docId }),
+      ]);
+      this.replaceDocument(
+        recovered.docId,
+        recovered.snapshot,
+        tree,
+        recovered.warnings,
+        true,
+        recovered.path ?? null,
+        history,
+      );
+      this.set({ busy: false });
+      await this.refreshRecoveries();
+      return 'restored';
+    } catch (error) {
+      this.set({ busy: false });
+      if (error instanceof BackendError && error.code === 'recovery.sourceChanged') {
+        return 'sourceChanged';
+      }
+      this.set({ error: messageOf(error) });
+      return 'failed';
+    }
+  }
+
+  async discardRecovery(docId: string): Promise<boolean> {
+    const backend = this.requireBackend();
+    try {
+      await backend['doc.discardRecovery']({ docId });
+      await this.refreshRecoveries();
+      return true;
+    } catch (error) {
+      this.set({ error: messageOf(error) });
+      return false;
+    }
+  }
+
   async save(): Promise<MethodResult<'doc.save'> | null> {
     return this.saveResult({});
   }
@@ -466,6 +542,9 @@ export class BackendDocStore implements DocStore {
       const tree = await this.loadTree(this.requireBackend(), opened.docId);
       this.replaceDocument(opened.docId, opened.snapshot, tree, opened.warnings ?? [], false, path);
       this.set({ busy: false });
+      // X20b: opening a file may reveal its own crash journal (or journals of
+      // other documents); the banner appears right after the document loads.
+      await this.refreshRecoveries();
       return true;
     } catch (error) {
       this.set({ busy: false, error: messageOf(error) });

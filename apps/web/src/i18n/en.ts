@@ -7,6 +7,24 @@ export const en: Record<MessageKey, string> = {
   appVersion: versionLabel(),
   untitledPack: 'Untitled',
   unsaved: 'unsaved',
+
+  recoveryTitle: 'Found unsaved changes',
+  recoveryItem: '{name} · {changes} · {time}',
+  recoveryChangesOne: '{n} change',
+  recoveryChangesFew: '{n} changes',
+  recoveryChangesMany: '{n} changes',
+  recoveryToday: 'today',
+  recoveryYesterday: 'yesterday',
+  recoveryRestore: 'Restore',
+  recoveryDiscard: 'Discard',
+  recoveryDiscardConfirm: 'Delete the journal “{name}”? Its edits will be lost.',
+  recoveryDiscardConfirmYes: 'Delete journal',
+  recoveryCancel: 'Cancel',
+  recoveryChangedOnDisk:
+    'The file changed after the crash: it cannot be restored on the original bytes.',
+  recoveryOverwrite: 'Restore over the current file',
+  recoveryError: 'Could not restore the document.',
+
   authorPackage: 'Package author',
   noAuthor: 'No author',
 

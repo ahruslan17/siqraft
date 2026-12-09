@@ -6,6 +6,23 @@ export const ru = {
   appVersion: versionLabel(),
   untitledPack: 'Без названия',
   unsaved: 'не сохранено',
+
+  recoveryTitle: 'Найдены несохранённые изменения',
+  recoveryItem: '{name} · {changes} · {time}',
+  recoveryChangesOne: '{n} правка',
+  recoveryChangesFew: '{n} правки',
+  recoveryChangesMany: '{n} правок',
+  recoveryToday: 'сегодня',
+  recoveryYesterday: 'вчера',
+  recoveryRestore: 'Восстановить',
+  recoveryDiscard: 'Отбросить',
+  recoveryDiscardConfirm: 'Удалить журнал «{name}»? Правки будут потеряны.',
+  recoveryDiscardConfirmYes: 'Удалить журнал',
+  recoveryCancel: 'Отмена',
+  recoveryChangedOnDisk: 'Файл изменён после сбоя: восстановить на исходных байтах нельзя.',
+  recoveryOverwrite: 'Восстановить поверх текущего файла',
+  recoveryError: 'Не удалось восстановить документ.',
+
   authorPackage: 'Автор пакета',
   noAuthor: 'Автор не указан',
 

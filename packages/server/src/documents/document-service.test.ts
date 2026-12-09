@@ -230,8 +230,10 @@ describe('DocumentService', () => {
     expect(handle.dirty).toBe(true);
 
     const recoverable = await service.listRecoverable();
-    expect(recoverable).toHaveLength(1);
-    expect(recoverable[0]?.ops).toBe(20);
+    // X20b: the journal belongs to an open document, so the banner must not
+    // offer it; the operations are still on disk.
+    expect(recoverable).toEqual([]);
+    expect(journalOf(fs, handle.id).operations).toHaveLength(20);
   });
 
   it('undoes and redoes through the service and emits changed events', async () => {
@@ -402,14 +404,15 @@ describe('DocumentService', () => {
     );
 
     const before = handle.doc.pkg;
-    const recoverable = await service.listRecoverable();
+    await service.flushRecovery(handle.id);
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    const recoverable = await restarted.listRecoverable();
     const entry = recoverable[0];
     expect(entry).toBeDefined();
     if (entry === undefined) {
       throw new Error('Recovery entry is missing');
     }
 
-    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
     const recovered = await restarted.recover(entry.recoveryPath);
 
     expect(recovered.replayed).toBe(5);
@@ -771,6 +774,77 @@ describe('DocumentService', () => {
     fs.fail = undefined;
     await service.flushRecovery(handle.id);
     expect(journalOf(fs, handle.id).operations).toHaveLength(2);
+  });
+
+  it('hides and prunes header-only journals left by save or by opening', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({ fs, dataDir: '/data', codec });
+    const { handle } = await service.open('/doc.siq');
+    expect(journalOf(fs, handle.id).operations).toEqual([]);
+
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    expect(await restarted.listRecoverable()).toEqual([]);
+
+    await restarted.pruneEmptyRecoveries();
+    expect(fs.files.has(recoveryFile(fs, handle.id))).toBe(false);
+  });
+
+  it('reports a journal modified time and discards a journal with its sidecar', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    const service = new DocumentService({ fs, dataDir: '/data', codec });
+    const bytes = sourceBytes(codec, 'From bytes');
+    const { handle } = await service.openBytes(bytes, 'drop.siq');
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    await waitForJournal(fs, handle.id, 1);
+
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    const recoverable = await restarted.listRecoverable();
+    expect(recoverable).toHaveLength(1);
+    expect(Number.isNaN(new Date(recoverable[0]?.updatedAt ?? '').getTime())).toBe(false);
+
+    const basePath = join('/data', 'recovery', `${handle.id}.base.siq`);
+    expect(fs.files.has(basePath)).toBe(true);
+    await restarted.discardRecovery(handle.id);
+    expect(fs.files.has(recoveryFile(fs, handle.id))).toBe(false);
+    expect(fs.files.has(basePath)).toBe(false);
+    expect(await restarted.listRecoverable()).toEqual([]);
+  });
+
+  it('refuses a journal whose file changed and replays it over the current bytes on request', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({ fs, dataDir: '/data', codec });
+    const { handle } = await service.open('/doc.siq');
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'Unsaved' } },
+      { author: 'user' },
+    );
+    await waitForJournal(fs, handle.id, 1);
+
+    // External edit: the file bytes no longer match the journal header hash.
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Changed outside'));
+
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    await expect(restarted.recover(handle.id)).rejects.toMatchObject({
+      code: 'recovery.sourceChanged',
+    });
+
+    const recovered = await restarted.recover(handle.id, { overwrite: true });
+    expect(recovered.replayed).toBe(1);
+    expect(recovered.handle.doc.pkg.rounds.map((round) => round.name)).toEqual(['Unsaved']);
+    expect(recovered.handle.dirty).toBe(true);
+    // The rewritten journal must point at the current file, so a second crash
+    // does not report the source as changed again.
+    expect(journalOf(fs, handle.id).header.hash).toBe(sha256(fs.files.get('/doc.siq')));
+
+    const third = new DocumentService({ fs, dataDir: '/data', codec });
+    const again = await third.recover(handle.id);
+    expect(again.replayed).toBe(1);
   });
 });
 
