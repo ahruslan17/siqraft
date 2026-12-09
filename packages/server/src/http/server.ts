@@ -157,6 +157,9 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     dataDir,
     codec,
   });
+  // X20b: journals with no operations are leftovers of a successful save or of
+  // a document opened but never edited; drop them before the UI can list them.
+  await service.pruneEmptyRecoveries();
   const secrets = opts.secrets ?? new MemorySecretStore();
   const settingsStore = new SettingsStore({ dataDir });
   const settings =

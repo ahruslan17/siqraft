@@ -25,6 +25,19 @@ export interface MethodDef {
 const DocRef = z.strictObject({ docId: DocIdSchema });
 
 /**
+ * One unapplied recovery journal (X20b): a document the server can reopen
+ * after a crash. Journals of documents that are open right now are not listed.
+ */
+export const RecoveryInfoSchema = z.strictObject({
+  docId: DocIdSchema,
+  name: z.string(),
+  path: z.string().min(1).optional(),
+  ops: z.number().int().nonnegative(),
+  /** Journal modification time, ISO 8601. */
+  updatedAt: z.string().min(1),
+});
+
+/**
  * Package nodes the user points the agent at (A08). The server turns them into
  * a text resource block with breadcrumbs, ids and a brief package tree.
  */
@@ -115,6 +128,30 @@ export const METHODS = {
         }),
       ),
     }),
+  },
+  // X20b: crash recovery journals, listed for the UI banner and reopened on
+  // demand. A journal whose source file changed after the crash is reported as
+  // `recovery.sourceChanged`; `overwrite` replays it over the current file.
+  'doc.recoveries': {
+    params: z.strictObject({}),
+    result: z.strictObject({ recoveries: z.array(RecoveryInfoSchema) }),
+  },
+  'doc.recover': {
+    params: z.strictObject({
+      docId: DocIdSchema,
+      overwrite: z.boolean().optional(),
+    }),
+    result: z.strictObject({
+      docId: DocIdSchema,
+      snapshot: SnapshotSchema,
+      warnings: z.array(IssueSchema),
+      replayed: z.number().int().nonnegative(),
+      path: z.string().min(1).optional(),
+    }),
+  },
+  'doc.discardRecovery': {
+    params: DocRef,
+    result: z.strictObject({}),
   },
   'doc.query': {
     params: z.strictObject({ docId: DocIdSchema, call: QueryCallSchema }),

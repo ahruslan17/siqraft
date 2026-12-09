@@ -10,6 +10,7 @@ import { AppHeader } from './components/AppHeader.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import { EmptyState } from './components/EmptyState.js';
 import { Icon } from './components/Icon.js';
+import { RecoveryBanner } from './components/RecoveryBanner.js';
 import styles from './components/App.module.css';
 import { EditorPane } from './editor/EditorPane.js';
 import { HistoryPanel } from './history/HistoryPanel.js';
@@ -66,6 +67,9 @@ export function App() {
 
   useEffect(() => {
     docStore.attach(backend);
+    // X20b: a server may hold journals from a previous run; show them right
+    // away, even before any document is open.
+    void docStore.refreshRecoveries();
     if (backend.kind === 'remote') {
       void docStore.openListed();
     }
@@ -223,6 +227,12 @@ export function App() {
           onMedia={toggleMedia}
           onAbout={() => setAboutOpen(true)}
           onSettings={() => setSettingsOpen(true)}
+        />
+
+        <RecoveryBanner
+          recoveries={state.recoveries}
+          onRecover={(docId, overwrite) => docStore.recoverRecovery(docId, overwrite)}
+          onDiscard={(docId) => docStore.discardRecovery(docId)}
         />
 
         {state.error !== null ? (
