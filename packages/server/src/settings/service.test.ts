@@ -89,6 +89,8 @@ describe('SettingsService', () => {
     expect(await service.get()).toEqual({
       opencode: { enabled: false, hasKey: false, persisted: false },
       custom: { models: [], hasKey: false, persisted: false },
+      storage: 'memory',
+      agent: {},
       websearch: { enabled: true },
       editor: { autosave: true },
     });
@@ -217,6 +219,20 @@ describe('SettingsService', () => {
 
     const stored = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
     expect(stored).toContain('"autosave": false');
+  });
+
+  it('remembers the chat model across a fresh service on the same data dir (X22)', async () => {
+    const dataDir = await tempRoot();
+    const server = await catalogue();
+    const { service } = serviceFor(dataDir, server);
+
+    await service.setSelectedModel('go-a');
+    expect((await service.get()).agent.selectedModel).toBe('go-a');
+
+    const restarted = serviceFor(dataDir, server).service;
+    expect((await restarted.get()).agent.selectedModel).toBe('go-a');
+    const stored = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
+    expect(stored).toContain('"selectedModel": "go-a"');
   });
 
   it('sets and persists the custom default model', async () => {

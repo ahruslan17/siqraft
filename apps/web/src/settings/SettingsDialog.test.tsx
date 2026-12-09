@@ -11,19 +11,23 @@ import { SettingsDialog } from './SettingsDialog.js';
 const EMPTY: SettingsView = {
   opencode: { enabled: false, hasKey: false, persisted: true },
   custom: { models: [], hasKey: false, persisted: true },
+  storage: 'keyring',
+  agent: {},
   websearch: { enabled: true },
   editor: { autosave: true },
 };
 
 const CONNECTED: SettingsView = {
-  opencode: { enabled: true, hasKey: true, persisted: false },
+  opencode: { enabled: true, hasKey: true, persisted: true },
   custom: {
     baseURL: 'http://127.0.0.1:8080/v1',
     models: ['qwen-local', 'qwen-big'],
     selectedModel: 'qwen-local',
     hasKey: false,
-    persisted: false,
+    persisted: true,
   },
+  storage: 'keyring',
+  agent: {},
   websearch: { enabled: false },
   editor: { autosave: false },
 };
@@ -90,9 +94,9 @@ describe('SettingsDialog', () => {
       });
     });
     expect(await screen.findByLabelText('Модель по умолчанию')).toBeTruthy();
-    expect(
-      screen.getByText('Ключ хранится до закрытия приложения: в системе нет хранилища ключей.'),
-    ).toBeTruthy();
+    expect(screen.getAllByTestId('settings-key-storage')[0]?.textContent).toBe(
+      'Ключ хранится в системном хранилище ключей.',
+    );
   });
 
   it('saves the custom default model through settings.setDefaultModel', async () => {

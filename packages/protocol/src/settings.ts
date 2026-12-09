@@ -3,6 +3,14 @@ import { z } from 'zod';
 /** Subscription groups the OpenCode key can unlock (docs/harness.md). */
 export const OpenCodeGroupSchema = z.enum(['console', 'go']);
 
+/**
+ * X22: where the secret store keeps API keys. `keyring` is the real OS
+ * keyring, `file` is the owner-only fallback file, `memory` cannot persist.
+ */
+export const SecretStorageSchema = z.enum(['keyring', 'file', 'memory']);
+
+export type SecretStorage = z.output<typeof SecretStorageSchema>;
+
 /** Models discovered for one available OpenCode group. */
 export const OpenCodeGroupModelsSchema = z.strictObject({
   id: OpenCodeGroupSchema,
@@ -28,7 +36,7 @@ export type SettingsMethodName =
 
 /**
  * Settings as the UI sees them. Keys never travel through this shape: only
- * `hasKey` and `persisted` describe the secret store state (INV-A1).
+ * `hasKey`, `persisted` and `storage` describe the secret store state (INV-A1).
  */
 export const SettingsViewSchema = z.strictObject({
   opencode: z.strictObject({
@@ -43,6 +51,13 @@ export const SettingsViewSchema = z.strictObject({
     hasKey: z.boolean(),
     persisted: z.boolean(),
   }),
+  /** X22: where API keys live, so the screen can say it under the key field. */
+  storage: SecretStorageSchema,
+  /**
+   * X22: the model picked in the chat header; the next `session/new` starts
+   * with it when the agent still offers that model.
+   */
+  agent: z.strictObject({ selectedModel: z.string().optional() }),
   websearch: z.strictObject({ enabled: z.boolean() }),
   /**
    * X21: editor behaviour. Autosave is on by default, so a crash of the editor

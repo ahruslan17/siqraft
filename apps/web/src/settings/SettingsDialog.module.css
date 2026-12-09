@@ -173,6 +173,12 @@ select.input {
   color: var(--danger);
 }
 
+.keyStorage {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
 .error {
   display: flex;
   align-items: center;

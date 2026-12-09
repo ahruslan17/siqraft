@@ -68,6 +68,8 @@ interface SessionState {
   readonly mcpClients: Map<string, McpClient>;
   scenario: Step[] | null;
   cancel: AbortController | null;
+  /** X22 tests: the selected model when `FAKE_AGENT_MODELS` is set. */
+  model: string | undefined;
 }
 
 class CancelledError extends Error {
@@ -405,6 +407,28 @@ function scenarioForTurn(session: SessionState, promptText: string): Step[] {
 const sessions = new Map<string, SessionState>();
 let nextSessionId = 0;
 
+/** X22: a comma-separated model list in `FAKE_AGENT_MODELS` enables the selector. */
+function modelValues(): string[] {
+  const raw = process.env['FAKE_AGENT_MODELS'] ?? '';
+  return raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value !== '');
+}
+
+function configOptions(current: string): acp.SessionConfigOption[] {
+  return [
+    {
+      type: 'select',
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      currentValue: current,
+      options: modelValues().map((value) => ({ value, name: value })),
+    },
+  ];
+}
+
 const app = acp.agent({ name: AGENT_NAME });
 
 app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
@@ -417,6 +441,7 @@ app.onRequest(acp.methods.agent.initialize, ({ params }) => ({
 }));
 
 app.onRequest(acp.methods.agent.session.new, ({ params }) => {
+  const models = modelValues();
   const session: SessionState = {
     id: `session-${++nextSessionId}`,
     cwd: params.cwd,
@@ -424,9 +449,28 @@ app.onRequest(acp.methods.agent.session.new, ({ params }) => {
     mcpClients: new Map(),
     scenario: null,
     cancel: null,
+    model: models[0],
   };
   sessions.set(session.id, session);
-  return { sessionId: session.id };
+  return models.length === 0
+    ? { sessionId: session.id }
+    : { sessionId: session.id, configOptions: configOptions(models[0] ?? '') };
+});
+
+app.onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {
+  const session = sessions.get(params.sessionId);
+  if (session === undefined) {
+    throw new Error(`Unknown session: ${params.sessionId}`);
+  }
+  if (params.configId !== 'model') {
+    throw new Error(`Unknown config option: ${params.configId}`);
+  }
+  const value = String(params.value);
+  if (!modelValues().includes(value)) {
+    throw new Error(`Unknown model: ${value}`);
+  }
+  session.model = value;
+  return { configOptions: configOptions(value) };
 });
 
 app.onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {

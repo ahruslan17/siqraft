@@ -17,6 +17,7 @@ export {
   MemorySecretStore,
   SECRET_NAMES,
   type SecretName,
+  type SecretStorageKind,
   type SecretStore,
 } from './secret-store.js';
 export {
@@ -31,6 +32,7 @@ export { SETTINGS_DIR, SETTINGS_FILE, SettingsStore, type SettingsStoreOptions }
 export {
   DEFAULT_SETTINGS,
   SettingsError,
+  type AgentModelSettings,
   type CustomProviderSettings,
   type OpenCodeSettings,
   type Settings,

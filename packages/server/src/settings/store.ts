@@ -3,7 +3,12 @@ import { basename, dirname, join } from 'node:path';
 
 import { renameWithRetry } from '../documents/atomic-write.js';
 import { nodeFsAdapter, type FsAdapter } from '../documents/fs-adapter.js';
-import { DEFAULT_SETTINGS, type CustomProviderSettings, type Settings } from './types.js';
+import {
+  DEFAULT_SETTINGS,
+  type AgentModelSettings,
+  type CustomProviderSettings,
+  type Settings,
+} from './types.js';
 
 /** Settings live next to agent state, separated from package data. */
 export const SETTINGS_DIR = 'agent';
@@ -67,6 +72,17 @@ function defaultSettings(): Settings {
   };
 }
 
+function parseAgent(value: unknown): AgentModelSettings | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const selectedModel = value['selectedModel'];
+  if (typeof selectedModel !== 'string' || selectedModel === '') {
+    return undefined;
+  }
+  return { selectedModel };
+}
+
 function parseSettings(value: unknown): Settings {
   if (!isRecord(value)) {
     return defaultSettings();
@@ -91,10 +107,12 @@ function parseSettings(value: unknown): Settings {
       : undefined;
 
   const custom = parseCustom(value['custom']);
+  const agent = parseAgent(value['agent']);
 
   return {
     ...(opencode === undefined ? {} : { opencode }),
     ...(custom === undefined ? {} : { custom }),
+    ...(agent === undefined ? {} : { agent }),
     websearch,
     editor,
   };
@@ -116,6 +134,9 @@ function serialize(settings: Settings): string {
               : { selectedModel: settings.custom.selectedModel }),
           },
         }),
+    ...(settings.agent?.selectedModel === undefined
+      ? {}
+      : { agent: { selectedModel: settings.agent.selectedModel } }),
     websearch: { enabled: settings.websearch.enabled },
     editor: { autosave: settings.editor.autosave },
   };

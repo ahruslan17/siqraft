@@ -211,12 +211,13 @@ export class ChatStore {
     try {
       const settings = await this.backend['settings.get']({});
       const hasModel = settings.opencode.hasKey || settings.custom.hasKey;
+      const remembered = settings.agent.selectedModel ?? settings.custom.selectedModel;
       this.set({
         settingsLoaded: true,
         hasModel,
         selectedModel:
           this.state.sessionId === null
-            ? (settings.custom.selectedModel ?? this.state.selectedModel)
+            ? (remembered ?? this.state.selectedModel)
             : this.state.selectedModel,
         status: 'idle',
         error: null,

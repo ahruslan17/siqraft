@@ -106,6 +106,8 @@ class FakeChatBackend implements ChatBackend {
         hasKey: false,
         persisted: false,
       },
+      storage: 'memory',
+      agent: {},
       websearch: { enabled: true },
       editor: { autosave: true },
     });

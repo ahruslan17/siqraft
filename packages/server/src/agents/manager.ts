@@ -96,6 +96,8 @@ export interface AgentManagerOptions {
   readonly extraEnv?: Readonly<Record<string, string>>;
   /** Settings read at every start; defaults to web-search on, no custom provider. */
   readonly settings?: AgentSettingsReader;
+  /** X22: called after a successful model switch so settings can remember it. */
+  readonly onModelSelected?: (model: string) => void | Promise<void>;
   /** Supplies the package tree for the prompt context block (A08). */
   readonly packageTree?: PackageTreeProvider;
   readonly events?: AgentEventEmitter;
@@ -133,6 +135,11 @@ interface RunningSession {
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** X22: true when the running agent still offers `model`. */
+function hasModel(selection: ModelSelection, model: string): boolean {
+  return selection.groups.some((group) => group.models.some((entry) => entry.id === model));
 }
 
 function exitReasonOf(code: number | null, signal: NodeJS.Signals | null): string {
@@ -342,6 +349,7 @@ export class AgentManager {
   private readonly commandArgs: readonly string[];
   private readonly extraEnv: Readonly<Record<string, string>>;
   private readonly settings: AgentSettingsReader;
+  private readonly onModelSelected: ((model: string) => void | Promise<void>) | undefined;
   private readonly packageTree: PackageTreeProvider | undefined;
   private readonly events: AgentEventEmitter | undefined;
   private readonly permissionTimeoutMs: number;
@@ -362,6 +370,7 @@ export class AgentManager {
     this.commandArgs = options.commandArgs ?? ['acp'];
     this.extraEnv = options.extraEnv ?? {};
     this.settings = options.settings ?? (() => Promise.resolve({ websearch: { enabled: true } }));
+    this.onModelSelected = options.onModelSelected;
     this.packageTree = options.packageTree;
     this.events = options.events;
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
@@ -520,6 +529,7 @@ export class AgentManager {
       });
       session.acpSessionId = created.sessionId;
       session.models = modelSelection(created.configOptions);
+      await this.applyStoredModel(session, settings.selectedModel);
       this.emitModels(session);
     } catch (error) {
       this.discard(session);
@@ -583,7 +593,8 @@ export class AgentManager {
 
   /**
    * Switches the session model through ACP `session/set_config_option`
-   * (H03 §4). The answer carries the new selector state.
+   * (H03 §4). The answer carries the new selector state. X22 remembers the
+   * choice so the next `session/new` can start with it.
    */
   async setModel(sessionId: string, model: string): Promise<void> {
     const session = this.requireRunning(sessionId);
@@ -592,7 +603,43 @@ export class AgentManager {
       { sessionId: session.acpSessionId, configId: 'model', value: model },
     );
     session.models = modelSelection(response.configOptions);
+    if (this.onModelSelected !== undefined) {
+      try {
+        await this.onModelSelected(model);
+      } catch {
+        // The switch itself succeeded; a failed settings write must not undo it.
+      }
+    }
     this.emitModels(session);
+  }
+
+  /**
+   * X22: applies the remembered chat-header model to a fresh session. A model
+   * the agent no longer offers is ignored, so startup never fails because of a
+   * stale setting.
+   */
+  private async applyStoredModel(
+    session: RunningSession,
+    model: string | undefined,
+  ): Promise<void> {
+    if (
+      model === undefined ||
+      model === session.models.selected ||
+      !hasModel(session.models, model) ||
+      session.connection === undefined ||
+      session.acpSessionId === undefined
+    ) {
+      return;
+    }
+    try {
+      const response = await session.connection.agent.request(
+        acp.methods.agent.session.setConfigOption,
+        { sessionId: session.acpSessionId, configId: 'model', value: model },
+      );
+      session.models = modelSelection(response.configOptions);
+    } catch {
+      // The default model from `session/new` stays in place.
+    }
   }
 
   /**

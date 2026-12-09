@@ -22,6 +22,8 @@ const settingsView = {
     hasKey: true,
     persisted: false,
   },
+  storage: 'memory',
+  agent: { selectedModel: 'test-model' },
   websearch: { enabled: true },
   editor: { autosave: true },
 };

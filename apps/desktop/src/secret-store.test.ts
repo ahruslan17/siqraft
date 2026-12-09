@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -42,8 +42,12 @@ function fakeSafeStorage(
   };
 }
 
+function mode(stats: { mode: number }): number {
+  return stats.mode & 0o777;
+}
+
 describe('createSafeStorageSecretStore', () => {
-  it('stores ciphertext on disk and never the plain key', async () => {
+  it('stores ciphertext on disk and never the plain key when a keyring exists', async () => {
     const dir = await tempDir();
     const store = createSafeStorageSecretStore({
       dir,
@@ -54,9 +58,9 @@ describe('createSafeStorageSecretStore', () => {
     await store.set('opencodeApiKey', 'oc_sk_plain_secret');
     expect(await store.get('opencodeApiKey')).toBe('oc_sk_plain_secret');
     expect(store.isPersisted()).toBe(true);
+    expect(store.storageKind()).toBe('keyring');
 
-    const files = await readdir(dir);
-    expect(files).toEqual(['opencode-api-key.bin']);
+    expect(await readdir(dir)).toEqual(['opencode-api-key.bin']);
     const bytes = await readFile(join(dir, 'opencode-api-key.bin'), 'utf8');
     expect(bytes).not.toContain('oc_sk_plain_secret');
   });
@@ -79,17 +83,22 @@ describe('createSafeStorageSecretStore', () => {
     expect(await store.get('providerApiKey')).toBe('b');
   });
 
-  it('falls back to memory when the OS keyring is unavailable', async () => {
+  it('falls back to an owner-only file without a keyring and survives a new store', async () => {
     const dir = await tempDir();
     const store = createSafeStorageSecretStore({ dir, safeStorage: fakeSafeStorage(false) });
 
-    await store.set('providerApiKey', 'memory-only');
-    expect(await store.get('providerApiKey')).toBe('memory-only');
-    expect(store.isPersisted()).toBe(false);
-    expect(await readdir(dir)).toEqual([]);
+    await store.set('providerApiKey', 'file-only');
+    expect(await store.get('providerApiKey')).toBe('file-only');
+    expect(store.isPersisted()).toBe(true);
+    expect(store.storageKind()).toBe('file');
 
-    await store.delete('providerApiKey');
-    expect(await store.get('providerApiKey')).toBeUndefined();
+    expect(await readdir(dir)).toEqual(['provider-api-key.key']);
+    expect(mode(await stat(dir))).toBe(0o700);
+    expect(mode(await stat(join(dir, 'provider-api-key.key')))).toBe(0o600);
+    expect(await readFile(join(dir, 'provider-api-key.key'), 'utf8')).toBe('file-only');
+
+    const restarted = createSafeStorageSecretStore({ dir, safeStorage: fakeSafeStorage(false) });
+    expect(await restarted.get('providerApiKey')).toBe('file-only');
   });
 
   it('does not persist on Linux basic_text or unknown backends', async () => {
@@ -101,10 +110,10 @@ describe('createSafeStorageSecretStore', () => {
         safeStorage: fakeSafeStorage(true, backend),
       });
 
-      expect(store.isPersisted(), backend).toBe(false);
+      expect(store.storageKind(), backend).toBe('file');
       await store.set('opencodeApiKey', 'plain-text-only');
       expect(await store.get('opencodeApiKey')).toBe('plain-text-only');
-      expect(await readdir(dir), backend).toEqual([]);
+      expect(await readdir(dir), backend).toEqual(['opencode-api-key.key']);
     }
   });
 
@@ -116,9 +125,32 @@ describe('createSafeStorageSecretStore', () => {
       safeStorage: fakeSafeStorage(true, null),
     });
 
-    await store.set('providerApiKey', 'memory-only');
-    expect(store.isPersisted()).toBe(false);
-    expect(await readdir(dir)).toEqual([]);
+    await store.set('providerApiKey', 'file-only');
+    expect(store.storageKind()).toBe('file');
+    expect(await readdir(dir)).toEqual(['provider-api-key.key']);
+  });
+
+  it('migrates a file-fallback key into the keyring on the next write', async () => {
+    const dir = await tempDir();
+    const withoutKeyring = createSafeStorageSecretStore({
+      dir,
+      safeStorage: fakeSafeStorage(false),
+    });
+    await withoutKeyring.set('opencodeApiKey', 'migrate-me');
+    expect(await readdir(dir)).toEqual(['opencode-api-key.key']);
+
+    // The keyring appeared later: the old value is still readable.
+    const withKeyring = createSafeStorageSecretStore({
+      dir,
+      platform: 'linux',
+      safeStorage: fakeSafeStorage(true),
+    });
+    expect(withKeyring.storageKind()).toBe('keyring');
+    expect(await withKeyring.get('opencodeApiKey')).toBe('migrate-me');
+
+    await withKeyring.set('opencodeApiKey', 'migrate-me');
+    expect(await readdir(dir)).toEqual(['opencode-api-key.bin']);
+    expect(withKeyring.isPersisted()).toBe(true);
   });
 
   it('treats missing and corrupt ciphertext as a missing key', async () => {
