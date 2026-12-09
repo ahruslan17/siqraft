@@ -1,0 +1,102 @@
+[
+  {
+    "cmd": "round add",
+    "args": { "name": "Раунд 1" },
+    "as": "round"
+  },
+  {
+    "cmd": "theme add",
+    "args": { "round": "$round", "name": "Достопримечательности" },
+    "as": "landmarks"
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$landmarks",
+      "price": 100,
+      "type": "simple",
+      "text": "Какой пражский замок считается крупнейшим в мире по площади?",
+      "answers": ["Пражский Град"]
+    },
+    "as": "q1"
+  },
+  {
+    "cmd": "question set-info",
+    "args": {
+      "ref": "$q1",
+      "source": ["https://www.hrad.cz/en/prague-castle-for-visitors"]
+    }
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$landmarks",
+      "price": 200,
+      "type": "simple",
+      "text": "На каком мосту стоит статуя Яна Непомуцкого, по преданию приносящая удачу при прикосновении?",
+      "answers": ["Карлов мост"]
+    },
+    "as": "q2"
+  },
+  {
+    "cmd": "question set-info",
+    "args": {
+      "ref": "$q2",
+      "source": ["https://www.prague.eu/en/objevujte/karluv-most"]
+    }
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$landmarks",
+      "price": 300,
+      "type": "simple",
+      "text": "Какие часы на Староместской площади бьют каждый час и показывают шествие апостолов?",
+      "answers": ["Орлой", "Пражские куранты", "Астрономические часы"]
+    },
+    "as": "q3"
+  },
+  {
+    "cmd": "question set-info",
+    "args": {
+      "ref": "$q3",
+      "source": ["https://www.prague.eu/en/objevujte/old-town-hall-with-astronomical-clock"]
+    }
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$landmarks",
+      "price": 400,
+      "type": "simple",
+      "text": "Какой собор в стиле готики находится внутри Пражского Града и хранит усыпальницу чешских королей?",
+      "answers": ["Собор Святого Вита"]
+    },
+    "as": "q4"
+  },
+  {
+    "cmd": "question set-info",
+    "args": {
+      "ref": "$q4",
+      "source": ["https://www.hrad.cz/en/prague-castle-for-visitors/object/st-vitus-cathedral"]
+    }
+  },
+  {
+    "cmd": "question add",
+    "args": {
+      "theme": "$landmarks",
+      "price": 500,
+      "type": "simple",
+      "text": "Какая башня на Петршине напоминает Эйфелеву и служит смотровой площадкой?",
+      "answers": ["Петршинская башня"]
+    },
+    "as": "q5"
+  },
+  {
+    "cmd": "question set-info",
+    "args": {
+      "ref": "$q5",
+      "source": ["https://www.prague.eu/en/objevujte/petrin-lookout-tower"]
+    }
+  }
+]
