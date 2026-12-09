@@ -145,6 +145,7 @@ describe('tree rendering performance', () => {
           onSelect={() => undefined}
           onApply={() => Promise.reject(new Error('not used'))}
           onSearch={() => Promise.resolve([])}
+          onVerifyAll={() => undefined}
         />
       </I18nProvider>,
     );

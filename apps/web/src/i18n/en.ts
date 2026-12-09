@@ -116,6 +116,8 @@ export const en: Record<MessageKey, string> = {
   treeNoMatches: 'No matches',
   treeMatchCount: 'Matches: {count}',
   treeMenu: 'Node actions',
+  agentVerifyAll: 'Mark all as verified ({count})',
+  agentVerifyAllTitle: 'Clear the agent marks on every node',
   rename: 'Rename',
   duplicate: 'Duplicate',
   moveUp: 'Move up',

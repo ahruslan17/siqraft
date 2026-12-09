@@ -42,6 +42,7 @@ function Harness({
       onSelect={select}
       onApply={apply}
       onSearch={search}
+      onVerifyAll={() => store.verifyAllAgentChanges()}
     />
   );
 }

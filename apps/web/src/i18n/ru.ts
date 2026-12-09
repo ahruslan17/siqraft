@@ -114,6 +114,8 @@ export const ru = {
   treeNoMatches: 'Ничего не найдено',
   treeMatchCount: 'Совпадений: {count}',
   treeMenu: 'Действия с узлом',
+  agentVerifyAll: 'Отметить все проверенными ({count})',
+  agentVerifyAllTitle: 'Снять отметки агента со всех узлов',
   rename: 'Переименовать',
   duplicate: 'Дублировать',
   moveUp: 'Вверх',
