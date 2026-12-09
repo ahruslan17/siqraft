@@ -9,9 +9,8 @@
  *  - `WM_CLASS` equals the `desktopName` from `electron-builder.yml`, so the
  *    entry, the Electron `app_id` and the X11 class cannot drift apart.
  *
- * Run after `make e2e-desktop` (which builds both packages), or with
- * `node scripts/desktop-integration.mjs`. Artifacts default to
- * `$HOME/personal/siqraft/Artifacts/X13`.
+ * Run with `make desktop-integration` after `npm run dist:linux`. Artifacts
+ * default to `dist/desktop-integration`; set `ARTIFACTS_DIR` to override.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -32,13 +31,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
 const DIST_DIR = resolve(process.env['DIST_DIR'] ?? join(REPO_ROOT, 'dist'));
 const ARTIFACTS_DIR = resolve(
-  process.env['ARTIFACTS_DIR'] ??
-    join(process.env['HOME'] ?? '.', 'personal/siqraft/Artifacts/X13'),
+  process.env['ARTIFACTS_DIR'] ?? join(REPO_ROOT, 'dist/desktop-integration'),
 );
 
 function fail(message) {
   throw new Error(message);
 }
+
+process.on('uncaughtException', (error) => {
+  process.stderr.write(
+    `desktop-integration: ${error instanceof Error ? error.message : String(error)}\n`,
+  );
+  process.exit(1);
+});
 
 function expectedAppId() {
   const yml = readFileSync(join(REPO_ROOT, 'apps/desktop/electron-builder.yml'), 'utf8');
@@ -240,7 +245,7 @@ function encodePng(pixels, width, height) {
 
 const expected = expectedAppId();
 if (!existsSync(DIST_DIR)) {
-  fail(`missing ${DIST_DIR}; run "make e2e-desktop" or "make dist-linux" first`);
+  fail(`missing ${DIST_DIR}; run "npm run dist:linux" (or "make dist-linux") first`);
 }
 const deb = readdirSync(DIST_DIR).find(
   (name) => name.startsWith('siqraft_') && name.endsWith('_amd64.deb'),
@@ -249,7 +254,10 @@ const appImage = readdirSync(DIST_DIR).find(
   (name) => name.startsWith('Siqraft-') && name.endsWith('.AppImage'),
 );
 if (deb === undefined || appImage === undefined) {
-  fail(`dist/ needs siqraft_*_amd64.deb and Siqraft-*.AppImage; run "make dist-linux" first`);
+  fail(
+    `dist/ needs siqraft_*_amd64.deb and Siqraft-*.AppImage; ` +
+      `run "npm run dist:linux" (or "make dist-linux") first`,
+  );
 }
 
 mkdirSync(ARTIFACTS_DIR, { recursive: true });

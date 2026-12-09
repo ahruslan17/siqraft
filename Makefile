@@ -14,9 +14,9 @@ L05_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/L05
 L05_PACKAGE ?= $(L05_ARTIFACTS_DIR)/siqraft-smoke.siq
 L05_REPORT ?= $(L05_ARTIFACTS_DIR)/report.md
 P04_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/P04
-X13_ARTIFACTS_DIR ?= $(HOME)/personal/siqraft/Artifacts/X13
+DESKTOP_INTEGRATION_ARTIFACTS_DIR ?= dist/desktop-integration
 
-.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop e2e-web dist-smoke
+.PHONY: install check lint typecheck depcruise test fmt fmt-check licenses oracle oracle-smoke oracle-play-smoke oracle-artifacts smoke-mcp dist-linux e2e-desktop e2e-web dist-smoke desktop-integration
 
 install:
 	$(NPM) ci
@@ -68,13 +68,15 @@ e2e-desktop:
 	$(NPM) run fetch:opencode -w @siqraft/desktop
 	$(NPM) run pack:app -w @siqraft/desktop
 	$(NODE) apps/desktop/e2e/guide-smoke.mjs
-	# X13: the packaged window check needs a real .desktop entry, which only the
-	# deb/AppImage targets produce (the unpacked `--dir` app has none).
-	cd apps/desktop && ../../node_modules/.bin/electron-builder --linux \
+	cd apps/desktop && ../../node_modules/.bin/electron-builder --dir --linux \
 		--config electron-builder.yml --config.electronVersion=$(ELECTRON_VERSION)
 	DOTNET="$(DOTNET)" SIQRAFT_ORACLE_DLL="$(CURDIR)/$(ORACLE_DLL)" \
 		xvfb-run -a ./node_modules/.bin/playwright test --config apps/desktop/playwright.config.ts
-	ARTIFACTS_DIR="$(X13_ARTIFACTS_DIR)" $(NODE) scripts/desktop-integration.mjs
+
+# X13: checks the .desktop entry, WM_CLASS and _NET_WM_ICON inside the already
+# built packages. It never builds: `npm run dist:linux` must run first.
+desktop-integration:
+	ARTIFACTS_DIR="$(DESKTOP_INTEGRATION_ARTIFACTS_DIR)" $(NODE) scripts/desktop-integration.mjs
 
 # P04: install the freshly built packages in clean Ubuntu containers and run
 # the packaged app with `--smoke` under Xvfb (`.deb` and AppImage).
