@@ -12,8 +12,9 @@
 <p align="center">
   <a href="https://github.com/ahruslan17/siqraft/releases/latest"><b>Скачать</b></a> ·
   <a href="https://ruslan-akhmetzyanov.itch.io/siqraft">itch.io</a> ·
+  <a href="https://boosty.to/ahruslan17">Boosty</a> ·
   <a href="docs/install.md">Установка</a> ·
-  <a href="README.en.md">English</a>
+  <a href="#english">English</a>
 </p>
 
 <p align="center">
@@ -31,11 +32,67 @@
 ## Как начать
 
 1. Скачайте `.deb`, AppImage или установщик для Windows со страницы
-   [релизов](https://github.com/ahruslan17/siqraft/releases/latest).
+   [релизов](https://github.com/ahruslan17/siqraft/releases/latest) или с
+   [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft).
 2. Откройте `.siq` или создайте пакет, затем ⚙ → «Подключение модели»: адрес API, ключ, модель.
 3. Напишите агенту: «Сделай тему про пражское метро на 5 вопросов».
 
----
+## Поддержать
+
+Siqraft бесплатный и с открытым кодом, я развиваю его в свободное время.
+
+- ⭐ **Поставьте звезду** этому репозиторию и лайк на
+  [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft) — так я вижу, что редактор нужен.
+- ❤️ **Поддержите на [Boosty](https://boosty.to/ahruslan17)** — подписка или разовый донат
+  дают время на новые возможности.
+- 💬 Нашли ошибку или есть идея — [откройте issue](https://github.com/ahruslan17/siqraft/issues).
 
 <sub>Siqraft — независимый проект, не связанный с авторами SIGame и SIQuester.
 Лицензия [MIT](LICENSE).</sub>
+
+---
+
+<a id="english"></a>
+
+<h2 align="center">English</h2>
+
+<p align="center">
+  A SIGame pack editor with an AI agent.<br>
+  Say what theme you need — the agent writes the questions, answers and sources straight into the pack.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ahruslan17/siqraft/releases/latest"><b>Download</b></a> ·
+  <a href="https://ruslan-akhmetzyanov.itch.io/siqraft">itch.io</a> ·
+  <a href="https://boosty.to/ahruslan17">Boosty</a> ·
+  <a href="docs/install.en.md">Install</a>
+</p>
+
+- **Agent inside.** Themes, fact checks, duplicate search, import from text — the agent edits
+  the pack with the same commands you use, and any of its turns is undone with one click.
+- **Your model.** Any OpenAI-compatible API — DeepSeek, OpenAI, OpenRouter, a local model —
+  or an OpenCode subscription. The key lives in the system keychain.
+- **SIGame-compatible.** The format is checked against SIGame's reference library and played
+  through its engine; the validator catches mistakes before you save.
+- **Linux and Windows.** Plus a CLI and an MCP server when your agent lives in a terminal.
+
+### Get started
+
+1. Download the `.deb`, AppImage or Windows installer from the
+   [releases page](https://github.com/ahruslan17/siqraft/releases/latest) or
+   [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft).
+2. Open a `.siq` or create a pack, then ⚙ → “Model connection”: API URL, key, model.
+3. Ask the agent: “Make a five-question theme about the Prague metro”.
+
+### Support
+
+Siqraft is free and open source, and I build it in my spare time.
+
+- ⭐ **Star this repository** and like it on
+  [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft) — that's how I know the editor is useful.
+- ❤️ **Support it on [Boosty](https://boosty.to/ahruslan17)** — a subscription or a one-off tip
+  buys time for new features.
+- 💬 Found a bug or have an idea? [Open an issue](https://github.com/ahruslan17/siqraft/issues).
+
+<sub>Siqraft is an independent project, not affiliated with the authors of SIGame or SIQuester.
+[MIT](LICENSE) licensed.</sub>

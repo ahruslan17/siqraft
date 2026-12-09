@@ -1,6 +1,6 @@
 # Installing and building Siqraft
 
-[Русский](install.md) · [← README](../README.en.md)
+[Русский](install.md) · [← README](../README.md#english)
 
 ## Install on Linux (Ubuntu 22.04 / 24.04)
 
