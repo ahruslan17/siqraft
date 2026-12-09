@@ -12,6 +12,13 @@ appId: io.github.siqraft
 productName: Siqraft
 copyright: Copyright © Siqraft contributors
 
+# X13: Electron derives the Linux app identity (`app_id` on Wayland, `WM_CLASS`
+# on X11) from `desktopName` in the packaged package.json. The value must be the
+# base name of the installed .desktop file, so a reverse-DNS id keeps portals
+# happy and `linux.syncDesktopName` names the entry after it.
+extraMetadata:
+  desktopName: io.github.siqraft.desktop
+
 directories:
   app: build/app
   buildResources: build
@@ -41,10 +48,17 @@ linux:
   executableName: siqraft-desktop
   category: Game
   icon: icons
+  # X13: install the entry as io.github.siqraft.desktop so its base name matches
+  # Electron's app_id / WM_CLASS instead of `siqraft-desktop.desktop`.
+  syncDesktopName: true
   synopsis: SIGame package editor
   description: Editor for SIGame quiz packages (.siq) with an AI agent chat.
   maintainer: Siqraft contributors <siqraft@localhost>
   extraResources:
+    # X13: the window icon for AppImage without desktop integration and for
+    # X11, where BrowserWindow does not get the icon from the .desktop entry.
+    - from: build/icons/128x128.png
+      to: icon.png
     - from: build/linux/siqraft
       to: bin/siqraft
     - from: build/linux/siqraft.apparmor

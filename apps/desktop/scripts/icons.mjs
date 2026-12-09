@@ -7,7 +7,7 @@
  * solid `fill` — so the build has no image dependency and still keeps a single
  * vector source of truth.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -16,9 +16,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(HERE, '..');
 const SVG_PATH = resolve(APP_ROOT, '../../design/icon.svg');
 const OUT_DIR = join(APP_ROOT, 'build/icons');
+const WEB_PUBLIC = resolve(APP_ROOT, '../web/public');
 
 /** Sizes electron-builder copies into `/usr/share/icons/hicolor`. */
 const SIZES = [16, 32, 48, 64, 128, 256, 512];
+
+/** X13: favicons for `siqraft serve`; the SVG is copied as-is. */
+const FAVICONS = [
+  { size: 32, name: 'favicon-32.png' },
+  { size: 180, name: 'apple-touch-icon.png' },
+];
 
 /** Sizes embedded into the Windows `.ico`; Windows needs a 256 px image. */
 const ICO_SIZES = [16, 32, 48, 64, 128, 256];
@@ -343,3 +350,16 @@ for (const size of SIZES) {
 const ico = join(OUT_DIR, 'icon.ico');
 writeFileSync(ico, encodeIco(ICO_SIZES.map((size) => ({ size, png: images.get(size) }))));
 process.stdout.write(`icons: ${ico}\n`);
+
+// X13: the web UI is served both by `siqraft serve` and inside the desktop
+// window, so it gets the same vector source plus the PNG sizes browsers want.
+mkdirSync(WEB_PUBLIC, { recursive: true });
+const faviconSvg = join(WEB_PUBLIC, 'favicon.svg');
+copyFileSync(SVG_PATH, faviconSvg);
+process.stdout.write(`icons: ${faviconSvg}\n`);
+for (const { size, name } of FAVICONS) {
+  const png = images.get(size) ?? encodePng(render(shapes, size, sourceSize), size);
+  const file = join(WEB_PUBLIC, name);
+  writeFileSync(file, png);
+  process.stdout.write(`icons: ${file}\n`);
+}
