@@ -13,6 +13,14 @@ import {
 
 import { aboutInfo, openDataDir } from './about.js';
 import { isSmokeRun, openPathFromArgv } from './args.js';
+import {
+  GRAPHICS_STATE_FILE,
+  isGpuStartupFailure,
+  readGraphicsState,
+  relaunchExecPath,
+  resolveHardwareAcceleration,
+  writeGraphicsState,
+} from './graphics.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
 import { opencodeBinaryPath, packagedCli } from './packaging.js';
@@ -51,16 +59,50 @@ let dirty = false;
 let closeConfirmed = false;
 let saveBeforeClose = false;
 let prompting = false;
+let windowShown = false;
 let shutdownPromise: Promise<void> | null = null;
 const pendingOpenPaths: string[] = [];
 
 const initialOpenPath = openPathFromArgv(process.argv, process.cwd());
 const smokeRun = isSmokeRun(process.argv);
+
+// SQ-X12: `disableHardwareAcceleration()` only takes effect before `ready`, so
+// the persisted graphics decision has to be read at module load. `setName()`
+// runs here too, so `getPath('userData')` matches the packaged app name.
+app.setName('Siqraft');
+const graphicsStatePath = join(app.getPath('userData'), GRAPHICS_STATE_FILE);
+const hardwareAcceleration = resolveHardwareAcceleration({
+  argv: process.argv,
+  state: readGraphicsState(graphicsStatePath),
+});
+if (hardwareAcceleration.persist !== null) {
+  writeGraphicsState(graphicsStatePath, hardwareAcceleration.persist);
+}
+const hardwareAccelerationDisabled = hardwareAcceleration.mode === 'software';
+if (hardwareAccelerationDisabled) {
+  app.disableHardwareAcceleration();
+}
+
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
+  // SQ-X12: when the Chromium GPU process dies during startup Chromium aborts
+  // the app with "GPU process isn't usable". Restart once with software
+  // rendering and remember the decision, so the owner's double-click works.
+  app.on('child-process-gone', (_event, details) => {
+    if (smokeRun || !isGpuStartupFailure({ details, windowShown, hardwareAccelerationDisabled })) {
+      return;
+    }
+    console.error(
+      `GPU process failed (${details.reason}); relaunching without hardware acceleration`,
+    );
+    writeGraphicsState(graphicsStatePath, { hardwareAccelerationDisabled: true });
+    app.relaunch({ execPath: relaunchExecPath(process.env, process.execPath) });
+    app.exit(0);
+  });
+
   app.on('second-instance', (_event, argv, workingDirectory) => {
     const target = openPathFromArgv(argv, workingDirectory);
     const current = window;
@@ -102,7 +144,6 @@ if (!hasSingleInstanceLock) {
 }
 
 async function start(): Promise<void> {
-  app.setName('Siqraft');
   registerIpc();
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(buildMenuTemplate(app.getLocale(), sendMenuCommand)),
@@ -258,6 +299,7 @@ async function createWindow(target: string): Promise<BrowserWindow> {
   const origin = new URL(target).origin;
 
   created.once('ready-to-show', () => {
+    windowShown = true;
     created.show();
   });
 
