@@ -78,6 +78,8 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
       (issue.nodeId === undefined && context.path !== '' && issue.path === context.path),
   );
 
+  const agentMark = state.agentMarks.get(question.id) ?? null;
+
   const onApply = (call: OpCall, group?: string): void => {
     void store.apply(call, group);
   };
@@ -90,10 +92,10 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
         issues={issues}
         backend={backend}
         docId={state.docId ?? ''}
-        agentChanged={state.agentChangedIds.has(question.id)}
-        agentChangedAt={state.agentChangedAt}
-        agentChangedBy={state.agentChangedBy}
-        onVerify={() => store.verifyAgentChanges()}
+        agentChanged={agentMark !== null}
+        agentChangedAt={agentMark?.at ?? null}
+        agentChangedBy={agentMark?.by ?? null}
+        onVerify={() => store.verifyAgentChanges(question.id)}
         onApply={onApply}
       />
     </div>
