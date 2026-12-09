@@ -945,8 +945,7 @@ export function ChatPanel({
             onClick={() => jumpToBottom()}
             data-testid="chat-jump-bottom"
           >
-            <span aria-hidden="true">↓</span>
-            {t('chatNewMessages')}
+            {t('chatJumpLatest')}
           </button>
         ) : null}
         <div className={styles.tasks} aria-label={t('quickTasks')}>

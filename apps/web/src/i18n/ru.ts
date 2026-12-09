@@ -185,7 +185,7 @@ export const ru = {
   chatThinking: 'Агент думает…',
   chatPlanTitle: 'План агента',
   chatThought: 'Размышления',
-  chatNewMessages: 'Новые сообщения',
+  chatJumpLatest: '↓ К последним',
   chatYou: 'Вы',
   chatNeedModel: 'Подключите модель, чтобы агент мог работать.',
   chatToolDone: 'Готово',

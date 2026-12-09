@@ -299,7 +299,7 @@ test('feed stays pinned while streaming and keeps its place after a tree click',
   });
   const jump = page.getByTestId('chat-jump-bottom');
   await expect(jump).toBeVisible();
-  await expect(jump).toContainText('Новые сообщения');
+  await expect(jump).toContainText('К последним');
   const readingTop = await messages.evaluate((element) => element.scrollTop);
   expect(readingTop).toBe(0);
 
