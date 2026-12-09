@@ -296,6 +296,13 @@ export const ru = {
   chatAttachGifTooLarge: 'GIF не сжимается, а {name} больше 1 МиБ. Уменьшите файл.',
   chatImageUnsupported: 'Этот агент не принимает картинки.',
   chatAttachmentRejected: 'Вложение отклонено',
+  chatImageModelOff:
+    'Выбранная модель не понимает картинки. Включите галочку «Модель понимает картинки» в настройках или уберите вложения.',
+  chatImageHostedWarning: 'Модель может не понимать картинки. Отправить с вложениями?',
+  chatImageWarningRemove: 'Убрать',
+  chatImageWarningSend: 'Отправить всё равно',
+  chatImageProviderRejected:
+    'Провайдер отклонил картинку: похоже, модель не понимает изображения. Включите галочку в настройках или уберите вложение.',
 
   settingsOpen: 'Подключение модели',
   settingsTitle: 'Подключение модели',
@@ -316,6 +323,9 @@ export const ru = {
   settingsCustomKeyOptional: 'Можно оставить пустым — для локальных серверов',
   settingsCheckSave: 'Проверить и сохранить',
   settingsDefaultModel: 'Модель по умолчанию',
+  settingsImageSupport: 'Модель понимает картинки',
+  settingsImageSupportHint:
+    'Включайте, только если модель принимает изображения. Иначе агенту запрещено отправлять картинки.',
   settingsWebsearch: 'Веб-поиск',
   settingsWebsearchHint: 'Поисковые запросы уходят во внешний сервис (Exa).',
   settingsAutosave: 'Автосохранение',

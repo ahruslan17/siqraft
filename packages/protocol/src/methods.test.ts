@@ -19,6 +19,7 @@ const settingsView = {
     baseURL: 'http://127.0.0.1:8080/v1',
     models: ['test-model'],
     selectedModel: 'test-model',
+    imageModels: ['test-model'],
     hasKey: true,
     persisted: false,
   },
@@ -145,6 +146,10 @@ const validCases: Record<MethodName, Case> = {
     params: { model: 'test-model' },
     result: { settings: settingsView },
   },
+  'settings.setModelImageSupport': {
+    params: { model: 'test-model', supported: true },
+    result: { settings: settingsView },
+  },
   'settings.refreshModels': {
     params: {},
     result: { custom: ['test-model'] },
@@ -219,6 +224,7 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   'settings.setWebsearch': [{ enabled: 'yes' }],
   'settings.setAutosave': [{ enabled: 'yes' }],
   'settings.setDefaultModel': [{ model: '' }, { extra: true }],
+  'settings.setModelImageSupport': [{ model: '', supported: true }, { model: 'a' }],
   'settings.refreshModels': [{ extra: true }],
   'agent.list': [{ unknown: true }],
   'agent.start': [{}, { profileId: 'siqraft', docId: 'doc1' }],

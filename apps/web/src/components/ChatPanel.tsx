@@ -29,7 +29,13 @@ import {
   type AttachmentProblem,
   type PreparedAttachment,
 } from '../chat/attachments.js';
-import { useChatState, nodeRefOf, toolResultData, type ChatStore } from '../chat/chat-store.js';
+import {
+  useChatState,
+  imageSendSupport,
+  nodeRefOf,
+  toolResultData,
+  type ChatStore,
+} from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import { useStickyScroll } from '../chat/scroll.js';
 import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
@@ -651,6 +657,9 @@ export function ChatPanel({
   } | null>(null);
   const [attaching, setAttaching] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  /** X25: hosted model may not understand images; the turn waits for an answer. */
+  const [imageWarning, setImageWarning] = useState(false);
+  const confirmedImageModels = useRef<Set<string>>(new Set());
   const [attachmentIo] = useState(browserAttachmentIo);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -665,6 +674,8 @@ export function ChatPanel({
     state.status === 'thinking';
   const agentName = t('agentTitle');
   const canSend = draft.trim() !== '' || pending.length > 0;
+  /** X25: the send button stays disabled while images cannot go to this model. */
+  const imageBlocked = pending.length > 0 && imageSendSupport(state) === 'notSupported';
 
   /** X24: prepares files one by one; the limit is enforced before any work. */
   const addFiles = useCallback(
@@ -725,6 +736,26 @@ export function ChatPanel({
       return current.filter((attachment) => attachment.id !== id);
     });
     setAttachmentNotice(null);
+    setImageWarning(false);
+  };
+
+  const dropPending = (): void => {
+    // X25: «Убрать» drops every image of the pending turn, same URL rules as
+    // a single removal so history thumbnails keep working.
+    setPending((current) => {
+      for (const attachment of current) {
+        const inHistory = state.items.some(
+          (item) =>
+            item.kind === 'user' && item.attachments.some((entry) => entry.url === attachment.url),
+        );
+        if (!inHistory) {
+          URL.revokeObjectURL(attachment.url);
+        }
+      }
+      return [];
+    });
+    setAttachmentNotice(null);
+    setImageWarning(false);
   };
 
   const pasteFiles = (event: ClipboardEvent<HTMLTextAreaElement>): void => {
@@ -872,43 +903,81 @@ export function ChatPanel({
     setMentions((existing) => existing.filter((candidate) => candidate.path !== path));
   };
 
-  const submit = useCallback((): void => {
-    if (composerDisabled || attaching) {
-      return;
-    }
-    const text = draft;
-    if (text.trim() === '' && pending.length === 0) {
-      return;
-    }
-    const sentMentions = mentions;
-    const sentAttachments = pending;
-    const context: NonNullable<MethodParams<'agent.prompt'>['context']> = {
-      ...(node === null ? {} : { selected: { path: node.path } }),
-      ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ path: m.path })) }),
-    };
-    setDraft('');
-    setMention(null);
-    setMentions([]);
-    setPending([]);
-    setAttachmentNotice(null);
-    // Sending a message always brings the feed back to its end.
-    jumpToBottom('auto');
-    void store
-      .send(
-        text,
-        node === null && mentions.length === 0 ? undefined : context,
-        docId,
-        sentAttachments,
-      )
-      .then((accepted) => {
-        // X24: a rejected turn must not lose the images the user picked.
-        if (!accepted) {
-          setDraft(text);
-          setMentions(sentMentions);
-          setPending(sentAttachments);
+  const submit = useCallback(
+    (sendAnyway = false): void => {
+      if (composerDisabled || attaching) {
+        return;
+      }
+      const text = draft;
+      if (text.trim() === '' && pending.length === 0) {
+        return;
+      }
+      // X25: images are checked before the request. A custom-API model without
+      // the checkbox cannot send at all; a hosted model only warns once.
+      if (pending.length > 0 && !sendAnyway) {
+        const support = imageSendSupport(state);
+        if (support === 'notSupported') {
+          setImageWarning(false);
+          setAttachmentNotice({ key: 'chatImageModelOff', params: {} });
+          return;
         }
-      });
-  }, [attaching, composerDisabled, draft, mentions, node, store, docId, jumpToBottom, pending]);
+        if (support === 'unknown' && !confirmedImageModels.current.has(state.selectedModel ?? '')) {
+          setAttachmentNotice(null);
+          setImageWarning(true);
+          return;
+        }
+      }
+      setImageWarning(false);
+      const sentMentions = mentions;
+      const sentAttachments = pending;
+      const context: NonNullable<MethodParams<'agent.prompt'>['context']> = {
+        ...(node === null ? {} : { selected: { path: node.path } }),
+        ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ path: m.path })) }),
+      };
+      setDraft('');
+      setMention(null);
+      setMentions([]);
+      setPending([]);
+      setAttachmentNotice(null);
+      // Sending a message always brings the feed back to its end.
+      jumpToBottom('auto');
+      void store
+        .send(
+          text,
+          node === null && mentions.length === 0 ? undefined : context,
+          docId,
+          sentAttachments,
+        )
+        .then((accepted) => {
+          // X24: a rejected turn must not lose the images the user picked.
+          if (!accepted) {
+            setDraft(text);
+            setMentions(sentMentions);
+            setPending(sentAttachments);
+          }
+        });
+    },
+    [
+      attaching,
+      composerDisabled,
+      draft,
+      mentions,
+      node,
+      store,
+      docId,
+      jumpToBottom,
+      pending,
+      state,
+    ],
+  );
+
+  const sendAnyway = (): void => {
+    if (state.selectedModel !== null) {
+      confirmedImageModels.current.add(state.selectedModel);
+    }
+    setImageWarning(false);
+    submit(true);
+  };
 
   useEffect(() => {
     if (!open) {
@@ -1229,6 +1298,24 @@ export function ChatPanel({
             </div>
           )}
           {dragActive ? <div className={styles.attachHint}>{t('chatAttachDrop')}</div> : null}
+          {imageWarning ? (
+            <div className={styles.imageWarning} role="alert" data-testid="chat-image-warning">
+              <span className={styles.imageWarningText}>{t('chatImageHostedWarning')}</span>
+              <div className={styles.imageWarningActions}>
+                <button type="button" className={ui.btnSmall} onClick={dropPending}>
+                  {t('chatImageWarningRemove')}
+                </button>
+                <button
+                  type="button"
+                  className={`${ui.btnSmall} ${ui.btnPrimary}`}
+                  onClick={sendAnyway}
+                  data-testid="chat-image-send-anyway"
+                >
+                  {t('chatImageWarningSend')}
+                </button>
+              </div>
+            </div>
+          ) : null}
           {pending.length === 0 ? null : (
             <div className={styles.attachments} data-testid="chat-attachments">
               {pending.map((attachment) => (
@@ -1307,9 +1394,9 @@ export function ChatPanel({
             <button
               type="button"
               className={styles.send}
-              onClick={submit}
-              disabled={composerDisabled || attaching || !canSend}
-              title={t('send')}
+              onClick={() => submit()}
+              disabled={composerDisabled || attaching || !canSend || imageBlocked}
+              title={imageBlocked ? t('chatImageModelOff') : t('send')}
               aria-label={t('send')}
             >
               <Icon name="send" size={14} />

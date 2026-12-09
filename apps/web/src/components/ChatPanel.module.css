@@ -806,6 +806,29 @@
   font-weight: 600;
 }
 
+/* X25: hosted model may not accept images; the turn waits for a choice. */
+.imageWarning {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.imageWarningText {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.imageWarningActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .attachments {
   display: flex;
   flex-wrap: wrap;

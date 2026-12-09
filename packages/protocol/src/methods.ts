@@ -208,6 +208,11 @@ export const METHODS = {
     params: z.strictObject({ model: z.string().min(1) }),
     result: z.strictObject({ settings: SettingsViewSchema }),
   },
+  /** X25: marks one custom-API model as accepting images (default off). */
+  'settings.setModelImageSupport': {
+    params: z.strictObject({ model: z.string().min(1), supported: z.boolean() }),
+    result: z.strictObject({ settings: SettingsViewSchema }),
+  },
   'settings.setWebsearch': {
     params: z.strictObject({ enabled: z.boolean() }),
     result: z.strictObject({ settings: SettingsViewSchema }),

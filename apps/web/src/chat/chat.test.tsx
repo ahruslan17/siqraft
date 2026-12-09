@@ -103,6 +103,7 @@ class FakeChatBackend implements ChatBackend {
       opencode: { enabled: this.hasModel, hasKey: this.hasModel, persisted: false },
       custom: {
         models: this.hasModel ? ['qwen'] : [],
+        imageModels: [],
         hasKey: false,
         persisted: false,
       },
@@ -290,12 +291,35 @@ async function startChat(user: ReturnType<typeof userEvent.setup>): Promise<void
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem('siqraft.lang', 'ru');
 });
+
+const PNG_FILE = new File(
+  [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00])],
+  'photo.png',
+  { type: 'image/png' },
+);
+
+/** jsdom cannot decode images; the fake reports 1×1 and hands out a blob URL. */
+function stubImageIo(): void {
+  class FakeImage {
+    naturalWidth = 1;
+    naturalHeight = 1;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    set src(_value: string) {
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+  vi.stubGlobal('Image', FakeImage);
+  URL.createObjectURL = vi.fn(() => 'blob:photo');
+  URL.revokeObjectURL = vi.fn();
+}
 
 describe('ChatPanel', () => {
   it('renders messages, the plan and tool cards from a fake event sequence', async () => {
@@ -759,6 +783,77 @@ describe('ChatPanel', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Этот агент не принимает картинки.');
     expect(screen.getAllByTestId('chat-message-attachment')).toHaveLength(1);
+
+    store.dispose();
+  });
+
+  it('warns before sending images to a hosted model and sends on request (X25)', async () => {
+    stubImageIo();
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.upload(screen.getByTestId('chat-file-input'), PNG_FILE);
+    await screen.findByTestId('chat-attachment-preview');
+    await user.type(
+      screen.getByLabelText('Задание агенту. @ — упомянуть узел'),
+      'Посмотри картинку',
+    );
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByTestId('chat-image-warning')).toBeTruthy();
+    expect(backend.prompts).toHaveLength(0);
+
+    await user.click(screen.getByTestId('chat-image-send-anyway'));
+    await waitFor(() => expect(backend.prompts).toHaveLength(1));
+    expect(backend.prompts[0]?.attachments).toHaveLength(1);
+
+    store.dispose();
+  });
+
+  it('blocks images for a custom model without the image checkbox (X25)', async () => {
+    stubImageIo();
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+    store.selectModel('siqraft/qwen');
+
+    await user.upload(screen.getByTestId('chat-file-input'), PNG_FILE);
+    await screen.findByTestId('chat-attachment-preview');
+    const send = screen.getByRole('button', { name: 'Отправить' });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(send.getAttribute('title')).toContain('не понимает картинки');
+    await user.type(
+      screen.getByLabelText('Задание агенту. @ — упомянуть узел'),
+      'Посмотри картинку',
+    );
+    await user.keyboard('{Enter}');
+
+    expect((await screen.findByTestId('chat-attach-notice')).textContent).toContain(
+      'не понимает картинки',
+    );
+    expect(backend.prompts).toHaveLength(0);
+    expect(screen.queryByTestId('chat-image-warning')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('turns a provider image rejection into a localized hint (X25)', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.promptFailure = new BackendError(
+      'provider.invalid-request',
+      'HTTP 400: "image_url" is not supported by this model',
+    );
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await store.send('Посмотри картинку', undefined, 'doc-1', [ATTACHMENT]);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Провайдер отклонил картинку');
+    expect(alert.textContent).not.toContain('HTTP 400');
 
     store.dispose();
   });

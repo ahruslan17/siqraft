@@ -125,6 +125,10 @@ export interface ChatState {
   readonly models: readonly AgentModelGroupView[];
   /** Model id selected in the agent session, or the settings default before it. */
   readonly selectedModel: string | null;
+  /** X25: models of the custom API, bare ids as the settings store them. */
+  readonly customModels: readonly string[];
+  /** X25: custom-API models the owner marked as accepting images. */
+  readonly imageModels: readonly string[];
   /** Settings have been read; the selector can show the default model. */
   readonly settingsLoaded: boolean;
   /** At least one provider (OpenCode or custom API) is connected. */

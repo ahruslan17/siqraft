@@ -89,11 +89,21 @@ function policies(): unknown[] {
   ];
 }
 
-function modelsBlock(models: readonly string[]): Record<string, unknown> {
+function modelsBlock(
+  models: readonly string[],
+  imageModels: readonly string[] = [],
+): Record<string, unknown> {
   return Object.fromEntries(
     models.map((model) => [
       model,
-      { capabilities: { tools: true, input: ['text'], output: ['text'] } },
+      {
+        capabilities: {
+          tools: true,
+          // X25: images stay off unless the owner marked this model explicitly.
+          input: imageModels.includes(model) ? ['text', 'image'] : ['text'],
+          output: ['text'],
+        },
+      },
     ]),
   );
 }
@@ -109,7 +119,7 @@ function customProvider(settings: AgentLaunchSettings): Record<string, unknown> 
       package: '@opencode/ai/providers/openai-compatible',
       env: [SIQRAFT_PROVIDER_KEY_ENV],
       settings: { baseURL: custom.baseURL },
-      models: modelsBlock(custom.models),
+      models: modelsBlock(custom.models, custom.imageModels),
     },
   };
 }

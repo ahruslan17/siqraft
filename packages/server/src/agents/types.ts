@@ -5,6 +5,8 @@ export interface AgentCustomProvider {
   readonly baseURL: string;
   readonly models: readonly string[];
   readonly selectedModel?: string;
+  /** X25: models that accept images; only they get `input: ["text","image"]`. */
+  readonly imageModels?: readonly string[];
 }
 
 /** What config generation needs from settings; keys travel only in env (INV-A1). */

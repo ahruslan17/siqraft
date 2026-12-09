@@ -66,6 +66,7 @@ function buildView(
       ...(customSettings?.selectedModel === undefined
         ? {}
         : { selectedModel: customSettings.selectedModel }),
+      imageModels: customSettings === undefined ? [] : [...customSettings.imageModels],
       hasKey: custom.hasKey,
       persisted: custom.persisted,
     },
@@ -84,6 +85,7 @@ function customSettings(
   baseURL: string,
   models: readonly string[],
   previousSelected: string | undefined,
+  previousImages: readonly string[] = [],
 ): CustomProviderSettings {
   const selectedModel =
     previousSelected !== undefined && models.includes(previousSelected)
@@ -93,6 +95,7 @@ function customSettings(
     baseURL,
     models: [...models],
     ...(selectedModel === undefined ? {} : { selectedModel }),
+    imageModels: previousImages.filter((model) => models.includes(model)),
   };
 }
 
@@ -166,7 +169,12 @@ export class SettingsService {
     const key = trimmedKey(input.apiKey);
     const models = await fetchModelIds(normalized.modelsURL, key ?? '', this.http);
     const current = await this.store.load();
-    const custom = customSettings(normalized.baseURL, models, current.custom?.selectedModel);
+    const custom = customSettings(
+      normalized.baseURL,
+      models,
+      current.custom?.selectedModel,
+      current.custom?.imageModels,
+    );
     await this.replaceSecret('providerApiKey', key, () => this.store.save({ ...current, custom }));
     return { settings: await this.get(), models };
   }
@@ -200,6 +208,25 @@ export class SettingsService {
   }
 
   /**
+   * X25: marks one model of the custom API as accepting images. The flag is
+   * saved as a list, so models keep their state when the list is refreshed.
+   */
+  async setModelImageSupport(input: {
+    readonly model: string;
+    readonly supported: boolean;
+  }): Promise<SetWebsearchResult> {
+    const current = await this.store.load();
+    const custom = current.custom;
+    if (custom === undefined || !custom.models.includes(input.model)) {
+      throw new SettingsError('settings.modelNotFound');
+    }
+    const others = custom.imageModels.filter((model) => model !== input.model);
+    const imageModels = input.supported ? [...others, input.model] : others;
+    await this.store.save({ ...current, custom: { ...custom, imageModels } });
+    return { settings: await this.get() };
+  }
+
+  /**
    * X22: remembers the model picked in the chat header. The agent applies it on
    * the next `session/new` when it still offers that model; membership is
    * checked there because the model list comes from the running agent.
@@ -227,7 +254,12 @@ export class SettingsService {
     if (current.custom !== undefined) {
       const normalized = normalizeBaseURL(current.custom.baseURL);
       const models = await fetchModelIds(normalized.modelsURL, providerKey ?? '', this.http);
-      const custom = customSettings(normalized.baseURL, models, current.custom.selectedModel);
+      const custom = customSettings(
+        normalized.baseURL,
+        models,
+        current.custom.selectedModel,
+        current.custom.imageModels,
+      );
       await this.store.save({ ...current, custom });
       customModels = models;
     }

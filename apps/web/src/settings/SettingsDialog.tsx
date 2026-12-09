@@ -82,6 +82,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
   const [customBusy, setCustomBusy] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
   const [defaultModelError, setDefaultModelError] = useState<string | null>(null);
+  const [imageSupportError, setImageSupportError] = useState<string | null>(null);
   const [websearchBusy, setWebsearchBusy] = useState(false);
   const [websearchError, setWebsearchError] = useState<string | null>(null);
   const [autosaveBusy, setAutosaveBusy] = useState(false);
@@ -110,6 +111,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
       setOpenCodeError(null);
       setCustomError(null);
       setDefaultModelError(null);
+      setImageSupportError(null);
       setWebsearchError(null);
       setAutosaveError(null);
       setOpenCodeGroups(null);
@@ -186,6 +188,20 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
     }
   };
 
+  const toggleImageSupport = async (model: string, supported: boolean): Promise<void> => {
+    setBusy('custom');
+    setImageSupportError(null);
+    try {
+      const result = await backend['settings.setModelImageSupport']({ model, supported });
+      setSettings(result.settings);
+      onChanged?.();
+    } catch (error) {
+      setImageSupportError(errorText(error, lang, t('settingsSaveError')));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const toggleWebsearch = async (enabled: boolean): Promise<void> => {
     setWebsearchBusy(true);
     setBusy('websearch');
@@ -224,6 +240,8 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
 
   const persisted =
     settings !== null && (!settings.opencode.persisted || !settings.custom.persisted);
+  const customModel =
+    settings === null ? '' : (settings.custom.selectedModel ?? settings.custom.models[0] ?? '');
 
   return (
     <div className={styles.overlay} role="presentation" onClick={onClose}>
@@ -450,9 +468,32 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     </select>
                   </label>
                 ) : null}
+                {settings.custom.models.length === 0 ? null : (
+                  <label className={styles.toggle}>
+                    <input
+                      type="checkbox"
+                      checked={settings.custom.imageModels.includes(customModel)}
+                      disabled={busy !== null}
+                      onChange={(event) =>
+                        void toggleImageSupport(customModel, event.target.checked)
+                      }
+                      aria-label={t('settingsImageSupport')}
+                      data-testid="settings-image-model"
+                    />
+                    <span>
+                      <span className={styles.cardTitle}>{t('settingsImageSupport')}</span>
+                      <span className={styles.cardHint}>{t('settingsImageSupportHint')}</span>
+                    </span>
+                  </label>
+                )}
                 {defaultModelError === null ? null : (
                   <div className={styles.fieldError} role="alert">
                     {defaultModelError}
+                  </div>
+                )}
+                {imageSupportError === null ? null : (
+                  <div className={styles.fieldError} role="alert">
+                    {imageSupportError}
                   </div>
                 )}
               </section>

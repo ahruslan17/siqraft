@@ -26,6 +26,8 @@ import type {
 const INITIAL: ChatState = {
   models: [],
   selectedModel: null,
+  customModels: [],
+  imageModels: [],
   settingsLoaded: false,
   hasModel: false,
   sessionId: null,
@@ -222,6 +224,8 @@ export class ChatStore {
       this.set({
         settingsLoaded: true,
         hasModel,
+        customModels: settings.custom.models,
+        imageModels: settings.custom.imageModels,
         selectedModel:
           this.state.sessionId === null
             ? (remembered ?? this.state.selectedModel)
@@ -719,6 +723,16 @@ function classify(error: unknown, fallback: ChatError['text']): ChatError {
     if (error.code === 'agent.attachmentRejected') {
       return { text: 'chatAttachmentRejected', detail: error.message };
     }
+    // X25: a provider that refuses an image gets a human hint instead of its
+    // raw JSON payload.
+    if (
+      /provider\.invalid-request|image|картин/iu.test(error.message) &&
+      (error.code === 'provider.invalid-request' ||
+        error.code === 'internal' ||
+        error.code === 'agent.requestFailed')
+    ) {
+      return { text: 'chatImageProviderRejected', detail: null };
+    }
     if (isLimitError(error)) {
       return { text: 'chatLimitError', detail: null };
     }
@@ -738,4 +752,26 @@ function isLimitError(error: BackendError): boolean {
 
 export function useChatState(store: ChatStore): ChatState {
   return useSyncExternalStore(store.subscribe, store.getState);
+}
+
+/** X25: what the chat knows about images for the selected model. */
+export type ImageSendSupport = 'ok' | 'notSupported' | 'unknown';
+
+/**
+ * `notSupported` blocks the send before any request: the model belongs to the
+ * custom API and the owner left the image checkbox off. `unknown` means a
+ * hosted model, whose capability cannot be checked without a network call
+ * (INV-A4), so the composer only warns.
+ */
+export function imageSendSupport(state: ChatState): ImageSendSupport {
+  const selected = state.selectedModel;
+  if (selected === null) {
+    return 'unknown';
+  }
+  const slash = selected.indexOf('/');
+  const model = slash === -1 ? selected : selected.slice(slash + 1);
+  if (!state.customModels.includes(model)) {
+    return 'unknown';
+  }
+  return state.imageModels.includes(model) ? 'ok' : 'notSupported';
 }

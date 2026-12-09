@@ -55,12 +55,22 @@ function parseCustom(value: unknown): CustomProviderSettings | undefined {
     }
   }
   const rawSelected = value['selectedModel'];
+  const rawImages = value['imageModels'];
+  const imageModels: string[] = [];
+  if (Array.isArray(rawImages)) {
+    for (const item of rawImages) {
+      if (typeof item === 'string' && models.includes(item) && !imageModels.includes(item)) {
+        imageModels.push(item);
+      }
+    }
+  }
   return {
     baseURL: baseURL.trim(),
     models,
     ...(typeof rawSelected === 'string' && rawSelected !== ''
       ? { selectedModel: rawSelected }
       : {}),
+    imageModels,
   };
 }
 
@@ -132,6 +142,7 @@ function serialize(settings: Settings): string {
             ...(settings.custom.selectedModel === undefined
               ? {}
               : { selectedModel: settings.custom.selectedModel }),
+            imageModels: [...settings.custom.imageModels],
           },
         }),
     ...(settings.agent?.selectedModel === undefined
