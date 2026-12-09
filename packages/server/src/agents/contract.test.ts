@@ -287,7 +287,9 @@ const directories: string[] = [];
 
 afterAll(async () => {
   for (const directory of directories.splice(0)) {
-    await rm(directory, { recursive: true, force: true });
+    // Windows briefly keeps handles open after `child.kill()`, so a single
+    // rmdir can fail with EBUSY; retry while the process finishes exiting.
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -313,7 +315,11 @@ contract('built-in OpenCode contract (H03)', () => {
     const paths = await run(binary ?? '', ['debug', 'paths'], env, join(dataDir, 'agent', 'home'));
     expect(paths.code, paths.stderr).toBe(0);
     expect(paths.stdout).toContain(join(dataDir, 'agent'));
-    if (!homedir().startsWith(dataDir)) {
+    // POSIX-only leak check: on Windows the temp directory lives under the
+    // user profile, so every isolated path contains the home prefix and this
+    // substring assertion cannot distinguish a real leak. The positive
+    // `<dataDir>/agent` assertion above still covers isolation there.
+    if (process.platform !== 'win32' && !homedir().startsWith(dataDir)) {
       expect(paths.stdout).not.toContain(homedir());
     }
 
@@ -325,7 +331,9 @@ contract('built-in OpenCode contract (H03)', () => {
     );
     expect(config.code, config.stderr).toBe(0);
     expect(config.stdout).toContain('opencode.jsonc');
-    expect(config.stdout).not.toContain(homedir());
+    if (process.platform !== 'win32') {
+      expect(config.stdout).not.toContain(homedir());
+    }
   }, 60_000);
 
   it('INV-A1: neither fake key appears in any file under <dataDir>/agent', async () => {
