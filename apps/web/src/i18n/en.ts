@@ -187,6 +187,7 @@ export const en: Record<MessageKey, string> = {
   chatThinking: 'The agent is thinking…',
   chatPlanTitle: 'Agent plan',
   chatThought: 'Thoughts',
+  chatJumpLatest: '↓ Jump to latest',
   chatYou: 'You',
   chatNeedModel: 'Connect a model so the agent can work.',
   chatToolDone: 'Done',

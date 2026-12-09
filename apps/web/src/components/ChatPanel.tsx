@@ -13,6 +13,7 @@ import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
 import { useChatState, nodeRefOf, toolResultData, type ChatStore } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
+import { useStickyScroll } from '../chat/scroll.js';
 import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
 import type {
   ChatItem,
@@ -582,6 +583,7 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const { t, lang } = useT();
   const state = useChatState(store);
+  const { attach, showJump, jumpToBottom } = useStickyScroll();
   const [draft, setDraft] = useState('');
   const [mentions, setMentions] = useState<readonly MentionView[]>([]);
   const [mention, setMention] = useState<MentionQuery | null>(null);
@@ -687,8 +689,10 @@ export function ChatPanel({
     setDraft('');
     setMention(null);
     setMentions([]);
+    // Sending a message always brings the feed back to its end.
+    jumpToBottom('auto');
     void store.send(text, node === null && mentions.length === 0 ? undefined : context, docId);
-  }, [draft, mentions, node, store, docId]);
+  }, [draft, mentions, node, store, docId, jumpToBottom]);
 
   useEffect(() => {
     if (!open) {
@@ -856,82 +860,94 @@ export function ChatPanel({
         </div>
       )}
 
-      <div className={styles.messages}>
-        {state.unavailable ? (
-          <div className={styles.placeholder}>
-            <div className={styles.placeholderLogo}>
-              <Icon name="sparkle" size={18} />
+      <div className={styles.messages} data-testid="chat-messages" ref={attach}>
+        <div className={styles.messagesContent}>
+          {state.unavailable ? (
+            <div className={styles.placeholder}>
+              <div className={styles.placeholderLogo}>
+                <Icon name="sparkle" size={18} />
+              </div>
+              <div className={styles.placeholderTitle}>{t('chatInProcessTitle')}</div>
+              <div className={styles.placeholderText}>{t('chatInProcess')}</div>
             </div>
-            <div className={styles.placeholderTitle}>{t('chatInProcessTitle')}</div>
-            <div className={styles.placeholderText}>{t('chatInProcess')}</div>
-          </div>
-        ) : !state.hasModel && state.settingsLoaded ? (
-          <div className={styles.placeholder} data-testid="chat-connect-model">
-            <div className={styles.placeholderLogo}>
-              <Icon name="sparkle" size={18} />
+          ) : !state.hasModel && state.settingsLoaded ? (
+            <div className={styles.placeholder} data-testid="chat-connect-model">
+              <div className={styles.placeholderLogo}>
+                <Icon name="sparkle" size={18} />
+              </div>
+              <div className={styles.placeholderTitle}>{t('chatNoModelTitle')}</div>
+              <div className={styles.placeholderText}>{t('chatNoModelText')}</div>
+              <button type="button" className={ui.btnPrimary} onClick={onOpenSettings}>
+                <Icon name="settings" size={13} />
+                {t('chatConnectModel')}
+              </button>
             </div>
-            <div className={styles.placeholderTitle}>{t('chatNoModelTitle')}</div>
-            <div className={styles.placeholderText}>{t('chatNoModelText')}</div>
-            <button type="button" className={ui.btnPrimary} onClick={onOpenSettings}>
-              <Icon name="settings" size={13} />
-              {t('chatConnectModel')}
-            </button>
-          </div>
-        ) : state.items.length === 0 ? (
-          <div className={styles.placeholder}>
-            <div className={styles.placeholderLogo}>
-              <Icon name="sparkle" size={18} />
+          ) : state.items.length === 0 ? (
+            <div className={styles.placeholder}>
+              <div className={styles.placeholderLogo}>
+                <Icon name="sparkle" size={18} />
+              </div>
+              <div className={styles.placeholderTitle}>{agentName}</div>
+              <div className={styles.placeholderText}>{t('chatEmpty')}</div>
             </div>
-            <div className={styles.placeholderTitle}>{agentName}</div>
-            <div className={styles.placeholderText}>{t('chatEmpty')}</div>
-          </div>
-        ) : (
-          state.items.map((item, itemIndex) => {
-            const group = turnEnds.get(itemIndex);
-            const done = group !== undefined && reverted.has(group);
-            return (
-              <Fragment key={item.id}>
-                <MessageItem
-                  item={item}
-                  index={index}
-                  onSelectNode={onSelectNode}
-                  agentName={agentName}
-                />
-                {group === undefined ? null : (
-                  <div className={styles.turnRevert}>
-                    <button
-                      type="button"
-                      className={`${ui.btnSmall} ${ui.btnGhost}`}
-                      disabled={reverting === group || done}
-                      onClick={() => void revertTurn(group)}
-                      data-testid={`chat-revert-${group}`}
-                    >
-                      <Icon name="undo" size={12} />
-                      {done ? t('historyReverted') : t('historyRevertTurn')}
-                    </button>
-                  </div>
-                )}
-              </Fragment>
-            );
-          })
-        )}
+          ) : (
+            state.items.map((item, itemIndex) => {
+              const group = turnEnds.get(itemIndex);
+              const done = group !== undefined && reverted.has(group);
+              return (
+                <Fragment key={item.id}>
+                  <MessageItem
+                    item={item}
+                    index={index}
+                    onSelectNode={onSelectNode}
+                    agentName={agentName}
+                  />
+                  {group === undefined ? null : (
+                    <div className={styles.turnRevert}>
+                      <button
+                        type="button"
+                        className={`${ui.btnSmall} ${ui.btnGhost}`}
+                        disabled={reverting === group || done}
+                        onClick={() => void revertTurn(group)}
+                        data-testid={`chat-revert-${group}`}
+                      >
+                        <Icon name="undo" size={12} />
+                        {done ? t('historyReverted') : t('historyRevertTurn')}
+                      </button>
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })
+          )}
 
-        {state.status === 'starting' ? (
-          <div className={styles.thinking} role="status">
-            <span className={styles.dots} />
-            {t('chatStarting')}
-          </div>
-        ) : null}
+          {state.status === 'starting' ? (
+            <div className={styles.thinking} role="status">
+              <span className={styles.dots} />
+              {t('chatStarting')}
+            </div>
+          ) : null}
 
-        {state.status === 'thinking' ? (
-          <div className={styles.thinking} role="status">
-            <span className={styles.dots} />
-            {t('chatThinking')}
-          </div>
-        ) : null}
+          {state.status === 'thinking' ? (
+            <div className={styles.thinking} role="status">
+              <span className={styles.dots} />
+              {t('chatThinking')}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div className={styles.foot}>
+        {showJump ? (
+          <button
+            type="button"
+            className={styles.jump}
+            onClick={() => jumpToBottom()}
+            data-testid="chat-jump-bottom"
+          >
+            {t('chatJumpLatest')}
+          </button>
+        ) : null}
         <div className={styles.tasks} aria-label={t('quickTasks')}>
           {QUICK_TASKS.map((task) => (
             <button
