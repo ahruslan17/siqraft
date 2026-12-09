@@ -28,10 +28,27 @@ export interface PlanEntryView {
   readonly status: PlanStatus;
 }
 
+/** X24: one image shown in the composer and in the user message. */
+export interface ChatAttachmentView {
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly size: number;
+  /** Object URL; lives until the attachment leaves the chat session. */
+  readonly url: string;
+}
+
+/** What `chat-store.send` receives: the view plus bytes for `agent.prompt`. */
+export interface ChatAttachmentInput extends ChatAttachmentView {
+  readonly base64: string;
+}
+
 export interface UserChatItem {
   readonly kind: 'user';
   readonly id: number;
   readonly text: string;
+  /** X24 images of the turn; empty for a text-only message. */
+  readonly attachments: readonly ChatAttachmentView[];
   /** Journal group of the completed turn; `null` before the agent answers. */
   readonly group: string | null;
 }

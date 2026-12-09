@@ -1,9 +1,19 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+} from 'react';
 import type { TreeNode } from '@siqraft/core';
 import { commandNameFromToolName, type MethodParams } from '@siqraft/protocol';
 
 import { useT, type I18n, type Lang, type MessageKey } from '../i18n/index.js';
-import { plural } from '../i18n/lang.js';
+import { plural, type MessageParams } from '../i18n/lang.js';
 import { modelDisplayName } from '../lib/model-name.js';
 import { modelLabel } from './model-label.js';
 import type { SelectedNode } from '../store/nodes.js';
@@ -11,6 +21,14 @@ import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
 import { Markdown } from '../chat/markdown.js';
+import {
+  MAX_ATTACHMENTS,
+  browserAttachmentIo,
+  formatAttachmentSize,
+  prepareAttachment,
+  type AttachmentProblem,
+  type PreparedAttachment,
+} from '../chat/attachments.js';
 import { useChatState, nodeRefOf, toolResultData, type ChatStore } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import { useStickyScroll } from '../chat/scroll.js';
@@ -114,6 +132,25 @@ function selectedLabel(node: SelectedNode): string {
     return node.path === '' ? node.id : node.path;
   }
   return node.price === undefined ? node.title : `${node.title} · ${node.price}`;
+}
+
+/** X24: localized text for a file the composer could not accept. */
+function problemMessage(problem: AttachmentProblem): {
+  readonly key: MessageKey;
+  readonly params: MessageParams;
+} {
+  const params = { name: problem.name };
+  switch (problem.reason) {
+    case 'unsupported':
+      return { key: 'chatAttachUnsupported', params };
+    case 'empty':
+    case 'corrupt':
+      return { key: 'chatAttachCorrupt', params };
+    case 'gifTooLarge':
+      return { key: 'chatAttachGifTooLarge', params };
+    case 'tooLarge':
+      return { key: 'chatAttachTooLarge', params };
+  }
 }
 
 function planIcon(status: PlanStatus): 'check' | 'clock' | 'x' | 'list' {
@@ -534,7 +571,23 @@ function MessageItem({
       return (
         <div className={`${styles.msg} ${styles.userMsg}`}>
           <div className={styles.who}>{t('chatYou')}</div>
-          <div className={`${styles.bubble} ${styles.userBubble}`}>{item.text}</div>
+          <div className={`${styles.bubble} ${styles.userBubble}`}>
+            {item.text === '' ? null : item.text}
+            {item.attachments.length === 0 ? null : (
+              <div className={styles.historyAttachments} data-testid="chat-message-attachments">
+                {item.attachments.map((attachment) => (
+                  <img
+                    key={attachment.id}
+                    className={styles.historyThumb}
+                    src={attachment.url}
+                    alt={attachment.name}
+                    title={`${attachment.name} · ${formatAttachmentSize(attachment.size)}`}
+                    data-testid="chat-message-attachment"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       );
     case 'agent':
@@ -591,6 +644,17 @@ export function ChatPanel({
   const [reverting, setReverting] = useState<string | null>(null);
   const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
   const [modelMenu, setModelMenu] = useState(false);
+  const [pending, setPending] = useState<readonly PreparedAttachment[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<{
+    readonly key: MessageKey;
+    readonly params: MessageParams;
+  } | null>(null);
+  const [attaching, setAttaching] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [attachmentIo] = useState(browserAttachmentIo);
+  const dragDepth = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const attachmentSeq = useRef(0);
   const index = useMemo(() => buildIndex(tree), [tree]);
   const canStart = docId !== null && state.hasModel;
   const composerDisabled =
@@ -600,6 +664,134 @@ export function ChatPanel({
     state.status === 'starting' ||
     state.status === 'thinking';
   const agentName = t('agentTitle');
+  const canSend = draft.trim() !== '' || pending.length > 0;
+
+  /** X24: prepares files one by one; the limit is enforced before any work. */
+  const addFiles = useCallback(
+    (files: readonly File[]): void => {
+      if (files.length === 0 || attaching) {
+        return;
+      }
+      const remaining = MAX_ATTACHMENTS - pending.length;
+      if (remaining <= 0) {
+        setAttachmentNotice({ key: 'chatAttachLimit', params: { count: MAX_ATTACHMENTS } });
+        return;
+      }
+      const accepted = files.slice(0, remaining);
+      setAttachmentNotice(
+        files.length > remaining
+          ? { key: 'chatAttachLimit', params: { count: MAX_ATTACHMENTS } }
+          : null,
+      );
+      setAttaching(true);
+      void (async () => {
+        const prepared: PreparedAttachment[] = [];
+        let problem: AttachmentProblem | null = null;
+        for (const file of accepted) {
+          attachmentSeq.current += 1;
+          const result = await prepareAttachment(
+            file,
+            `a${String(attachmentSeq.current)}`,
+            attachmentIo,
+          );
+          if ('reason' in result) {
+            problem ??= result;
+          } else {
+            prepared.push(result);
+          }
+        }
+        setPending((current) => [...current, ...prepared].slice(0, MAX_ATTACHMENTS));
+        if (problem !== null) {
+          setAttachmentNotice(problemMessage(problem));
+        }
+        setAttaching(false);
+      })();
+    },
+    [attachmentIo, attaching, pending.length],
+  );
+
+  const removePending = (id: string): void => {
+    setPending((current) => {
+      const target = current.find((attachment) => attachment.id === id);
+      // A failed turn keeps the same URL in history; revoking it there would
+      // break the thumbnail the user still sees in the feed.
+      const inHistory = state.items.some(
+        (item) =>
+          item.kind === 'user' && item.attachments.some((entry) => entry.url === target?.url),
+      );
+      if (target !== undefined && !inHistory) {
+        URL.revokeObjectURL(target.url);
+      }
+      return current.filter((attachment) => attachment.id !== id);
+    });
+    setAttachmentNotice(null);
+  };
+
+  const pasteFiles = (event: ClipboardEvent<HTMLTextAreaElement>): void => {
+    const files: File[] = [];
+    for (const item of event.clipboardData.items) {
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file !== null) {
+          files.push(file);
+        }
+      }
+    }
+    if (files.length === 0) {
+      files.push(...event.clipboardData.files);
+    }
+    if (files.length > 0) {
+      event.preventDefault();
+      addFiles(files);
+    }
+  };
+
+  const dragHasFiles = (event: DragEvent<HTMLElement>): boolean =>
+    Array.from(event.dataTransfer.types).includes('Files');
+
+  const onDragEnter = (event: DragEvent<HTMLElement>): void => {
+    if (!dragHasFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragActive(true);
+  };
+
+  const onDragOver = (event: DragEvent<HTMLElement>): void => {
+    if (!dragHasFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const onDragLeave = (event: DragEvent<HTMLElement>): void => {
+    if (!dragHasFiles(event)) {
+      return;
+    }
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) {
+      setDragActive(false);
+    }
+  };
+
+  const onDrop = (event: DragEvent<HTMLElement>): void => {
+    if (!dragHasFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragActive(false);
+    addFiles(Array.from(event.dataTransfer.files));
+  };
+
+  const pickFiles = (event: ChangeEvent<HTMLInputElement>): void => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    addFiles(files);
+  };
+
   const mentionMatches = useMemo(() => {
     if (mention === null) {
       return [];
@@ -681,7 +873,15 @@ export function ChatPanel({
   };
 
   const submit = useCallback((): void => {
+    if (composerDisabled || attaching) {
+      return;
+    }
     const text = draft;
+    if (text.trim() === '' && pending.length === 0) {
+      return;
+    }
+    const sentMentions = mentions;
+    const sentAttachments = pending;
     const context: NonNullable<MethodParams<'agent.prompt'>['context']> = {
       ...(node === null ? {} : { selected: { path: node.path } }),
       ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ path: m.path })) }),
@@ -689,10 +889,26 @@ export function ChatPanel({
     setDraft('');
     setMention(null);
     setMentions([]);
+    setPending([]);
+    setAttachmentNotice(null);
     // Sending a message always brings the feed back to its end.
     jumpToBottom('auto');
-    void store.send(text, node === null && mentions.length === 0 ? undefined : context, docId);
-  }, [draft, mentions, node, store, docId, jumpToBottom]);
+    void store
+      .send(
+        text,
+        node === null && mentions.length === 0 ? undefined : context,
+        docId,
+        sentAttachments,
+      )
+      .then((accepted) => {
+        // X24: a rejected turn must not lose the images the user picked.
+        if (!accepted) {
+          setDraft(text);
+          setMentions(sentMentions);
+          setPending(sentAttachments);
+        }
+      });
+  }, [attaching, composerDisabled, draft, mentions, node, store, docId, jumpToBottom, pending]);
 
   useEffect(() => {
     if (!open) {
@@ -965,7 +1181,14 @@ export function ChatPanel({
           ))}
         </div>
 
-        <div className={styles.composer}>
+        <div
+          className={`${styles.composer} ${dragActive ? styles.dropActive : ''}`}
+          data-testid="chat-composer"
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
           {mention !== null && mentionMatches.length > 0 ? (
             <div
               className={styles.mentionMenu}
@@ -995,6 +1218,45 @@ export function ChatPanel({
               ))}
             </div>
           ) : null}
+          {attachmentNotice === null ? null : (
+            <div
+              className={styles.attachNotice}
+              role="status"
+              aria-live="polite"
+              data-testid="chat-attach-notice"
+            >
+              {t(attachmentNotice.key, attachmentNotice.params)}
+            </div>
+          )}
+          {dragActive ? <div className={styles.attachHint}>{t('chatAttachDrop')}</div> : null}
+          {pending.length === 0 ? null : (
+            <div className={styles.attachments} data-testid="chat-attachments">
+              {pending.map((attachment) => (
+                <div
+                  key={attachment.id}
+                  className={styles.attachment}
+                  title={`${attachment.name} · ${formatAttachmentSize(attachment.size)}`}
+                >
+                  <img
+                    className={styles.attachmentThumb}
+                    src={attachment.url}
+                    alt={attachment.name}
+                    data-testid="chat-attachment-preview"
+                  />
+                  <button
+                    type="button"
+                    className={styles.attachmentRemove}
+                    onClick={() => removePending(attachment.id)}
+                    title={t('chatAttachRemove')}
+                    aria-label={t('chatAttachRemove')}
+                    data-testid={`chat-attachment-remove-${attachment.id}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className={styles.composerRow}>
             <textarea
               value={draft}
@@ -1006,6 +1268,7 @@ export function ChatPanel({
                 setMention(mentionAt(value, event.target.selectionStart));
                 setActiveMention(0);
               }}
+              onPaste={pasteFiles}
               onKeyDown={(event) => {
                 if (mention !== null && mentionMatches.length > 0) {
                   if (event.key === 'ArrowDown') {
@@ -1045,7 +1308,7 @@ export function ChatPanel({
               type="button"
               className={styles.send}
               onClick={submit}
-              disabled={composerDisabled || draft.trim() === ''}
+              disabled={composerDisabled || attaching || !canSend}
               title={t('send')}
               aria-label={t('send')}
             >
@@ -1053,6 +1316,26 @@ export function ChatPanel({
             </button>
           </div>
           <div className={styles.composerTools}>
+            <button
+              type="button"
+              className={styles.attachBtn}
+              onClick={() => fileInput.current?.click()}
+              disabled={composerDisabled || attaching || pending.length >= MAX_ATTACHMENTS}
+              title={t('chatAttach')}
+              aria-label={t('chatAttach')}
+              data-testid="chat-attach-button"
+            >
+              <Icon name="paperclip" size={13} />
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              hidden
+              data-testid="chat-file-input"
+              onChange={pickFiles}
+            />
             {selectedChip === null ? null : (
               <span
                 className={`${ui.chipAccent} ${styles.mention}`}

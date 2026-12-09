@@ -1,10 +1,17 @@
 import { useSyncExternalStore } from 'react';
-import type { EventParams, MethodParams } from '@siqraft/protocol';
+import {
+  MAX_AGENT_ATTACHMENT_BYTES,
+  MAX_AGENT_ATTACHMENTS,
+  type AgentAttachment,
+  type EventParams,
+  type MethodParams,
+} from '@siqraft/protocol';
 
 import { BackendError } from '../backend/types.js';
 import { allowOption, denyOption, permissionRequestView } from './permission/permission.js';
 import type {
   AgentSessionUpdate,
+  ChatAttachmentInput,
   ChatBackend,
   ChatError,
   ChatItem,
@@ -297,14 +304,27 @@ export class ChatStore {
     return this.state.sessionId !== null;
   }
 
+  /**
+   * Sends one turn. X24: images may arrive without text; the server adds the
+   * placeholder block. `false` means nothing was accepted (validation, start
+   * or request failure), so the composer can restore its draft.
+   */
   async send(
     text: string,
     context?: MethodParams<'agent.prompt'>['context'],
     docId?: string | null,
-  ): Promise<void> {
+    attachments: readonly ChatAttachmentInput[] = [],
+  ): Promise<boolean> {
     const prompt = text.trim();
-    if (prompt === '' || this.state.unavailable) {
-      return;
+    if ((prompt === '' && attachments.length === 0) || this.state.unavailable) {
+      return false;
+    }
+    if (
+      attachments.length > MAX_AGENT_ATTACHMENTS ||
+      attachments.some((attachment) => attachment.size > MAX_AGENT_ATTACHMENT_BYTES)
+    ) {
+      this.set({ error: { text: 'chatAttachmentRejected', detail: null } });
+      return false;
     }
     if (this.state.sessionId === null) {
       const started = await this.startIfNeeded(docId ?? null);
@@ -317,36 +337,60 @@ export class ChatStore {
             },
           });
         }
-        return;
+        return false;
       }
     }
     const sessionId = this.state.sessionId;
     if (sessionId === null) {
       this.set({ error: { text: 'chatNoSession', detail: null } });
-      return;
+      return false;
     }
     if (this.state.status === 'thinking') {
-      return;
+      return false;
     }
 
-    this.promptEcho = prompt;
+    this.promptEcho = prompt === '' ? null : prompt;
     const promptId = this.takeId();
-    this.append({ kind: 'user', id: promptId, text: prompt, group: null });
+    this.append({
+      kind: 'user',
+      id: promptId,
+      text: prompt,
+      attachments: attachments.map((attachment) => ({
+        id: attachment.id,
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        size: attachment.size,
+        url: attachment.url,
+      })),
+      group: null,
+    });
     this.set({ status: 'thinking', error: null });
 
-    const blocks: MethodParams<'agent.prompt'>['prompt'] = [{ type: 'text', text: prompt }];
+    const blocks: MethodParams<'agent.prompt'>['prompt'] =
+      prompt === '' ? [] : [{ type: 'text', text: prompt }];
     try {
       const { stopReason, group } = await this.backend['agent.prompt']({
         sessionId,
         prompt: blocks,
         ...(context === undefined ? {} : { context }),
+        ...(attachments.length === 0
+          ? {}
+          : {
+              attachments: attachments.map((attachment): AgentAttachment => ({
+                name: attachment.name,
+                mimeType: attachment.mimeType as AgentAttachment['mimeType'],
+                base64: attachment.base64,
+              })),
+            }),
       });
       this.setUserGroup(promptId, group);
       if (stopReason === 'cancelled') {
         this.append({ kind: 'notice', id: this.takeId(), tone: 'info', text: 'chatCancelled' });
       }
+      return true;
     } catch (error) {
       this.set({ error: classify(error, 'chatPromptError') });
+      return false;
     } finally {
       this.promptEcho = null;
       this.set({ status: 'ready' });
@@ -483,7 +527,7 @@ export class ChatStore {
     if (this.promptEcho !== null && this.promptEcho.includes(text)) {
       return;
     }
-    this.append({ kind: 'user', id: this.takeId(), text, group: null });
+    this.append({ kind: 'user', id: this.takeId(), text, attachments: [], group: null });
   }
 
   /** Pins the closed journal group to the user message that started the turn. */
@@ -668,6 +712,12 @@ function classify(error: unknown, fallback: ChatError['text']): ChatError {
     }
     if (error.code === 'agent.unsupported') {
       return { text: 'chatInProcess', detail: null };
+    }
+    if (error.code === 'agent.imageUnsupported') {
+      return { text: 'chatImageUnsupported', detail: null };
+    }
+    if (error.code === 'agent.attachmentRejected') {
+      return { text: 'chatAttachmentRejected', detail: error.message };
     }
     if (isLimitError(error)) {
       return { text: 'chatLimitError', detail: null };
