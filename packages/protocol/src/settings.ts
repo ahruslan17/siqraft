@@ -23,6 +23,7 @@ export type SettingsMethodName =
   | 'settings.setCustom'
   | 'settings.setDefaultModel'
   | 'settings.setWebsearch'
+  | 'settings.setAutosave'
   | 'settings.refreshModels';
 
 /**
@@ -43,6 +44,11 @@ export const SettingsViewSchema = z.strictObject({
     persisted: z.boolean(),
   }),
   websearch: z.strictObject({ enabled: z.boolean() }),
+  /**
+   * X21: editor behaviour. Autosave is on by default, so a crash of the editor
+   * does not lose progress; the setting lives in the server settings file.
+   */
+  editor: z.strictObject({ autosave: z.boolean() }),
 });
 
 export type SettingsView = z.output<typeof SettingsViewSchema>;

@@ -23,7 +23,10 @@ async function tempRoot(): Promise<string> {
 describe('SettingsStore', () => {
   it('returns defaults when the file does not exist', async () => {
     const store = new SettingsStore({ dataDir: await tempRoot() });
-    expect(await store.load()).toEqual({ websearch: { enabled: true } });
+    expect(await store.load()).toEqual({
+      websearch: { enabled: true },
+      editor: { autosave: true },
+    });
   });
 
   it('round-trips settings through <dataDir>/agent/settings.json', async () => {
@@ -37,6 +40,7 @@ describe('SettingsStore', () => {
         selectedModel: 'b',
       },
       websearch: { enabled: false },
+      editor: { autosave: false },
     });
 
     const raw = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
@@ -50,6 +54,7 @@ describe('SettingsStore', () => {
         selectedModel: 'b',
       },
       websearch: { enabled: false },
+      editor: { autosave: false },
     });
 
     const entries = await readdir(join(dataDir, 'agent'));
@@ -61,7 +66,10 @@ describe('SettingsStore', () => {
     const store = new SettingsStore({ dataDir });
     await mkdir(join(dataDir, 'agent'), { recursive: true });
     await writeFile(store.file, '{oops', 'utf8');
-    expect(await store.load()).toEqual({ websearch: { enabled: true } });
+    expect(await store.load()).toEqual({
+      websearch: { enabled: true },
+      editor: { autosave: true },
+    });
   });
 
   it('drops unknown and malformed fields instead of failing startup', async () => {
@@ -81,7 +89,7 @@ describe('SettingsStore', () => {
     );
 
     const loaded = await store.load();
-    expect(loaded).toEqual({ websearch: { enabled: false } });
+    expect(loaded).toEqual({ websearch: { enabled: false }, editor: { autosave: true } });
     expect(JSON.stringify(loaded)).not.toContain('opencodeApiKey');
   });
 });

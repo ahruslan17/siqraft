@@ -216,6 +216,7 @@ export function App() {
           themeMode={themeMode}
           canOpenFile={canOpenFile}
           historyOpen={historyOpen}
+          autosaveAvailable={backend.kind === 'remote'}
           onOpenFile={handleOpen}
           onSave={handleSave}
           onUndo={undo}

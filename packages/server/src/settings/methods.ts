@@ -16,6 +16,7 @@ export function settingsMethods(service: SettingsService): SettingsMethodHandler
     'settings.setCustom': (params) => service.setCustom(params),
     'settings.setDefaultModel': (params) => service.setDefaultModel(params),
     'settings.setWebsearch': (params) => service.setWebsearch(params),
+    'settings.setAutosave': (params) => service.setAutosave(params),
     'settings.refreshModels': () => service.refreshModels(),
   };
 }

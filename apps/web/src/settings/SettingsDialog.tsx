@@ -20,7 +20,7 @@ export interface SettingsDialogProps {
   readonly onChanged?: () => void;
 }
 
-type Busy = 'opencode' | 'custom' | 'websearch' | null;
+type Busy = 'opencode' | 'custom' | 'websearch' | 'autosave' | null;
 
 function errorText(error: unknown, lang: 'ru' | 'en', fallback: string): string {
   if (error instanceof BackendError) {
@@ -73,6 +73,8 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
   const [defaultModelError, setDefaultModelError] = useState<string | null>(null);
   const [websearchBusy, setWebsearchBusy] = useState(false);
   const [websearchError, setWebsearchError] = useState<string | null>(null);
+  const [autosaveBusy, setAutosaveBusy] = useState(false);
+  const [autosaveError, setAutosaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
 
   const load = useCallback(async (): Promise<void> => {
@@ -98,6 +100,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
       setCustomError(null);
       setDefaultModelError(null);
       setWebsearchError(null);
+      setAutosaveError(null);
       setOpenCodeGroups(null);
       return;
     }
@@ -184,6 +187,22 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
       setWebsearchError(errorText(error, lang, t('settingsSaveError')));
     } finally {
       setWebsearchBusy(false);
+      setBusy(null);
+    }
+  };
+
+  const toggleAutosave = async (enabled: boolean): Promise<void> => {
+    setAutosaveBusy(true);
+    setBusy('autosave');
+    setAutosaveError(null);
+    try {
+      const result = await backend['settings.setAutosave']({ enabled });
+      setSettings(result.settings);
+      onChanged?.();
+    } catch (error) {
+      setAutosaveError(errorText(error, lang, t('settingsSaveError')));
+    } finally {
+      setAutosaveBusy(false);
       setBusy(null);
     }
   };
@@ -437,6 +456,26 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 {websearchError === null ? null : (
                   <div className={styles.fieldError} role="alert">
                     {websearchError}
+                  </div>
+                )}
+              </section>
+
+              <section className={styles.card} data-testid="settings-autosave">
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    checked={settings.editor.autosave}
+                    disabled={autosaveBusy}
+                    onChange={(event) => void toggleAutosave(event.target.checked)}
+                  />
+                  <span>
+                    <span className={styles.cardTitle}>{t('settingsAutosave')}</span>
+                    <span className={styles.cardHint}>{t('settingsAutosaveHint')}</span>
+                  </span>
+                </label>
+                {autosaveError === null ? null : (
+                  <div className={styles.fieldError} role="alert">
+                    {autosaveError}
                   </div>
                 )}
               </section>

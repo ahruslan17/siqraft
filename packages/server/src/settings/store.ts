@@ -59,9 +59,17 @@ function parseCustom(value: unknown): CustomProviderSettings | undefined {
   };
 }
 
+function defaultSettings(): Settings {
+  return {
+    ...DEFAULT_SETTINGS,
+    websearch: { ...DEFAULT_SETTINGS.websearch },
+    editor: { ...DEFAULT_SETTINGS.editor },
+  };
+}
+
 function parseSettings(value: unknown): Settings {
   if (!isRecord(value)) {
-    return { ...DEFAULT_SETTINGS, websearch: { ...DEFAULT_SETTINGS.websearch } };
+    return defaultSettings();
   }
 
   const rawWebsearch = value['websearch'];
@@ -69,6 +77,12 @@ function parseSettings(value: unknown): Settings {
     isRecord(rawWebsearch) && typeof rawWebsearch['enabled'] === 'boolean'
       ? { enabled: rawWebsearch['enabled'] }
       : { ...DEFAULT_SETTINGS.websearch };
+
+  const rawEditor = value['editor'];
+  const editor =
+    isRecord(rawEditor) && typeof rawEditor['autosave'] === 'boolean'
+      ? { autosave: rawEditor['autosave'] }
+      : { ...DEFAULT_SETTINGS.editor };
 
   const rawOpenCode = value['opencode'];
   const opencode =
@@ -82,6 +96,7 @@ function parseSettings(value: unknown): Settings {
     ...(opencode === undefined ? {} : { opencode }),
     ...(custom === undefined ? {} : { custom }),
     websearch,
+    editor,
   };
 }
 
@@ -102,6 +117,7 @@ function serialize(settings: Settings): string {
           },
         }),
     websearch: { enabled: settings.websearch.enabled },
+    editor: { autosave: settings.editor.autosave },
   };
   return `${JSON.stringify(document, null, 2)}\n`;
 }
@@ -125,7 +141,7 @@ export class SettingsStore {
       text = new TextDecoder().decode(await this.fs.readFile(this.file));
     } catch (error) {
       if (errorCode(error) === 'ENOENT') {
-        return { ...DEFAULT_SETTINGS, websearch: { ...DEFAULT_SETTINGS.websearch } };
+        return defaultSettings();
       }
       throw error;
     }
@@ -136,7 +152,7 @@ export class SettingsStore {
     } catch {
       // A damaged settings file must not block startup; defaults are safe and
       // the next save overwrites the file.
-      return { ...DEFAULT_SETTINGS, websearch: { ...DEFAULT_SETTINGS.websearch } };
+      return defaultSettings();
     }
     return parseSettings(parsed);
   }

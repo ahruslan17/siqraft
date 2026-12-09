@@ -90,6 +90,12 @@ export interface RunningServer {
   readonly url: string;
   readonly port: number;
   readonly token: string;
+  /**
+   * X21: writes pending autosaves and journals without stopping the server.
+   * `dirty` is true when some document still has unsaved changes, so the
+   * desktop can keep its close prompt.
+   */
+  flush(): Promise<{ readonly dirty: boolean }>;
   close(): Promise<void>;
 }
 
@@ -152,22 +158,34 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
   const token = opts.token ?? randomBytes(32).toString('base64url');
   const codec = opts.codec ?? coreCodec;
   const dataDir = opts.dataDir ?? defaultDataDir();
+  const secrets = opts.secrets ?? new MemorySecretStore();
+  const settingsStore = new SettingsStore({ dataDir });
+  // X21: autosave is a server-side setting; the document service reads this
+  // holder on every operation instead of re-reading the settings file.
+  const autosave = {
+    enabled:
+      opts.settings === undefined
+        ? (await settingsStore.load()).editor.autosave
+        : (await opts.settings.get()).editor.autosave,
+  };
   const service = new DocumentService({
     fs: opts.fs ?? nodeFsAdapter,
     dataDir,
     codec,
+    autosave: { enabled: () => autosave.enabled },
   });
   // X20b: journals with no operations are leftovers of a successful save or of
   // a document opened but never edited; drop them before the UI can list them.
   await service.pruneEmptyRecoveries();
-  const secrets = opts.secrets ?? new MemorySecretStore();
-  const settingsStore = new SettingsStore({ dataDir });
   const settings =
     opts.settings ??
     new SettingsService({
       dataDir,
       secrets,
       store: settingsStore,
+      onAutosaveChanged: (enabled) => {
+        autosave.enabled = enabled;
+      },
       // Screenshot and e2e harnesses point the OpenCode catalogues at a local
       // fake; production leaves both variables unset.
       ...(process.env['SIQRAFT_OPENCODE_MODELS_URL'] === undefined &&
@@ -327,7 +345,21 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     });
   });
   service.on('saved', (event) => {
-    broadcast('doc.saved', { docId: event.docId, path: event.path });
+    broadcast('doc.saved', {
+      docId: event.docId,
+      path: event.path,
+      auto: event.auto,
+      at: event.at.toISOString(),
+    });
+  });
+  service.on('autosave', (event) => {
+    broadcast('doc.autosave', {
+      docId: event.docId,
+      status: event.status,
+      ...(event.at === undefined ? {} : { at: event.at.toISOString() }),
+      ...(event.errors === true ? { errors: true } : {}),
+      ...(event.message === undefined ? {} : { message: event.message }),
+    });
   });
 
   await new Promise<void>((resolveListen, rejectListen) => {
@@ -371,6 +403,9 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     closed = true;
     await manager.close();
     await bridge.close();
+    // X21: the last agent operations and pending autosaves reach the disk
+    // before the process exits (`siqraft serve` SIGTERM, desktop quit).
+    await flushPending();
     for (const socket of wss.clients) {
       socket.terminate();
     }
@@ -379,6 +414,17 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
       wss.close(() => resolveClose());
     });
     await closeHttp(server);
+  }
+
+  async function flushPending(): Promise<{ readonly dirty: boolean }> {
+    try {
+      return await service.flush();
+    } catch (error) {
+      // A failed final write must not hang the exit; the journal remains for
+      // the next run and the desktop keeps its prompt.
+      console.error('Could not flush pending document writes:', messageOf(error));
+      return { dirty: true };
+    }
   }
 
   function send(socket: WebSocket, message: unknown): void {
@@ -411,6 +457,7 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
     url: `http://127.0.0.1:${port}/#token=${token}`,
     port,
     token,
+    flush: flushPending,
     close: shutdown,
   };
 }
@@ -494,4 +541,8 @@ function closeHttp(server: Server): Promise<void> {
       }
     });
   });
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

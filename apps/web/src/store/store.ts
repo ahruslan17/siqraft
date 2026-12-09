@@ -33,6 +33,16 @@ export type RecoveryInfo = MethodResult<'doc.recoveries'>['recoveries'][number];
 /** Outcome of clicking "Restore" on a journal. */
 export type RecoveryOutcome = 'restored' | 'sourceChanged' | 'failed';
 
+/** X21 autosave state of the open document, shown in the header. */
+export interface AutosaveStatus {
+  readonly status: 'saving' | 'saved' | 'paused' | 'error';
+  /** Time of the last successful write; `null` before the first one. */
+  readonly at: Date | null;
+  /** The written package still has validator errors. */
+  readonly hasErrors: boolean;
+  readonly message: string | null;
+}
+
 export interface DocState {
   readonly docId: string | null;
   readonly snapshot: PackageJson | null;
@@ -57,6 +67,8 @@ export interface DocState {
   readonly error: string | null;
   /** Unapplied crash journals; open documents are already excluded (X20b). */
   readonly recoveries: readonly RecoveryInfo[];
+  /** Autosave state of the open document (X21); `null` before the first event. */
+  readonly autosave: AutosaveStatus | null;
 }
 
 export type SaveOutcome =
@@ -118,6 +130,7 @@ const INITIAL: DocState = {
   busy: false,
   error: null,
   recoveries: [],
+  autosave: null,
 };
 
 /**
@@ -167,8 +180,30 @@ export class BackendDocStore implements DocStore {
       }),
       backend.on('doc.saved', (event) => {
         if (event.docId === this.state.docId) {
-          this.set({ dirty: false, path: event.path });
+          this.set({
+            dirty: false,
+            path: event.path,
+            autosave: {
+              status: 'saved',
+              at: new Date(event.at),
+              hasErrors: this.state.issues.some((issue) => issue.severity === 'error'),
+              message: null,
+            },
+          });
         }
+      }),
+      backend.on('doc.autosave', (event) => {
+        if (event.docId !== this.state.docId) {
+          return;
+        }
+        this.set({
+          autosave: {
+            status: event.status,
+            at: event.at === undefined ? null : new Date(event.at),
+            hasErrors: event.errors === true,
+            message: event.message ?? null,
+          },
+        });
       }),
     ];
   }
@@ -497,12 +532,19 @@ export class BackendDocStore implements DocStore {
       }
 
       const result = await backend['doc.save']({ docId, ...options });
+      const autosave: AutosaveStatus = {
+        status: 'saved',
+        at: this.state.autosave?.at ?? new Date(),
+        hasErrors: result.issues.some((issue) => issue.severity === 'error'),
+        message: null,
+      };
       this.set({
         busy: false,
         dirty: false,
         issues: result.issues,
         validatedAt: new Date(),
         path: result.path,
+        autosave,
       });
       return { kind: 'saved', result };
     } catch (error) {
@@ -620,6 +662,8 @@ export class BackendDocStore implements DocStore {
       agentMarks: new Map<string, AgentMark>(),
       dirty,
       error: null,
+      // A different document starts with no autosave history.
+      autosave: null,
     });
     this.redoDepth = 0;
   }

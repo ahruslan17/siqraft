@@ -4,6 +4,7 @@ import { useT } from '../i18n/index.js';
 import type { ThemeMode } from '../theme/theme.js';
 import ui from '../styles/ui.module.css';
 import type { DocState } from '../store/store.js';
+import { autosaveTextView, formatClock, type AutosaveTone } from './autosave-format.js';
 import { Icon } from './Icon.js';
 import styles from './AppHeader.module.css';
 
@@ -12,6 +13,8 @@ export interface AppHeaderProps {
   readonly themeMode: ThemeMode;
   readonly canOpenFile: boolean;
   readonly historyOpen: boolean;
+  /** X21: the server owns the file, so autosave is possible. */
+  readonly autosaveAvailable: boolean;
   readonly onOpenFile: () => void;
   readonly onSave: () => void;
   readonly onUndo: () => void;
@@ -48,11 +51,19 @@ const THEME_MODES: Record<ThemeMode, 'themeLight' | 'themeDark' | 'themeSystem'>
   system: 'themeSystem',
 };
 
+const AUTOSAVE_CLASSES: Partial<Record<AutosaveTone, string | undefined>> = {
+  saving: styles.autosaveSaving,
+  saved: styles.autosaveSaved,
+  paused: styles.autosavePaused,
+  error: styles.autosaveError,
+};
+
 export function AppHeader({
   doc,
   themeMode,
   canOpenFile,
   historyOpen,
+  autosaveAvailable,
   onOpenFile,
   onSave,
   onUndo,
@@ -69,6 +80,14 @@ export function AppHeader({
   const pkg = doc?.snapshot ?? null;
   const themeIcon = themeMode === 'dark' ? 'sun' : themeMode === 'light' ? 'moon' : 'monitor';
   const themeTitle = t('themeSwitch', { mode: t(THEME_MODES[themeMode]) });
+  const autosave =
+    doc === null
+      ? null
+      : autosaveTextView(doc, {
+          available: autosaveAvailable,
+          t,
+          formatTime: (date) => formatClock(date, lang),
+        });
 
   return (
     <header className={styles.head}>
@@ -85,12 +104,20 @@ export function AppHeader({
           </div>
         ) : (
           <div className={styles.sub}>
-            {doc?.dirty === true ? (
-              <span className={ui.dirty}>
+            {autosave === null ? null : autosave.tone === 'unsaved' ? (
+              <span className={ui.dirty} data-testid="autosave-status">
                 <span className={ui.dirtyDot} />
-                {t('unsaved')}
+                {autosave.text}
               </span>
-            ) : null}
+            ) : (
+              <span
+                className={`${styles.autosave} ${AUTOSAVE_CLASSES[autosave.tone] ?? ''}`}
+                data-testid="autosave-status"
+                title={autosave.text}
+              >
+                {autosave.text}
+              </span>
+            )}
             <span className={styles.hideNarrow}>
               {pkg.info.authors.length > 0 ? pkg.info.authors.join(', ') : t('noAuthor')}
             </span>

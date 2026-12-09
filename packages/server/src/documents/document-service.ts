@@ -42,6 +42,33 @@ export interface ChangedEvent {
 export interface SavedEvent {
   readonly docId: string;
   readonly path: string;
+  /** X21: `true` when the server wrote the file without a user command. */
+  readonly auto: boolean;
+  /** Time of the write; the UI shows it as «Сохранено · чч:мм». */
+  readonly at: Date;
+}
+
+/** X21 autosave status, mirrored to the UI header. */
+export interface AutosaveEvent {
+  readonly docId: string;
+  readonly status: 'saving' | 'saved' | 'paused' | 'error';
+  readonly at?: Date;
+  /** The written package still has validator errors. */
+  readonly errors?: boolean;
+  readonly message?: string;
+}
+
+/**
+ * X21 autosave wiring. `enabled` is read on every operation, so a settings
+ * change applies without restarting the service. Timings are a test seam;
+ * production keeps the exported defaults.
+ */
+export interface AutosaveConfig {
+  readonly enabled: () => boolean;
+  readonly debounceMs?: number;
+  readonly maxDelayMs?: number;
+  readonly retryBaseMs?: number;
+  readonly retryMaxMs?: number;
 }
 
 export interface SaveOptions {
@@ -151,6 +178,16 @@ interface DocState extends DocHandle {
   recoveryWake: (() => void) | undefined;
   /** Last detached journal write failure, surfaced by the next awaited flush. */
   recoveryError: unknown;
+  /** X21 debounce/max-wait timer for the next autosave write. */
+  autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Time of the first operation in the current autosave window. */
+  autosaveFirstAt: number | undefined;
+  autosaveFailures: number;
+  autosaveStatus: 'idle' | 'saving' | 'saved' | 'paused' | 'error';
+  autosaveSavedAt: Date | undefined;
+  autosaveError: string | undefined;
+  /** Set by `close`, so a late retry never touches a closed document. */
+  closed: boolean;
   queue: Promise<void>;
 }
 
@@ -162,6 +199,7 @@ interface ParsedRecovery {
 interface EventPayloads {
   changed: ChangedEvent;
   saved: SavedEvent;
+  autosave: AutosaveEvent;
 }
 
 const RECOVERY_DIR = 'recovery';
@@ -180,6 +218,21 @@ const BYTES_SUFFIX = '.base.siq';
  */
 export const RECOVERY_FLUSH_INTERVAL_MS = 300;
 
+/**
+ * X21: a save is scheduled this long after the last operation, so a burst of
+ * agent operations becomes one write.
+ */
+export const AUTOSAVE_DEBOUNCE_MS = 800;
+
+/**
+ * X21: under a continuous stream of operations the pending save is written at
+ * least this often, so progress never waits behind the debounce forever.
+ */
+export const AUTOSAVE_MAX_DELAY_MS = 3000;
+
+const AUTOSAVE_RETRY_BASE_MS = 1000;
+const AUTOSAVE_RETRY_MAX_MS = 30_000;
+
 interface ServiceOptions {
   readonly fs: FsAdapter;
   readonly dataDir: string;
@@ -187,6 +240,12 @@ interface ServiceOptions {
   readonly clock?: () => Date;
   /** Test seam; production keeps `RECOVERY_FLUSH_INTERVAL_MS`. */
   readonly recoveryFlushIntervalMs?: number;
+  /**
+   * X21 autosave. Without it the service only writes on an explicit `save`,
+   * which keeps the recovery-journal tests independent of the autosave timer.
+   * The server always wires it from the settings file (on by default).
+   */
+  readonly autosave?: AutosaveConfig;
 }
 
 export class DocumentService {
@@ -195,9 +254,15 @@ export class DocumentService {
   private readonly codec: PackageCodec;
   private readonly clock: () => Date;
   private readonly recoveryFlushIntervalMs: number;
+  private readonly autosaveDebounceMs: number;
+  private readonly autosaveMaxDelayMs: number;
+  private readonly autosaveRetryBaseMs: number;
+  private readonly autosaveRetryMaxMs: number;
+  private readonly autosaveEnabled: () => boolean;
   private readonly documents = new Map<string, DocState>();
   private readonly changedListeners = new Set<(event: ChangedEvent) => void>();
   private readonly savedListeners = new Set<(event: SavedEvent) => void>();
+  private readonly autosaveListeners = new Set<(event: AutosaveEvent) => void>();
 
   constructor(opts: ServiceOptions) {
     this.fs = opts.fs;
@@ -205,6 +270,11 @@ export class DocumentService {
     this.codec = opts.codec;
     this.clock = opts.clock ?? (() => new Date());
     this.recoveryFlushIntervalMs = opts.recoveryFlushIntervalMs ?? RECOVERY_FLUSH_INTERVAL_MS;
+    this.autosaveDebounceMs = opts.autosave?.debounceMs ?? AUTOSAVE_DEBOUNCE_MS;
+    this.autosaveMaxDelayMs = opts.autosave?.maxDelayMs ?? AUTOSAVE_MAX_DELAY_MS;
+    this.autosaveRetryBaseMs = opts.autosave?.retryBaseMs ?? AUTOSAVE_RETRY_BASE_MS;
+    this.autosaveRetryMaxMs = opts.autosave?.retryMaxMs ?? AUTOSAVE_RETRY_MAX_MS;
+    this.autosaveEnabled = opts.autosave?.enabled ?? (() => false);
   }
 
   newDoc(name = ''): DocHandle {
@@ -253,6 +323,7 @@ export class DocumentService {
       }
       state.dirty = true;
       this.requestRecoveryFlush(state);
+      this.scheduleAutosave(state);
       this.emitChanged({
         docId: state.id,
         seq: state.doc.seq,
@@ -279,6 +350,7 @@ export class DocumentService {
         author,
       } satisfies RecoveryAction);
       this.requestRecoveryFlush(state);
+      this.scheduleAutosave(state);
 
       const result: HistoryResult = {
         seq: state.doc.seq,
@@ -306,6 +378,7 @@ export class DocumentService {
         author,
       } satisfies RecoveryAction);
       this.requestRecoveryFlush(state);
+      this.scheduleAutosave(state);
 
       const result: HistoryResult = {
         seq: state.doc.seq,
@@ -333,6 +406,7 @@ export class DocumentService {
         author,
       } satisfies RecoveryAction);
       this.requestRecoveryFlush(state);
+      this.scheduleAutosave(state);
 
       const result: HistoryResult = {
         seq: state.doc.seq,
@@ -356,64 +430,102 @@ export class DocumentService {
 
   save(docId: string, opts: SaveOptions = {}): Promise<SaveResult> {
     const state = this.requireDocument(docId);
-    return this.enqueue(state, async () => {
-      const target = opts.path ?? state.path;
-      if (target === undefined) {
-        throw new DocumentError('doc.noPath', 'Document has no path; pass one to save');
-      }
+    return this.enqueue(state, () =>
+      this.writeSave(state, opts.path ?? state.path, {
+        checkDisk: opts.force !== true,
+        allowErrors: opts.force === true,
+        auto: false,
+      }),
+    );
+  }
 
-      const samePath = state.path === target;
-      if (samePath && state.diskHash !== undefined && opts.force !== true) {
-        const disk = await this.readIfPresent(target);
-        if (disk === undefined || sha256(disk) !== state.diskHash) {
-          state.changedOnDisk = true;
-          throw new DocumentError(
-            'doc.changedOnDisk',
-            `File changed on disk since it was opened: ${target}`,
-          );
-        }
-      }
+  /**
+   * Writes the package with the shared save path: optional disk-hash check
+   * (INV-F10), validation, atomic replace (INV-F8), journal reset (X20) and
+   * the `doc.saved` event. Autosave reuses it with `auto: true`, so the two
+   * paths cannot drift apart.
+   */
+  private async writeSave(
+    state: DocState,
+    target: string | undefined,
+    opts: { readonly checkDisk: boolean; readonly allowErrors: boolean; readonly auto: boolean },
+  ): Promise<SaveResult> {
+    if (target === undefined) {
+      throw new DocumentError('doc.noPath', 'Document has no path; pass one to save');
+    }
 
-      const issues = validate(state.doc.pkg);
-      const errors = issues.filter((issue) => issue.severity === 'error');
-      state.hasErrors = errors.length > 0;
-      if (errors.length > 0 && opts.force !== true) {
+    const samePath = state.path === target;
+    if (opts.checkDisk && samePath && state.diskHash !== undefined) {
+      const disk = await this.readIfPresent(target);
+      if (disk === undefined || sha256(disk) !== state.diskHash) {
+        state.changedOnDisk = true;
         throw new DocumentError(
-          'doc.hasErrors',
-          'Package has validation errors; save with force to write it anyway',
-          errors,
+          'doc.changedOnDisk',
+          `File changed on disk since it was opened: ${target}`,
         );
       }
+    }
 
-      const bytes = this.codec.write(state.doc.pkg);
-      await this.writeAtomically(target, bytes);
+    const issues = validate(state.doc.pkg);
+    const errors = issues.filter((issue) => issue.severity === 'error');
+    state.hasErrors = errors.length > 0;
+    if (errors.length > 0 && !opts.allowErrors) {
+      throw new DocumentError(
+        'doc.hasErrors',
+        'Package has validation errors; save with force to write it anyway',
+        errors,
+      );
+    }
 
-      const previousSource = state.source;
-      const hash = sha256(bytes);
-      state.path = target;
-      state.diskHash = hash;
-      state.dirty = false;
-      state.changedOnDisk = false;
-      // After a successful save the journal restarts from the fresh file:
-      // the header points at the new bytes and there is nothing left to replay.
-      // Keeping the older header/ops would make `recover()` reject the journal
-      // with "Source changed since the recovery journal was written".
-      state.source = 'file';
-      state.recoveryHeader = { path: target, hash, name: basename(target), source: 'file' };
-      state.recoveryLines = [];
-      state.recoveryDirty = true;
-      await this.flushRecoveryNow(state).catch(() => {
-        // The `.siq` is already durable; a journal failure must not turn a
-        // successful save into an error. The dirty journal is retried by the
-        // next operation and by the next awaited flush.
-      });
-      if (previousSource === 'bytes') {
-        await safeUnlink(this.fs, this.bytesPath(state.id));
-      }
+    const bytes = this.codec.write(state.doc.pkg);
+    await this.writeAtomically(target, bytes);
 
-      this.emitSaved({ docId: state.id, path: target });
-      return { path: target, issues };
+    const previousSource = state.source;
+    const hash = sha256(bytes);
+    state.path = target;
+    state.diskHash = hash;
+    state.dirty = false;
+    state.changedOnDisk = false;
+    // After a successful save the journal restarts from the fresh file:
+    // the header points at the new bytes and there is nothing left to replay.
+    // Keeping the older header/ops would make `recover()` reject the journal
+    // with "Source changed since the recovery journal was written".
+    state.source = 'file';
+    state.recoveryHeader = { path: target, hash, name: basename(target), source: 'file' };
+    state.recoveryLines = [];
+    state.recoveryDirty = true;
+    await this.flushRecoveryNow(state).catch(() => {
+      // The `.siq` is already durable; a journal failure must not turn a
+      // successful save into an error. The dirty journal is retried by the
+      // next operation and by the next awaited flush.
     });
+    if (previousSource === 'bytes') {
+      await safeUnlink(this.fs, this.bytesPath(state.id));
+    }
+
+    this.emitSaved({ docId: state.id, path: target, auto: opts.auto, at: this.clock() });
+    return { path: target, issues };
+  }
+
+  /**
+   * Forces pending autosave and journal writes to disk (orderly shutdown).
+   * Returns whether any document still has unsaved changes, so the desktop
+   * close flow can skip the prompt when autosave wrote everything.
+   */
+  async flush(docId?: string): Promise<{ readonly dirty: boolean }> {
+    let dirty = false;
+    if (docId === undefined) {
+      for (const state of this.documents.values()) {
+        await this.flushAutosaveState(state);
+        dirty = dirty || state.dirty;
+      }
+    } else {
+      const state = this.requireDocument(docId);
+      await this.flushAutosaveState(state);
+      dirty = state.dirty;
+    }
+    await this.flushRecovery(docId);
+    return { dirty };
   }
 
   /** Forces pending journal writes to disk; used by tests and orderly shutdown. */
@@ -433,10 +545,17 @@ export class DocumentService {
       return;
     }
     this.documents.delete(docId);
+    this.clearAutosaveTimer(state);
     await this.enqueue(state, async () => {
+      // X21: closing a document writes the pending autosave, so the last edit
+      // is not lost when the window or the server goes away.
+      await this.performAutosave(state);
       await this.settleRecoveryWriter(state);
       await this.deleteRecovery(state);
     });
+    // A retry scheduled by a failed final write must not touch a closed doc.
+    state.closed = true;
+    this.clearAutosaveTimer(state);
   }
 
   list(): DocHandle[] {
@@ -453,6 +572,14 @@ export class DocumentService {
       this.changedListeners.add(listener);
       return () => {
         this.changedListeners.delete(listener);
+      };
+    }
+
+    if (event === 'autosave') {
+      const listener = fn as (event: AutosaveEvent) => void;
+      this.autosaveListeners.add(listener);
+      return () => {
+        this.autosaveListeners.delete(listener);
       };
     }
 
@@ -795,6 +922,13 @@ export class DocumentService {
       recoveryForce: false,
       recoveryWake: undefined,
       recoveryError: undefined,
+      autosaveTimer: undefined,
+      autosaveFirstAt: undefined,
+      autosaveFailures: 0,
+      autosaveStatus: 'idle',
+      autosaveSavedAt: undefined,
+      autosaveError: undefined,
+      closed: false,
       queue: Promise.resolve(),
     };
   }
@@ -814,6 +948,183 @@ export class DocumentService {
       () => undefined,
     );
     return run;
+  }
+
+  /**
+   * X21: schedules one write after `debounceMs` of quiet, but never later than
+   * `maxDelayMs` after the first unsaved operation. Pathless documents are
+   * skipped: the X20 journal already holds their operations.
+   */
+  private scheduleAutosave(state: DocState): void {
+    if (state.closed || !this.autosaveEnabled() || state.path === undefined) {
+      return;
+    }
+    if (state.changedOnDisk) {
+      this.publishAutosave(state, 'paused');
+      return;
+    }
+
+    const now = this.now();
+    if (state.autosaveFirstAt === undefined) {
+      state.autosaveFirstAt = now;
+    }
+    const deadline = Math.min(
+      now + this.autosaveDebounceMs,
+      state.autosaveFirstAt + this.autosaveMaxDelayMs,
+    );
+
+    if (state.autosaveTimer !== undefined) {
+      clearTimeout(state.autosaveTimer);
+    }
+    const timer = setTimeout(
+      () => {
+        state.autosaveTimer = undefined;
+        this.runAutosave(state);
+      },
+      Math.max(0, deadline - now),
+    );
+    state.autosaveTimer = timer;
+    unrefTimer(timer);
+
+    if (state.autosaveStatus !== 'saving' && state.autosaveFailures === 0) {
+      this.publishAutosave(state, 'saving');
+    }
+  }
+
+  private runAutosave(state: DocState): void {
+    // `close` removes the document first; a timer that fires afterwards must
+    // not resurrect it.
+    if (state.closed || this.documents.get(state.id) !== state) {
+      return;
+    }
+    void this.enqueue(state, () => this.performAutosave(state));
+  }
+
+  /**
+   * The single autosave write. Runs inside the document queue, so it never
+   * overlaps an operation or another save; reuses `writeSave` for the atomic
+   * replace and the journal reset. A validator failure is not a failure here:
+   * the package is written anyway so progress survives (X21).
+   */
+  private async performAutosave(state: DocState): Promise<void> {
+    if (state.closed) {
+      return;
+    }
+    // A newer schedule owns the next write; skipping avoids a duplicate write.
+    if (state.autosaveTimer !== undefined) {
+      return;
+    }
+    if (!this.autosaveEnabled() || !state.dirty || state.path === undefined) {
+      state.autosaveFirstAt = undefined;
+      return;
+    }
+    if (state.changedOnDisk) {
+      state.autosaveFirstAt = undefined;
+      this.publishAutosave(state, 'paused');
+      return;
+    }
+
+    const target = state.path;
+    try {
+      const saved = await this.writeSave(state, target, {
+        checkDisk: true,
+        allowErrors: true,
+        auto: true,
+      });
+      state.autosaveFailures = 0;
+      state.autosaveFirstAt = undefined;
+      this.publishAutosave(state, 'saved', {
+        at: this.clock(),
+        errors: saved.issues.some((issue) => issue.severity === 'error'),
+      });
+    } catch (error) {
+      state.autosaveFirstAt = undefined;
+      if (error instanceof DocumentError && error.code === 'doc.changedOnDisk') {
+        // INV-F10: the file is not ours any more; keep the conflict for the
+        // user and let the manual save flow decide.
+        this.publishAutosave(state, 'paused');
+        return;
+      }
+      state.autosaveFailures += 1;
+      this.publishAutosave(state, 'error', { message: messageOf(error) });
+      this.scheduleAutosaveRetry(state);
+    }
+  }
+
+  /** Retries a failed autosave with exponential backoff, never spamming the UI. */
+  private scheduleAutosaveRetry(state: DocState): void {
+    const delay = Math.min(
+      this.autosaveRetryBaseMs * 2 ** Math.min(state.autosaveFailures - 1, 10),
+      this.autosaveRetryMaxMs,
+    );
+    if (state.autosaveTimer !== undefined) {
+      clearTimeout(state.autosaveTimer);
+    }
+    const timer = setTimeout(() => {
+      state.autosaveTimer = undefined;
+      this.runAutosave(state);
+    }, delay);
+    state.autosaveTimer = timer;
+    unrefTimer(timer);
+  }
+
+  /**
+   * Writes a pending autosave right away, for `close` and orderly shutdown.
+   * Runs inside the queue, so callers outside it must go through
+   * `flushAutosaveState`.
+   */
+  private async flushAutosaveState(state: DocState): Promise<void> {
+    this.clearAutosaveTimer(state);
+    state.autosaveFirstAt = undefined;
+    await this.enqueue(state, () => this.performAutosave(state));
+  }
+
+  private clearAutosaveTimer(state: DocState): void {
+    if (state.autosaveTimer !== undefined) {
+      clearTimeout(state.autosaveTimer);
+      state.autosaveTimer = undefined;
+    }
+  }
+
+  private publishAutosave(
+    state: DocState,
+    status: AutosaveEvent['status'],
+    opts: { readonly at?: Date; readonly errors?: boolean; readonly message?: string } = {},
+  ): void {
+    // Paused documents and repeated identical failures would otherwise emit an
+    // event on every operation.
+    if (status === 'paused' && state.autosaveStatus === 'paused') {
+      return;
+    }
+    if (
+      status === 'error' &&
+      state.autosaveStatus === 'error' &&
+      state.autosaveError === opts.message
+    ) {
+      return;
+    }
+
+    state.autosaveStatus = status;
+    if (opts.at !== undefined) {
+      state.autosaveSavedAt = opts.at;
+    }
+    if (status === 'saved' || status === 'saving') {
+      state.autosaveError = undefined;
+    }
+    if (opts.message !== undefined) {
+      state.autosaveError = opts.message;
+    }
+
+    const event: AutosaveEvent = {
+      docId: state.id,
+      status,
+      ...(opts.at === undefined ? {} : { at: opts.at }),
+      ...(opts.errors === true ? { errors: true } : {}),
+      ...(opts.message === undefined ? {} : { message: opts.message }),
+    };
+    for (const listener of this.autosaveListeners) {
+      listener(event);
+    }
   }
 
   private async writeInitialRecovery(state: DocState): Promise<void> {
@@ -1032,6 +1343,17 @@ export class DocumentService {
 
 function utf8(text: string): Uint8Array {
   return new TextEncoder().encode(text);
+}
+
+function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  // Timers must not keep a shutting-down process alive.
+  if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
+    (timer as { unref: () => void }).unref();
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function sha256(bytes: Uint8Array): string {
