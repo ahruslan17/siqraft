@@ -86,7 +86,6 @@ export type DocumentErrorCode =
   | 'doc.noPath'
   | 'doc.hasErrors'
   | 'doc.changedOnDisk'
-  | 'recovery.noSource'
   | 'recovery.alreadyOpen'
   | 'recovery.unsupportedFs'
   | 'recovery.invalid';
@@ -133,10 +132,22 @@ type RecoveryEntry = RecoveryOperation | RecoveryAction;
 
 interface DocState extends DocHandle {
   readonly name: string;
-  readonly source: RecoverySource;
+  source: RecoverySource;
   readonly createdAt: Date;
   recoveryHeader: RecoveryHeader;
   recoveryLines: string[];
+  /** Set when the in-memory journal is newer than the file on disk. */
+  recoveryDirty: boolean;
+  /** Timestamp of the last journal flush; pads the coalescing window. */
+  recoveryLastFlushAt: number;
+  /** Detached flusher, so operations do not block on `fsync`. */
+  recoveryWriter: Promise<void> | undefined;
+  /** Skip the coalescing delay for the next writer iteration. */
+  recoveryForce: boolean;
+  /** Resolves the writer's coalescing sleep early. */
+  recoveryWake: (() => void) | undefined;
+  /** Last detached journal write failure, surfaced by the next awaited flush. */
+  recoveryError: unknown;
   queue: Promise<void>;
 }
 
@@ -152,21 +163,45 @@ interface EventPayloads {
 
 const RECOVERY_DIR = 'recovery';
 const BYTES_TAG = '$bytes';
+/**
+ * Sidecar with the original package bytes of a document opened from memory.
+ * The journal header stores its SHA-256, so recovery can verify the source is
+ * the exact bytes the operations were applied to.
+ */
+const BYTES_SUFFIX = '.base.siq';
+
+/**
+ * Minimum spacing between journal `fsync`s while a stream of operations is
+ * arriving. Trailing writes are never delayed past this window, so the last
+ * operation reaches the disk well within one second.
+ */
+export const RECOVERY_FLUSH_INTERVAL_MS = 300;
+
+interface ServiceOptions {
+  readonly fs: FsAdapter;
+  readonly dataDir: string;
+  readonly codec: PackageCodec;
+  readonly clock?: () => Date;
+  /** Test seam; production keeps `RECOVERY_FLUSH_INTERVAL_MS`. */
+  readonly recoveryFlushIntervalMs?: number;
+}
 
 export class DocumentService {
   private readonly fs: FsAdapter;
   private readonly dataDir: string;
   private readonly codec: PackageCodec;
   private readonly clock: () => Date;
+  private readonly recoveryFlushIntervalMs: number;
   private readonly documents = new Map<string, DocState>();
   private readonly changedListeners = new Set<(event: ChangedEvent) => void>();
   private readonly savedListeners = new Set<(event: SavedEvent) => void>();
 
-  constructor(opts: { fs: FsAdapter; dataDir: string; codec: PackageCodec; clock?: () => Date }) {
+  constructor(opts: ServiceOptions) {
     this.fs = opts.fs;
     this.dataDir = opts.dataDir;
     this.codec = opts.codec;
     this.clock = opts.clock ?? (() => new Date());
+    this.recoveryFlushIntervalMs = opts.recoveryFlushIntervalMs ?? RECOVERY_FLUSH_INTERVAL_MS;
   }
 
   newDoc(name = ''): DocHandle {
@@ -192,8 +227,8 @@ export class DocumentService {
 
   /**
    * Opens a package that did not come from a file path (drag-and-drop, protocol
-   * bytes). Such a document has no source to reopen, so recovery of its journal
-   * is not possible; it must be saved explicitly.
+   * bytes). The bytes are kept next to the journal, so recovery can rebuild the
+   * document until the first save gives it a real path.
    */
   async openBytes(bytes: Uint8Array, name: string): Promise<OpenResult> {
     return this.openDecoded(name, bytes, 'bytes');
@@ -201,7 +236,7 @@ export class DocumentService {
 
   apply(docId: string, call: OpCall, meta: { author: Author; group?: string }): Promise<OpResult> {
     const state = this.requireDocument(docId);
-    return this.enqueue(state, async () => {
+    return this.enqueue(state, () => {
       const result = state.doc.apply(call, meta);
       const entries = state.doc.entries();
       const entry = entries[entries.length - 1];
@@ -214,7 +249,7 @@ export class DocumentService {
         } satisfies RecoveryOperation);
       }
       state.dirty = true;
-      await this.writeRecovery(state);
+      this.requestRecoveryFlush(state);
       this.emitChanged({
         docId: state.id,
         seq: state.doc.seq,
@@ -227,7 +262,7 @@ export class DocumentService {
 
   undo(docId: string, meta: HistoryMeta = {}): Promise<HistoryResult | undefined> {
     const state = this.requireDocument(docId);
-    return this.enqueue(state, async () => {
+    return this.enqueue(state, () => {
       const entries = state.doc.undo();
       if (entries === undefined) {
         return undefined;
@@ -240,7 +275,7 @@ export class DocumentService {
         action: 'undo',
         author,
       } satisfies RecoveryAction);
-      await this.writeRecovery(state);
+      this.requestRecoveryFlush(state);
 
       const result: HistoryResult = {
         seq: state.doc.seq,
@@ -254,7 +289,7 @@ export class DocumentService {
 
   redo(docId: string, meta: HistoryMeta = {}): Promise<HistoryResult | undefined> {
     const state = this.requireDocument(docId);
-    return this.enqueue(state, async () => {
+    return this.enqueue(state, () => {
       const author = meta.author ?? 'user';
       const entries = state.doc.redo({ author });
       if (entries === undefined) {
@@ -267,7 +302,7 @@ export class DocumentService {
         action: 'redo',
         author,
       } satisfies RecoveryAction);
-      await this.writeRecovery(state);
+      this.requestRecoveryFlush(state);
 
       const result: HistoryResult = {
         seq: state.doc.seq,
@@ -281,7 +316,7 @@ export class DocumentService {
 
   revertGroup(docId: string, groupId: string, meta: HistoryMeta = {}): Promise<HistoryResult> {
     const state = this.requireDocument(docId);
-    return this.enqueue(state, async () => {
+    return this.enqueue(state, () => {
       const before = state.doc.entries().length;
       const author = meta.author ?? 'user';
       state.doc.revertGroup(groupId, { author });
@@ -294,7 +329,7 @@ export class DocumentService {
         groupId,
         author,
       } satisfies RecoveryAction);
-      await this.writeRecovery(state);
+      this.requestRecoveryFlush(state);
 
       const result: HistoryResult = {
         seq: state.doc.seq,
@@ -350,15 +385,43 @@ export class DocumentService {
       const bytes = this.codec.write(state.doc.pkg);
       await this.writeAtomically(target, bytes);
 
+      const previousSource = state.source;
+      const hash = sha256(bytes);
       state.path = target;
-      state.diskHash = sha256(bytes);
+      state.diskHash = hash;
       state.dirty = false;
       state.changedOnDisk = false;
-      await this.deleteRecovery(state);
+      // After a successful save the journal restarts from the fresh file:
+      // the header points at the new bytes and there is nothing left to replay.
+      // Keeping the older header/ops would make `recover()` reject the journal
+      // with "Source changed since the recovery journal was written".
+      state.source = 'file';
+      state.recoveryHeader = { path: target, hash, name: basename(target), source: 'file' };
+      state.recoveryLines = [];
+      state.recoveryDirty = true;
+      await this.flushRecoveryNow(state).catch(() => {
+        // The `.siq` is already durable; a journal failure must not turn a
+        // successful save into an error. The dirty journal is retried by the
+        // next operation and by the next awaited flush.
+      });
+      if (previousSource === 'bytes') {
+        await safeUnlink(this.fs, this.bytesPath(state.id));
+      }
 
       this.emitSaved({ docId: state.id, path: target });
       return { path: target, issues };
     });
+  }
+
+  /** Forces pending journal writes to disk; used by tests and orderly shutdown. */
+  async flushRecovery(docId?: string): Promise<void> {
+    if (docId !== undefined) {
+      await this.flushRecoveryNow(this.requireDocument(docId));
+      return;
+    }
+    for (const state of this.documents.values()) {
+      await this.flushRecoveryNow(state);
+    }
   }
 
   async close(docId: string): Promise<void> {
@@ -368,6 +431,7 @@ export class DocumentService {
     }
     this.documents.delete(docId);
     await this.enqueue(state, async () => {
+      await this.settleRecoveryWriter(state);
       await this.deleteRecovery(state);
     });
   }
@@ -397,6 +461,12 @@ export class DocumentService {
   }
 
   async listRecoverable(): Promise<RecoverableDocument[]> {
+    // Journals are written with a short coalescing delay; reading recovery
+    // state must observe everything the service has already accepted.
+    for (const state of this.documents.values()) {
+      await this.flushRecoveryNow(state);
+    }
+
     const dir = this.recoveryDir();
     let names: string[];
     const readdir = this.fs.readdir?.bind(this.fs);
@@ -476,10 +546,18 @@ export class DocumentService {
     } else if (header.source === 'new') {
       pkg = createEmptyPackage(createIdGenerator(), header.name);
     } else {
-      throw new DocumentError(
-        'recovery.noSource',
-        'A journal opened from bytes has no source file to reopen',
-      );
+      const basePath = this.bytesPath(docId);
+      const bytes = await this.readBytesSource(basePath);
+      const hash = sha256(bytes);
+      if (header.hash !== null && header.hash !== hash) {
+        throw new DocumentError(
+          'recovery.invalid',
+          `Source bytes changed since the recovery journal was written: ${basePath}`,
+        );
+      }
+      const read = this.codec.read(bytes);
+      pkg = read.package;
+      warnings = read.warnings;
     }
 
     const newId = createContinuingIdGenerator(pkg);
@@ -547,7 +625,9 @@ export class DocumentService {
     const name = source === 'file' ? basename(path) : path;
     const header: RecoveryHeader = {
       path: source === 'file' ? path : null,
-      hash: source === 'file' ? hash : null,
+      // `bytes` documents keep their original package next to the journal and
+      // pin it by hash, so recovery can replay operations on the same model.
+      hash: source === 'new' ? null : hash,
       name,
       source,
     };
@@ -563,9 +643,21 @@ export class DocumentService {
     if (source === 'file') {
       state.path = path;
       state.diskHash = hash;
+    }
+    if (source === 'bytes') {
+      await this.writeBytesSource(state, bytes);
+    }
+    if (source !== 'new') {
       // The header must exist before the first operation; failure to write it
       // means we cannot promise recovery, so the document is not opened.
-      await this.writeInitialRecovery(state);
+      try {
+        await this.writeInitialRecovery(state);
+      } catch (error) {
+        if (source === 'bytes') {
+          await safeUnlink(this.fs, this.bytesPath(state.id));
+        }
+        throw error;
+      }
     }
     this.documents.set(id, state);
 
@@ -590,6 +682,12 @@ export class DocumentService {
       createdAt: this.clock(),
       recoveryHeader: opts.header,
       recoveryLines: [],
+      recoveryDirty: false,
+      recoveryLastFlushAt: 0,
+      recoveryWriter: undefined,
+      recoveryForce: false,
+      recoveryWake: undefined,
+      recoveryError: undefined,
       queue: Promise.resolve(),
     };
   }
@@ -602,7 +700,7 @@ export class DocumentService {
     return state;
   }
 
-  private enqueue<T>(state: DocState, task: () => Promise<T>): Promise<T> {
+  private enqueue<T>(state: DocState, task: () => T | Promise<T>): Promise<T> {
     const run = state.queue.then(task, task);
     state.queue = run.then(
       () => undefined,
@@ -613,21 +711,152 @@ export class DocumentService {
 
   private async writeInitialRecovery(state: DocState): Promise<void> {
     state.recoveryLines = [];
-    await this.writeRecovery(state);
+    state.recoveryDirty = true;
+    await this.flushRecoveryNow(state);
   }
 
   private appendRecovery(state: DocState, entry: RecoveryEntry): void {
     state.recoveryLines.push(JSON.stringify(entry, recoveryReplacer));
   }
 
+  /**
+   * Marks the journal dirty and starts a detached writer. Operations never wait
+   * for `fsync`; consecutive edits are coalesced into one journal rewrite per
+   * `recoveryFlushIntervalMs` window, and the last edit is always flushed no
+   * later than that window.
+   */
+  private requestRecoveryFlush(state: DocState): void {
+    state.recoveryDirty = true;
+    if (state.recoveryWriter !== undefined) {
+      return;
+    }
+    state.recoveryWriter = this.runRecoveryWriter(state).finally(() => {
+      state.recoveryWriter = undefined;
+    });
+  }
+
+  private async runRecoveryWriter(state: DocState): Promise<void> {
+    while (state.recoveryDirty) {
+      const forced = state.recoveryForce;
+      state.recoveryForce = false;
+      const waitMs = forced
+        ? 0
+        : state.recoveryLastFlushAt + this.recoveryFlushIntervalMs - this.now();
+      if (waitMs > 0) {
+        await this.waitForNextFlush(state, waitMs);
+      }
+      if (!state.recoveryDirty) {
+        return;
+      }
+
+      state.recoveryDirty = false;
+      state.recoveryLastFlushAt = this.now();
+      try {
+        await this.writeRecovery(state);
+        state.recoveryError = undefined;
+      } catch (error) {
+        // Keep the journal dirty so the next operation retries; the error is
+        // rethrown from the next flush that somebody awaits.
+        state.recoveryError = error;
+        state.recoveryDirty = true;
+        return;
+      }
+    }
+  }
+
+  /** Sleeps for the coalescing window unless an awaited flush wakes us up. */
+  private async waitForNextFlush(state: DocState, ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        state.recoveryWake = undefined;
+        resolve();
+      }, ms);
+      state.recoveryWake = () => {
+        clearTimeout(timer);
+        state.recoveryWake = undefined;
+        resolve();
+      };
+    });
+  }
+
+  private wakeRecoveryWriter(state: DocState): void {
+    state.recoveryWake?.();
+  }
+
+  private async awaitRecoveryWriter(state: DocState): Promise<void> {
+    const writer = state.recoveryWriter;
+    if (writer !== undefined) {
+      await writer;
+    }
+  }
+
+  /** Ends any pending coalescing sleep so the writer finishes right away. */
+  private async settleRecoveryWriter(state: DocState): Promise<void> {
+    if (state.recoveryDirty) {
+      state.recoveryForce = true;
+      this.wakeRecoveryWriter(state);
+    }
+    await this.awaitRecoveryWriter(state);
+  }
+
+  /** Writes the current journal synchronously (still atomically). */
+  private async flushRecoveryNow(state: DocState): Promise<void> {
+    await this.settleRecoveryWriter(state);
+    if (!state.recoveryDirty) {
+      this.throwRecoveryError(state);
+      return;
+    }
+
+    state.recoveryForce = false;
+    state.recoveryDirty = false;
+    state.recoveryLastFlushAt = this.now();
+    try {
+      await this.writeRecovery(state);
+      state.recoveryError = undefined;
+    } catch (error) {
+      state.recoveryError = error;
+      state.recoveryDirty = true;
+      throw error;
+    }
+  }
+
+  private throwRecoveryError(state: DocState): void {
+    if (state.recoveryError === undefined) {
+      return;
+    }
+    const error = state.recoveryError;
+    state.recoveryError = undefined;
+    throw error instanceof Error ? error : new Error('Recovery journal write failed');
+  }
+
   private async writeRecovery(state: DocState): Promise<void> {
     await this.fs.mkdir(this.recoveryDir());
     const content = [JSON.stringify(state.recoveryHeader), ...state.recoveryLines].join('\n');
-    await this.fs.writeFile(this.recoveryPath(state.id), utf8(`${content}\n`));
+    await this.writeAtomically(this.recoveryPath(state.id), utf8(`${content}\n`));
+  }
+
+  private async writeBytesSource(state: DocState, bytes: Uint8Array): Promise<void> {
+    await this.fs.mkdir(this.recoveryDir());
+    await this.writeAtomically(this.bytesPath(state.id), bytes);
+  }
+
+  private async readBytesSource(path: string): Promise<Uint8Array> {
+    try {
+      return await this.fs.readFile(path);
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') {
+        throw new DocumentError(
+          'recovery.invalid',
+          `Recovery journal has no source bytes: ${path}`,
+        );
+      }
+      throw error;
+    }
   }
 
   private async deleteRecovery(state: DocState): Promise<void> {
     await safeUnlink(this.fs, this.recoveryPath(state.id));
+    await safeUnlink(this.fs, this.bytesPath(state.id));
   }
 
   private async writeAtomically(path: string, bytes: Uint8Array): Promise<void> {
@@ -671,6 +900,14 @@ export class DocumentService {
 
   private recoveryPath(docId: string): string {
     return join(this.recoveryDir(), `${docId}.jsonl`);
+  }
+
+  private bytesPath(docId: string): string {
+    return join(this.recoveryDir(), `${docId}${BYTES_SUFFIX}`);
+  }
+
+  private now(): number {
+    return this.clock().getTime();
   }
 
   private emitChanged(event: ChangedEvent): void {

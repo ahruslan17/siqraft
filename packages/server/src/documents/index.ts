@@ -4,6 +4,7 @@ export { nodeFsAdapter, type FileStat, type FsAdapter } from './fs-adapter.js';
 export {
   DocumentError,
   DocumentService,
+  RECOVERY_FLUSH_INTERVAL_MS,
   type ChangedEvent,
   type DocHandle,
   type DocumentErrorCode,
