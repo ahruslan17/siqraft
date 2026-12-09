@@ -12,6 +12,14 @@ const validParams: Record<EventName, unknown> = {
   'doc.saved': {
     docId: 'doc1',
     path: '/tmp/package.siq',
+    auto: true,
+    at: '2026-01-02T12:03:00.000Z',
+  },
+  'doc.autosave': {
+    docId: 'doc1',
+    status: 'saved',
+    at: '2026-01-02T12:03:00.000Z',
+    errors: false,
   },
   'agent.update': {
     sessionId: 's1',
@@ -39,6 +47,7 @@ const validParams: Record<EventName, unknown> = {
 const invalidParams: Record<EventName, readonly unknown[]> = {
   'doc.changed': [{ docId: 'doc1', seq: 1, changed: [], author: 'robot' }],
   'doc.saved': [{ docId: 'doc1' }],
+  'doc.autosave': [{ docId: 'doc1', status: 'writing' }, { status: 'saved' }],
   'agent.update': [{ sessionId: 's1', update: { content: { type: 'text', text: 'Hi' } } }],
   'agent.permission': [
     {

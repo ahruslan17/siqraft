@@ -240,6 +240,7 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
     'settings.setCustom': () => notAvailable(),
     'settings.setDefaultModel': () => notAvailable(),
     'settings.setWebsearch': () => notAvailable(),
+    'settings.setAutosave': () => notAvailable(),
     'settings.refreshModels': () => notAvailable(),
   };
 }

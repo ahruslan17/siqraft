@@ -17,6 +17,11 @@ export interface SettingsServiceOptions {
   readonly store?: SettingsStore;
   /** Test seam for key checks (fake HTTP server, short timeout). */
   readonly http?: ModelCheckOptions;
+  /**
+   * X21: called after the autosave setting is written, so the document service
+   * picks the new value without re-reading the file on every operation.
+   */
+  readonly onAutosaveChanged?: (enabled: boolean) => void;
 }
 
 export interface SetOpenCodeResult {
@@ -64,6 +69,7 @@ function buildView(
       persisted: custom.persisted,
     },
     websearch: { enabled: settings.websearch.enabled },
+    editor: { autosave: settings.editor.autosave },
   };
 }
 
@@ -100,11 +106,13 @@ export class SettingsService {
   private readonly store: SettingsStore;
   private readonly secrets: SecretStore;
   private readonly http: ModelCheckOptions;
+  private readonly onAutosaveChanged: ((enabled: boolean) => void) | undefined;
 
   constructor(options: SettingsServiceOptions) {
     this.store = options.store ?? new SettingsStore({ dataDir: options.dataDir });
     this.secrets = options.secrets;
     this.http = options.http ?? {};
+    this.onAutosaveChanged = options.onAutosaveChanged;
   }
 
   async get(): Promise<SettingsView> {
@@ -158,6 +166,14 @@ export class SettingsService {
   async setWebsearch(input: { readonly enabled: boolean }): Promise<SetWebsearchResult> {
     const current = await this.store.load();
     await this.store.save({ ...current, websearch: { enabled: input.enabled } });
+    return { settings: await this.get() };
+  }
+
+  /** X21: writes the autosave switch and tells the document service about it. */
+  async setAutosave(input: { readonly enabled: boolean }): Promise<SetWebsearchResult> {
+    const current = await this.store.load();
+    await this.store.save({ ...current, editor: { autosave: input.enabled } });
+    this.onAutosaveChanged?.(input.enabled);
     return { settings: await this.get() };
   }
 

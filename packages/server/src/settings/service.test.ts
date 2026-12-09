@@ -90,6 +90,7 @@ describe('SettingsService', () => {
       opencode: { enabled: false, hasKey: false, persisted: false },
       custom: { models: [], hasKey: false, persisted: false },
       websearch: { enabled: true },
+      editor: { autosave: true },
     });
   });
 
@@ -190,6 +191,32 @@ describe('SettingsService', () => {
     const off = await service.setWebsearch({ enabled: false });
     expect(off.settings.websearch).toEqual({ enabled: false });
     expect((await service.get()).websearch).toEqual({ enabled: false });
+  });
+
+  it('toggles autosave, reports it to the document service and persists it', async () => {
+    const dataDir = await tempRoot();
+    const server = await catalogue();
+    const changes: boolean[] = [];
+    const service = new SettingsService({
+      dataDir,
+      secrets: new MemorySecretStore(),
+      http: {
+        timeoutMs: 2_000,
+        opencodeEndpoints: {
+          console: `${server.url}/inference/v1/models`,
+          go: `${server.url}/inference/go/v1/models`,
+        },
+      },
+      onAutosaveChanged: (enabled) => changes.push(enabled),
+    });
+
+    const off = await service.setAutosave({ enabled: false });
+    expect(off.settings.editor).toEqual({ autosave: false });
+    expect((await service.get()).editor).toEqual({ autosave: false });
+    expect(changes).toEqual([false]);
+
+    const stored = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
+    expect(stored).toContain('"autosave": false');
   });
 
   it('sets and persists the custom default model', async () => {

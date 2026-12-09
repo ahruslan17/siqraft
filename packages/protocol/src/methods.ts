@@ -207,6 +207,10 @@ export const METHODS = {
     params: z.strictObject({ enabled: z.boolean() }),
     result: z.strictObject({ settings: SettingsViewSchema }),
   },
+  'settings.setAutosave': {
+    params: z.strictObject({ enabled: z.boolean() }),
+    result: z.strictObject({ settings: SettingsViewSchema }),
+  },
   'settings.refreshModels': {
     params: z.strictObject({}),
     result: z.strictObject({

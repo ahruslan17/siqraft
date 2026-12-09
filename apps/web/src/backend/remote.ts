@@ -243,6 +243,12 @@ export class RemoteBackend implements UiBackend {
     return this.call('settings.setWebsearch', params);
   }
 
+  async 'settings.setAutosave'(
+    params: MethodParams<'settings.setAutosave'>,
+  ): Promise<MethodResult<'settings.setAutosave'>> {
+    return this.call('settings.setAutosave', params);
+  }
+
   async 'settings.refreshModels'(
     params: MethodParams<'settings.refreshModels'>,
   ): Promise<MethodResult<'settings.refreshModels'>> {

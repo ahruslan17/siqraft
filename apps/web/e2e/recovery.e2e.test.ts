@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,6 +141,21 @@ function journalDir(server: DemoServer): string {
   return join(server.dir, 'siqraft', 'recovery');
 }
 
+/**
+ * X21: autosave is on by default and would write the edit to the file long
+ * before the crash, leaving no journal. This spec tests the journal itself, so
+ * it turns autosave off in its temporary profile.
+ */
+async function disableAutosave(dir: string): Promise<void> {
+  const settingsDir = join(dir, 'siqraft', 'agent');
+  await mkdir(settingsDir, { recursive: true });
+  await writeFile(
+    join(settingsDir, 'settings.json'),
+    `${JSON.stringify({ editor: { autosave: false } }, null, 2)}\n`,
+    'utf8',
+  );
+}
+
 /** Total replayed operations across all journals in the data directory. */
 async function journalOperationCount(dir: string): Promise<number> {
   const journals = join(dir, 'siqraft', 'recovery');
@@ -191,6 +206,7 @@ test.describe('X20b recovery banner', () => {
     const dir = await mkdtemp(join(tmpdir(), 'siqraft-x20b-'));
     const packageFile = join(dir, 'prague.siq');
     await writeFile(packageFile, demoPackageBytes());
+    await disableAutosave(dir);
     let server = await startServer(dir, packageFile);
 
     try {
@@ -239,10 +255,11 @@ test.describe('X20b recovery banner', () => {
       await expect(page.getByTestId('question-price')).toHaveValue('777');
       await expect(page.getByText('не сохранено', { exact: true })).toBeVisible();
 
-      // Restore the pathless document; it opens from the journal alone.
+      // Restore the pathless document; it opens from the journal alone and,
+      // having no path, waits for the first save before autosaving (X21).
       await draftRow.getByTestId('recovery-restore').click();
       await expect(page.getByTestId('tree-panel')).toContainText('Draft round');
-      await expect(page.getByText('не сохранено', { exact: true })).toBeVisible();
+      await expect(page.getByTestId('autosave-status')).toContainText('Сохраните пакет');
       await expect(banner).toBeHidden();
     } finally {
       await server.stop();
@@ -254,6 +271,7 @@ test.describe('X20b recovery banner', () => {
     const dir = await mkdtemp(join(tmpdir(), 'siqraft-x20b-'));
     const packageFile = join(dir, 'prague.siq');
     await writeFile(packageFile, demoPackageBytes());
+    await disableAutosave(dir);
     let server = await startServer(dir, packageFile);
 
     try {

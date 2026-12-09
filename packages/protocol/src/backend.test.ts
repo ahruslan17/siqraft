@@ -36,6 +36,7 @@ describe('Backend', () => {
       'agent.models',
       'agent.permission',
       'agent.update',
+      'doc.autosave',
       'doc.changed',
       'doc.saved',
     ]);

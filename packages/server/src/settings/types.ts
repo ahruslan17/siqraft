@@ -13,18 +13,27 @@ export interface WebsearchSettings {
   readonly enabled: boolean;
 }
 
+/** Editor behaviour stored with the agent settings (X21). */
+export interface EditorSettings {
+  /** Saves the package automatically after every operation; on by default. */
+  readonly autosave: boolean;
+}
+
 export interface Settings {
   readonly opencode?: OpenCodeSettings;
   readonly custom?: CustomProviderSettings;
   readonly websearch: WebsearchSettings;
+  readonly editor: EditorSettings;
 }
 
 /**
  * Web search is part of the product (docs/harness.md), so a fresh install has
- * it on; the user can still turn it off from the settings screen.
+ * it on; the user can still turn it off from the settings screen. Autosave is
+ * on by default too: a crash must not lose progress (X21).
  */
 export const DEFAULT_SETTINGS: Settings = {
   websearch: { enabled: true },
+  editor: { autosave: true },
 };
 
 export type SettingsErrorCode =

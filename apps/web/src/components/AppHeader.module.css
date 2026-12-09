@@ -56,6 +56,39 @@
   white-space: nowrap;
 }
 
+.autosave {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 20px;
+  color: var(--muted);
+  background: var(--panel-2);
+  white-space: nowrap;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.autosaveSaving {
+  color: var(--muted);
+}
+
+.autosaveSaved {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.autosavePaused {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.autosaveError {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .actions {
   display: flex;
   align-items: center;

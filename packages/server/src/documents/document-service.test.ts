@@ -18,9 +18,11 @@ import {
   DocumentError,
   DocumentService,
   nodeFsAdapter,
+  type AutosaveEvent,
   type ChangedEvent,
   type FsAdapter,
   type PackageCodec,
+  type SavedEvent,
 } from './index.js';
 
 class MemoryFs implements FsAdapter {
@@ -846,10 +848,273 @@ describe('DocumentService', () => {
     const again = await third.recover(handle.id);
     expect(again.replayed).toBe(1);
   });
+
+  it('coalesces a stream of fifty agent operations into one autosave', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      autosave: { enabled: () => true, debounceMs: 25, maxDelayMs: 120 },
+    });
+    const { handle } = await service.open('/doc.siq');
+    const savedEvents: SavedEvent[] = [];
+    const autosaveEvents: AutosaveEvent[] = [];
+    service.on('saved', (event) => savedEvents.push(event));
+    service.on('autosave', (event) => autosaveEvents.push(event));
+    fs.renameTargets.length = 0;
+
+    await Promise.all(
+      Array.from({ length: 50 }, (_, index) =>
+        service.apply(
+          handle.id,
+          { op: 'round.add', params: { name: `R${index + 1}` } },
+          { author: 'agent:test' },
+        ),
+      ),
+    );
+
+    await eventually(() => !handle.dirty);
+    const writes = fs.renameTargets.filter((path) => path === '/doc.siq');
+    expect(writes.length).toBeGreaterThanOrEqual(1);
+    expect(writes.length).toBeLessThanOrEqual(2);
+
+    // The last operation is on disk, and it went through the shared codec.
+    const written = codec.read(fs.files.get('/doc.siq') ?? new Uint8Array()).package;
+    expect(written.rounds).toHaveLength(50);
+    expect(written.rounds.at(-1)?.name).toBe('R50');
+    expect(savedEvents.at(-1)).toMatchObject({ path: '/doc.siq', auto: true });
+    expect(autosaveEvents.some((event) => event.status === 'saved')).toBe(true);
+    // The journal is reset exactly like after a manual save (X20).
+    expect(journalOf(fs, handle.id).operations).toEqual([]);
+  });
+
+  it('autosaves a package with validator errors so progress is not lost', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      autosave: { enabled: () => true, debounceMs: 10, maxDelayMs: 40 },
+    });
+    const handle = service.newDoc('Empty');
+    // An empty package fails validation; `force` gives the document a path.
+    await service.save(handle.id, { path: '/new.siq', force: true });
+    const before = fs.files.get('/new.siq');
+
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    await eventually(() => !handle.dirty);
+
+    expect(handle.hasErrors).toBe(true);
+    expect(fs.files.get('/new.siq')).not.toEqual(before);
+  });
+
+  it('retries a failed autosave with backoff and keeps the latest edit', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      autosave: {
+        enabled: () => true,
+        debounceMs: 5,
+        maxDelayMs: 20,
+        retryBaseMs: 10,
+        retryMaxMs: 40,
+      },
+    });
+    const { handle } = await service.open('/doc.siq');
+    const statuses: string[] = [];
+    service.on('autosave', (event) => statuses.push(event.status));
+
+    let failures = 1;
+    fs.fail = (operation, path) => {
+      if (operation !== 'rename' || !path.includes('.siq.siqraft-tmp-') || failures === 0) {
+        return false;
+      }
+      failures -= 1;
+      return true;
+    };
+
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'Retried' } },
+      { author: 'user' },
+    );
+    await eventually(() => !handle.dirty, 3000);
+
+    expect(statuses).toContain('error');
+    expect(statuses.at(-1)).toBe('saved');
+    const written = codec.read(fs.files.get('/doc.siq') ?? new Uint8Array()).package;
+    expect(written.rounds.map((round) => round.name)).toEqual(['Retried']);
+  });
+
+  it('pauses autosave when the file changed on disk', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      autosave: { enabled: () => true, debounceMs: 10, maxDelayMs: 30 },
+    });
+    const { handle } = await service.open('/doc.siq');
+    const statuses: string[] = [];
+    service.on('autosave', (event) => statuses.push(event.status));
+
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    await eventually(() => !handle.dirty);
+
+    const external = sourceBytes(codec, 'External edit');
+    fs.files.set('/doc.siq', external);
+    fs.renameTargets.length = 0;
+
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R2' } }, { author: 'user' });
+    await eventually(() => handle.changedOnDisk);
+
+    expect(statuses).toContain('paused');
+    expect(handle.dirty).toBe(true);
+    expect(fs.files.get('/doc.siq')).toEqual(external);
+    expect(fs.renameTargets.filter((path) => path === '/doc.siq')).toEqual([]);
+  });
+
+  it('does not write when the autosave setting is off', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      recoveryFlushIntervalMs: 10,
+      autosave: { enabled: () => false, debounceMs: 5, maxDelayMs: 10 },
+    });
+    const { handle } = await service.open('/doc.siq');
+    const before = fs.files.get('/doc.siq');
+    fs.renameTargets.length = 0;
+
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    await eventually(() => journalOf(fs, handle.id).operations.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(handle.dirty).toBe(true);
+    expect(fs.files.get('/doc.siq')).toEqual(before);
+    expect(fs.renameTargets.filter((path) => path === '/doc.siq')).toEqual([]);
+    expect(journalOf(fs, handle.id).operations).toHaveLength(1);
+    // Shutdown reports the unsaved document, so the desktop keeps its prompt.
+    expect((await service.flush()).dirty).toBe(true);
+  });
+
+  it('flushes a pending autosave on close', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/doc.siq', sourceBytes(codec, 'Source'));
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      // Longer than the test: only `close` may write.
+      autosave: { enabled: () => true, debounceMs: 60_000, maxDelayMs: 60_000 },
+    });
+    const { handle } = await service.open('/doc.siq');
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'Before close' } },
+      { author: 'user' },
+    );
+    expect(fs.files.has(recoveryFile(fs, handle.id))).toBe(true);
+
+    await service.close(handle.id);
+
+    const written = codec.read(fs.files.get('/doc.siq') ?? new Uint8Array()).package;
+    expect(written.rounds.map((round) => round.name)).toEqual(['Before close']);
+    expect(fs.files.has(recoveryFile(fs, handle.id))).toBe(false);
+  });
+
+  it('flushes pending autosaves of every open document on shutdown', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    fs.files.set('/one.siq', sourceBytes(codec, 'One'));
+    fs.files.set('/two.siq', sourceBytes(codec, 'Two'));
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      autosave: { enabled: () => true, debounceMs: 60_000, maxDelayMs: 60_000 },
+    });
+    const first = (await service.open('/one.siq')).handle;
+    const second = (await service.open('/two.siq')).handle;
+    await service.apply(
+      first.id,
+      { op: 'round.add', params: { name: 'First' } },
+      { author: 'user' },
+    );
+    await service.apply(
+      second.id,
+      { op: 'round.add', params: { name: 'Second' } },
+      {
+        author: 'user',
+      },
+    );
+
+    const flushed = await service.flush();
+    expect(flushed.dirty).toBe(false);
+
+    const one = codec.read(fs.files.get('/one.siq') ?? new Uint8Array()).package;
+    const two = codec.read(fs.files.get('/two.siq') ?? new Uint8Array()).package;
+    expect(one.rounds.map((round) => round.name)).toEqual(['First']);
+    expect(two.rounds.map((round) => round.name)).toEqual(['Second']);
+    expect(first.dirty).toBe(false);
+    expect(second.dirty).toBe(false);
+  });
+  it('keeps a pathless document in the journal instead of writing a file', async () => {
+    const fs = new MemoryFs();
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec: createJsonCodec(),
+      recoveryFlushIntervalMs: 10,
+      autosave: { enabled: () => true, debounceMs: 5, maxDelayMs: 10 },
+    });
+    const handle = service.newDoc('Draft');
+    fs.renameTargets.length = 0;
+
+    await service.apply(
+      handle.id,
+      { op: 'round.add', params: { name: 'Draft round' } },
+      {
+        author: 'user',
+      },
+    );
+    await eventually(() => journalOf(fs, handle.id).operations.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(handle.dirty).toBe(true);
+    expect(handle.path).toBeUndefined();
+    expect(fs.renameTargets.filter((path) => path.endsWith('.siq'))).toEqual([]);
+    expect(journalOf(fs, handle.id).operations).toHaveLength(1);
+  });
 });
 
 function tempFiles(fs: MemoryFs): string[] {
   return [...fs.files.keys()].filter((path) => path.includes('.siqraft-tmp-'));
+}
+
+/** Polls a synchronous predicate; autosave runs on real timers. */
+async function eventually(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      throw new Error('Condition was not met in time');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 function recoveryFile(fs: MemoryFs, docId: string): string {

@@ -23,6 +23,7 @@ const settingsView = {
     persisted: false,
   },
   websearch: { enabled: true },
+  editor: { autosave: true },
 };
 
 const validCases: Record<MethodName, Case> = {
@@ -134,6 +135,10 @@ const validCases: Record<MethodName, Case> = {
     params: { enabled: false },
     result: { settings: settingsView },
   },
+  'settings.setAutosave': {
+    params: { enabled: false },
+    result: { settings: settingsView },
+  },
   'settings.setDefaultModel': {
     params: { model: 'test-model' },
     result: { settings: settingsView },
@@ -209,6 +214,7 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
     { baseURL: 'https://x', apiKey: 42 },
   ],
   'settings.setWebsearch': [{ enabled: 'yes' }],
+  'settings.setAutosave': [{ enabled: 'yes' }],
   'settings.setDefaultModel': [{ model: '' }, { extra: true }],
   'settings.refreshModels': [{ extra: true }],
   'agent.list': [{ unknown: true }],

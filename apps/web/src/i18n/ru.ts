@@ -6,6 +6,12 @@ export const ru = {
   appVersion: versionLabel(),
   untitledPack: 'Без названия',
   unsaved: 'не сохранено',
+  autosaveSaved: 'Сохранено · {time}',
+  autosaveSavedErrors: 'Сохранено · есть ошибки · {time}',
+  autosaveSaving: 'Сохранение…',
+  autosavePaused: 'Автосохранение на паузе: файл изменён снаружи',
+  autosaveError: 'Ошибка сохранения: {message}',
+  autosaveNoPath: 'Сохраните пакет — дальше он будет сохраняться сам',
 
   recoveryTitle: 'Найдены несохранённые изменения',
   recoveryItem: '{name} · {changes} · {time}',
@@ -302,6 +308,9 @@ export const ru = {
   settingsDefaultModel: 'Модель по умолчанию',
   settingsWebsearch: 'Веб-поиск',
   settingsWebsearchHint: 'Поисковые запросы уходят во внешний сервис (Exa).',
+  settingsAutosave: 'Автосохранение',
+  settingsAutosaveHint:
+    'Сохранять пакет в файл после каждого действия, в том числе после правок агента.',
   settingsNotPersisted: 'Ключ хранится до закрытия приложения: в системе нет хранилища ключей.',
   settingsLoadError: 'Не удалось загрузить настройки модели',
   settingsSaveError: 'Не удалось сохранить настройки',

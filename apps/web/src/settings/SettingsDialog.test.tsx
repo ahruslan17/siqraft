@@ -12,6 +12,7 @@ const EMPTY: SettingsView = {
   opencode: { enabled: false, hasKey: false, persisted: true },
   custom: { models: [], hasKey: false, persisted: true },
   websearch: { enabled: true },
+  editor: { autosave: true },
 };
 
 const CONNECTED: SettingsView = {
@@ -24,6 +25,7 @@ const CONNECTED: SettingsView = {
     persisted: false,
   },
   websearch: { enabled: false },
+  editor: { autosave: false },
 };
 
 function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
@@ -35,6 +37,7 @@ function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
       Promise.resolve({ settings: CONNECTED, models: ['qwen-local', 'qwen-big'] }),
     ),
     'settings.setWebsearch': vi.fn(() => Promise.resolve({ settings: EMPTY })),
+    'settings.setAutosave': vi.fn(() => Promise.resolve({ settings: EMPTY })),
     'settings.setDefaultModel': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
     'settings.refreshModels': vi.fn(() => Promise.resolve({ custom: [] })),
     on: vi.fn(() => () => {}),
@@ -124,6 +127,19 @@ describe('SettingsDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Сервис отклонил ключ.');
+  });
+
+  it('toggles autosave through settings.setAutosave', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    const checkbox = await screen.findByRole('checkbox', { name: /Автосохранение/u });
+    await user.click(checkbox);
+
+    await waitFor(() => {
+      expect(backend['settings.setAutosave']).toHaveBeenCalledWith({ enabled: false });
+    });
   });
 
   it('explains that the Web mode has no agent', async () => {

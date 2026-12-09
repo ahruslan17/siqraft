@@ -121,7 +121,12 @@ export class InProcessBackend implements UiBackend {
       );
     }
 
-    this.emit('doc.saved', { docId: params.docId, path: name });
+    this.emit('doc.saved', {
+      docId: params.docId,
+      path: name,
+      auto: false,
+      at: new Date().toISOString(),
+    });
     return { path: name, bytes: bytesToBase64(record.originalBytes), issues };
   }
 
@@ -305,6 +310,10 @@ export class InProcessBackend implements UiBackend {
   }
 
   async 'settings.setWebsearch'(): Promise<MethodResult<'settings.setWebsearch'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.setAutosave'(): Promise<MethodResult<'settings.setAutosave'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 

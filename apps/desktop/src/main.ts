@@ -73,6 +73,7 @@ let saveBeforeClose = false;
 let prompting = false;
 let windowShown = false;
 let shutdownPromise: Promise<void> | null = null;
+let closeFlush: Promise<boolean> | null = null;
 const pendingOpenPaths: string[] = [];
 
 const initialOpenPath = openPathFromArgv(process.argv, process.cwd());
@@ -149,6 +150,14 @@ if (!hasSingleInstanceLock) {
   app.on('window-all-closed', () => {
     void closeServer().finally(() => {
       app.quit();
+    });
+  });
+
+  app.on('before-quit', () => {
+    // X21 safety net: the close handler already awaits this flush; quitting by
+    // another route still starts writing the last operations right away.
+    void server?.flush().catch((error: unknown) => {
+      console.error('Could not flush pending document writes:', error);
     });
   });
 
@@ -372,11 +381,13 @@ async function createWindow(target: string): Promise<BrowserWindow> {
   });
 
   created.on('close', (event) => {
-    if (closeConfirmed || !dirty) {
+    if (closeConfirmed) {
       return;
     }
+    // X21: quitting or closing writes the pending autosave through the server
+    // before the window goes away. Only then does the unsaved prompt appear.
     event.preventDefault();
-    void promptUnsaved(created);
+    void flushAndClose(created);
   });
 
   created.webContents.on('will-navigate', (event, url) => {
@@ -481,6 +492,38 @@ function defaultSavePath(defaultName: unknown): string {
     return fileName;
   }
   return join(app.getPath('documents'), basename(fileName));
+}
+
+/**
+ * X21: flushes the server-side autosave before the window closes, then keeps
+ * the usual unsaved-changes prompt for documents autosave cannot write (no
+ * path or the setting is off).
+ */
+async function flushAndClose(target: BrowserWindow): Promise<void> {
+  if (closeFlush === null) {
+    closeFlush = (async (): Promise<boolean> => {
+      const running = server;
+      if (running === null) {
+        return dirty;
+      }
+      try {
+        const result = await running.flush();
+        return result.dirty;
+      } catch (error) {
+        console.error('Could not flush pending document writes:', messageOf(error));
+        return true;
+      }
+    })().finally(() => {
+      closeFlush = null;
+    });
+  }
+  const stillDirty = await closeFlush;
+  if (!stillDirty) {
+    closeConfirmed = true;
+    target.close();
+    return;
+  }
+  await promptUnsaved(target);
 }
 
 async function promptUnsaved(target: BrowserWindow): Promise<void> {
