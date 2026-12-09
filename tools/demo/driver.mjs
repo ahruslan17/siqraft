@@ -290,9 +290,31 @@ for (;;) {
 log(`saved=${saved}`);
 if (!saved) throw new Error('Ctrl+S did not clear the unsaved marker');
 events.savedAt = Number(((Date.now() - recStart) / 1000).toFixed(3));
+
+// 6. Bring the agent's closing summary into view: the chat can jump back to
+// the top when a node is selected, and the final frame must show the answer.
+function chatScroll() {
+  return page.evaluate(() => {
+    const cards = [...document.querySelectorAll('[data-testid="chat-tool-card"]')];
+    const last = cards[cards.length - 1];
+    let el = last?.parentElement ?? null;
+    while (el !== null && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement;
+    if (el === null) return null;
+    return { top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight };
+  });
+}
+focusMain();
+xdo('mousemove', '1120', '420', 'sleep', '0.2');
+for (let step = 0; step < 40; step += 1) {
+  const box = await chatScroll();
+  if (box === null || box.top + box.view >= box.height - 4) break;
+  xdo('click', '5');
+  await sleep(120);
+}
 await sleep(500);
+events.scrolledAt = Number(((Date.now() - recStart) / 1000).toFixed(3));
 await frame('07-saved');
-await sleep(2000);
+await sleep(2500);
 
 ffmpeg.kill('SIGINT');
 await new Promise((resolve) => ffmpeg.once('exit', resolve));
