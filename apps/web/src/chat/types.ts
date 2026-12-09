@@ -66,6 +66,8 @@ export interface ToolChatItem {
   readonly rawInput: unknown;
   /** Raw ACP tool result; the card derives node links and issue counts from it. */
   readonly rawOutput: unknown;
+  /** ACP `content` blocks; OpenCode puts the human-readable result text here. */
+  readonly rawContent: unknown;
 }
 
 export interface NoticeChatItem {

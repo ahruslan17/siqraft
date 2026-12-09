@@ -354,6 +354,104 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
+  it('reads steps and the first theme from the live OpenCode apply content', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend, undefined, { tree: TREE });
+    await startChat(user);
+
+    // Exact shape captured from the H06 run: OpenCode puts only metadata in
+    // rawOutput and the human-readable apply report in `content`.
+    act(() => {
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-apply-live',
+        name: 'siqraft_apply',
+        status: 'in_progress',
+        rawInput: { steps: [{ cmd: 'theme add' }] },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-apply-live',
+        status: 'completed',
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'text',
+              text:
+                'Changed: r1.t2, r1.t2.q1, r1.t2.q2, r1.t2.q3, r1.t2.q4, r1.t2.q5. ' +
+                'Created: r1.t2.q5. Steps:\n' +
+                '  1. theme add → r1.t2\n' +
+                '  2. question add → r1.t2.q1\n' +
+                '  3. question add → r1.t2.q2\n' +
+                '  4. question add → r1.t2.q3\n' +
+                '  5. question add → r1.t2.q4\n' +
+                '  6. question add → r1.t2.q5 No new issues. ' +
+                '6 steps applied as one transaction.',
+            },
+          },
+        ],
+        rawOutput: { metadata: { truncated: false } },
+      });
+    });
+
+    expect(screen.getByText('Применил 6 шагов')).toBeTruthy();
+    expect(screen.getByTitle('Открыть узел в дереве').textContent).toBe(
+      '→ Раунд 1 / Чешская кухня',
+    );
+
+    store.dispose();
+  });
+
+  it('links the first created theme from MCP structuredContent, not the last node', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend, undefined, { tree: TREE });
+    await startChat(user);
+
+    act(() => {
+      backend.emit({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-apply-mcp',
+        name: 'siqraft_apply',
+        status: 'in_progress',
+        rawInput: { steps: [{ cmd: 'theme add' }, { cmd: 'question add' }] },
+      });
+      backend.emit({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-apply-mcp',
+        status: 'completed',
+        rawOutput: {
+          content: [{ type: 'text', text: 'Changed: r1.t2. Created: r1.t1.q1.' }],
+          structuredContent: {
+            changed: [{ id: 't2', path: 'r1.t2' }],
+            created: { id: 'q1', path: 'r1.t1.q1' },
+            steps: [
+              {
+                cmd: 'theme add',
+                changed: [{ id: 't2', path: 'r1.t2' }],
+                created: { id: 't2', path: 'r1.t2' },
+              },
+              {
+                cmd: 'question add',
+                changed: [{ id: 'q1', path: 'r1.t1.q1' }],
+                created: { id: 'q1', path: 'r1.t1.q1' },
+              },
+            ],
+          },
+        },
+      });
+    });
+
+    expect(screen.getByText('Применил 2 шага')).toBeTruthy();
+    expect(screen.getByTitle('Открыть узел в дереве').textContent).toBe(
+      '→ Раунд 1 / Чешская кухня',
+    );
+
+    store.dispose();
+  });
+
   it('shows only result details in tool cards, never raw JSON', async () => {
     const user = userEvent.setup();
     const backend = new FakeChatBackend();
