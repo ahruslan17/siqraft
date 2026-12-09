@@ -23,4 +23,12 @@ describe('nodeFsAdapter', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it('does not throw when the directory cannot be fsynced', async () => {
+    // Best-effort: rename already made the file visible, so a missing or
+    // unsupported directory handle must not fail the save.
+    await expect(
+      nodeFsAdapter.fsyncDirectory(join(tmpdir(), 'siqraft-missing-dir-does-not-exist')),
+    ).resolves.toBeUndefined();
+  });
 });

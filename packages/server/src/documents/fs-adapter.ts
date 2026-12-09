@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 
 export interface FileStat {
   readonly size: number;
@@ -70,11 +71,22 @@ export const nodeFsAdapter: FsAdapter = {
     if (process.platform === 'win32') {
       return;
     }
-    const handle = await fs.open(path, 'r');
+    // Best-effort: the rename already made the file visible, and some
+    // filesystems (FUSE, network mounts, container overlays) reject directory
+    // fsync with EINVAL/EBADF/EISDIR. Reporting a failure here would claim the
+    // save failed even though the data is in place.
+    let handle: FileHandle | undefined;
     try {
+      handle = await fs.open(path, 'r');
       await handle.sync();
+    } catch {
+      // Ignore: only durability of the rename is lost, not the write itself.
     } finally {
-      await handle.close();
+      try {
+        await handle?.close();
+      } catch {
+        // Ignore close failures on the directory handle.
+      }
     }
   },
 
