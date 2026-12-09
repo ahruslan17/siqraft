@@ -77,7 +77,7 @@ describe('siqraft CLI', () => {
   it('prints the version and help', async () => {
     const version = await run(['--version']);
     expect(version.code).toBe(0);
-    expect(version.stdout.trim()).toBe('0.1.0');
+    expect(version.stdout.trim()).toBe('0.2.0');
 
     const help = await run(['--help']);
     expect(help.code).toBe(0);
