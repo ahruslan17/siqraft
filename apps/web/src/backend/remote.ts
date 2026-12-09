@@ -237,6 +237,12 @@ export class RemoteBackend implements UiBackend {
     return this.call('settings.setDefaultModel', params);
   }
 
+  async 'settings.setModelImageSupport'(
+    params: MethodParams<'settings.setModelImageSupport'>,
+  ): Promise<MethodResult<'settings.setModelImageSupport'>> {
+    return this.call('settings.setModelImageSupport', params);
+  }
+
   async 'settings.setWebsearch'(
     params: MethodParams<'settings.setWebsearch'>,
   ): Promise<MethodResult<'settings.setWebsearch'>> {

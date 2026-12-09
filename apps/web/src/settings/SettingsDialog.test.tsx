@@ -10,7 +10,7 @@ import { SettingsDialog } from './SettingsDialog.js';
 
 const EMPTY: SettingsView = {
   opencode: { enabled: false, hasKey: false, persisted: true },
-  custom: { models: [], hasKey: false, persisted: true },
+  custom: { models: [], imageModels: [], hasKey: false, persisted: true },
   storage: 'keyring',
   agent: {},
   websearch: { enabled: true },
@@ -23,6 +23,7 @@ const CONNECTED: SettingsView = {
     baseURL: 'http://127.0.0.1:8080/v1',
     models: ['qwen-local', 'qwen-big'],
     selectedModel: 'qwen-local',
+    imageModels: [],
     hasKey: false,
     persisted: true,
   },
@@ -43,6 +44,7 @@ function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
     'settings.setWebsearch': vi.fn(() => Promise.resolve({ settings: EMPTY })),
     'settings.setAutosave': vi.fn(() => Promise.resolve({ settings: EMPTY })),
     'settings.setDefaultModel': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
+    'settings.setModelImageSupport': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
     'settings.refreshModels': vi.fn(() => Promise.resolve({ custom: [] })),
     on: vi.fn(() => () => {}),
     dispose: vi.fn(),
@@ -110,6 +112,25 @@ describe('SettingsDialog', () => {
     await user.selectOptions(screen.getByLabelText('Модель по умолчанию'), 'qwen-big');
     await waitFor(() => {
       expect(backend['settings.setDefaultModel']).toHaveBeenCalledWith({ model: 'qwen-big' });
+    });
+  });
+
+  it('marks the selected custom model as accepting images (X25)', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    await user.type(await screen.findByLabelText('Base URL'), 'http://127.0.0.1:8080/v1');
+    await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
+    const checkbox = await screen.findByRole('checkbox', { name: 'Модель понимает картинки' });
+    expect((checkbox as HTMLInputElement).checked).toBe(false);
+    await user.click(checkbox);
+
+    await waitFor(() => {
+      expect(backend['settings.setModelImageSupport']).toHaveBeenCalledWith({
+        model: 'qwen-local',
+        supported: true,
+      });
     });
   });
 

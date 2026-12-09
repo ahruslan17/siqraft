@@ -88,7 +88,7 @@ describe('SettingsService', () => {
     const service = serviceFor(await tempRoot(), await catalogue()).service;
     expect(await service.get()).toEqual({
       opencode: { enabled: false, hasKey: false, persisted: false },
-      custom: { models: [], hasKey: false, persisted: false },
+      custom: { models: [], imageModels: [], hasKey: false, persisted: false },
       storage: 'memory',
       agent: {},
       websearch: { enabled: true },
@@ -111,6 +111,7 @@ describe('SettingsService', () => {
       baseURL: `${server.url}/v1`,
       models: ['m1', 'm2'],
       selectedModel: 'm1',
+      imageModels: [],
       hasKey: true,
       persisted: false,
     });
@@ -247,6 +248,26 @@ describe('SettingsService', () => {
     await expect(service.setDefaultModel({ model: 'missing' })).rejects.toMatchObject({
       code: 'settings.modelNotFound',
     });
+  });
+
+  it('remembers which custom models understand images across a restart (X25)', async () => {
+    const dataDir = await tempRoot();
+    const server = await catalogue({ customModels: ['m1', 'm2'] });
+    const { service } = serviceFor(dataDir, server);
+    await service.setCustom({ baseURL: server.url, apiKey: 'k' });
+
+    const updated = await service.setModelImageSupport({ model: 'm2', supported: true });
+    expect(updated.settings.custom.imageModels).toEqual(['m2']);
+
+    const restarted = serviceFor(dataDir, server).service;
+    expect((await restarted.get()).custom.imageModels).toEqual(['m2']);
+
+    const off = await restarted.setModelImageSupport({ model: 'm2', supported: false });
+    expect(off.settings.custom.imageModels).toEqual([]);
+
+    await expect(
+      restarted.setModelImageSupport({ model: 'missing', supported: true }),
+    ).rejects.toMatchObject({ code: 'settings.modelNotFound' });
   });
 
   it('refreshes custom models and keeps the selection when it still exists', async () => {

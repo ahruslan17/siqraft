@@ -23,6 +23,7 @@ const custom = {
   baseURL: 'https://llm.example/v1',
   models: ['alpha', 'beta'],
   selectedModel: 'beta',
+  imageModels: ['beta'],
 };
 
 describe('buildOpencodeConfig', () => {
@@ -66,7 +67,7 @@ describe('buildOpencodeConfig', () => {
         settings: { baseURL: custom.baseURL },
         models: {
           alpha: { capabilities: { tools: true, input: ['text'], output: ['text'] } },
-          beta: { capabilities: { tools: true, input: ['text'], output: ['text'] } },
+          beta: { capabilities: { tools: true, input: ['text', 'image'], output: ['text'] } },
         },
       },
     });
@@ -75,6 +76,18 @@ describe('buildOpencodeConfig', () => {
     expect(text).not.toContain('sk-should-not-be-written');
     expect(text).not.toContain('providerApiKey');
     expect(text).not.toContain('opencodeApiKey');
+  });
+
+  it('keeps images off for custom models without the flag', () => {
+    const config = buildOpencodeConfig({
+      custom: { baseURL: 'https://llm.example/v1', models: ['plain'] },
+      websearch: { enabled: false },
+    });
+    const json = JSON.stringify(config);
+    expect(json).toContain(
+      '"plain":{"capabilities":{"tools":true,"input":["text"],"output":["text"]}}',
+    );
+    expect(json).not.toContain('"image"');
   });
 
   it('turns web search off and omits the provider without settings', () => {

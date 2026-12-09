@@ -309,6 +309,10 @@ export class InProcessBackend implements UiBackend {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 
+  async 'settings.setModelImageSupport'(): Promise<MethodResult<'settings.setModelImageSupport'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
   async 'settings.setWebsearch'(): Promise<MethodResult<'settings.setWebsearch'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }

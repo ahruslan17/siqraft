@@ -7,6 +7,8 @@ export interface CustomProviderSettings {
   readonly baseURL: string;
   readonly models: readonly string[];
   readonly selectedModel?: string;
+  /** X25: models the owner marked as accepting images; off by default. */
+  readonly imageModels: readonly string[];
 }
 
 export interface WebsearchSettings {

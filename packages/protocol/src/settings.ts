@@ -30,6 +30,7 @@ export type SettingsMethodName =
   | 'settings.setOpenCode'
   | 'settings.setCustom'
   | 'settings.setDefaultModel'
+  | 'settings.setModelImageSupport'
   | 'settings.setWebsearch'
   | 'settings.setAutosave'
   | 'settings.refreshModels';
@@ -48,6 +49,11 @@ export const SettingsViewSchema = z.strictObject({
     baseURL: z.string().optional(),
     models: z.array(z.string()),
     selectedModel: z.string().optional(),
+    /**
+     * X25: models the owner marked as accepting images. The agent config
+     * announces `input: ["text","image"]` only for them; empty by default.
+     */
+    imageModels: z.array(z.string()),
     hasKey: z.boolean(),
     persisted: z.boolean(),
   }),

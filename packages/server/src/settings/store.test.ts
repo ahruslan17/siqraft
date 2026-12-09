@@ -38,6 +38,7 @@ describe('SettingsStore', () => {
         baseURL: 'http://127.0.0.1:8080/v1',
         models: ['a', 'b'],
         selectedModel: 'b',
+        imageModels: ['b'],
       },
       agent: { selectedModel: 'opencode-go/kimi-k3' },
       websearch: { enabled: false },
@@ -53,6 +54,7 @@ describe('SettingsStore', () => {
         baseURL: 'http://127.0.0.1:8080/v1',
         models: ['a', 'b'],
         selectedModel: 'b',
+        imageModels: ['b'],
       },
       agent: { selectedModel: 'opencode-go/kimi-k3' },
       websearch: { enabled: false },
@@ -61,6 +63,36 @@ describe('SettingsStore', () => {
 
     const entries = await readdir(join(dataDir, 'agent'));
     expect(entries).toEqual(['settings.json']);
+  });
+
+  it('keeps image support off for legacy settings and drops unknown models', async () => {
+    const dataDir = await tempRoot();
+    const store = new SettingsStore({ dataDir });
+    await mkdir(join(dataDir, 'agent'), { recursive: true });
+
+    await writeFile(
+      store.file,
+      JSON.stringify({
+        custom: { baseURL: 'http://127.0.0.1:8080/v1', models: ['a', 'b'] },
+        websearch: { enabled: true },
+      }),
+      'utf8',
+    );
+    expect((await store.load()).custom?.imageModels).toEqual([]);
+
+    await writeFile(
+      store.file,
+      JSON.stringify({
+        custom: {
+          baseURL: 'http://127.0.0.1:8080/v1',
+          models: ['a', 'b'],
+          imageModels: ['b', 'gone', 42],
+        },
+        websearch: { enabled: true },
+      }),
+      'utf8',
+    );
+    expect((await store.load()).custom?.imageModels).toEqual(['b']);
   });
 
   it('falls back to defaults when the file is not JSON', async () => {

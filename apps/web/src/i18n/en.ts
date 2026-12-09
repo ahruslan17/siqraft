@@ -299,6 +299,13 @@ export const en: Record<MessageKey, string> = {
   chatAttachGifTooLarge: 'GIF is not re-encoded, and {name} is over 1 MiB. Make it smaller.',
   chatImageUnsupported: 'This agent does not accept images.',
   chatAttachmentRejected: 'The server rejected the attachment',
+  chatImageModelOff:
+    'The selected model does not understand images. Turn on "The model understands images" in the settings or remove the attachments.',
+  chatImageHostedWarning: 'The model may not understand images. Send with attachments?',
+  chatImageWarningRemove: 'Remove',
+  chatImageWarningSend: 'Send anyway',
+  chatImageProviderRejected:
+    'The provider rejected the image: the model seems unable to read images. Turn on the checkbox in the settings or remove the attachment.',
 
   settingsOpen: 'Model connection',
   settingsTitle: 'Model connection',
@@ -319,6 +326,9 @@ export const en: Record<MessageKey, string> = {
   settingsCustomKeyOptional: 'Can stay empty — for local servers',
   settingsCheckSave: 'Check and save',
   settingsDefaultModel: 'Default model',
+  settingsImageSupport: 'The model understands images',
+  settingsImageSupportHint:
+    'Turn it on only if the model accepts images. Otherwise the agent cannot send pictures.',
   settingsWebsearch: 'Web search',
   settingsWebsearchHint: 'Search queries go to an external service (Exa).',
   settingsAutosave: 'Autosave',

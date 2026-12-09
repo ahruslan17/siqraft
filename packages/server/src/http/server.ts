@@ -142,6 +142,7 @@ async function agentSettings(
             ...(settings.custom.selectedModel === undefined
               ? {}
               : { selectedModel: settings.custom.selectedModel }),
+            imageModels: [...settings.custom.imageModels],
           },
         }),
     websearch: { enabled: settings.websearch.enabled },
