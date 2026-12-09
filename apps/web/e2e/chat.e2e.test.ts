@@ -39,6 +39,23 @@ const SCENARIO = [
   'end end_turn',
 ];
 
+const LONG_LINE =
+  'Объясняю шаг за шагом: структура пакета, темы, вопросы и цены остаются на месте.';
+
+/**
+ * X17: a long answer streamed in many chunks with short pauses, so the spec can
+ * check the feed while the text is still arriving.
+ */
+const SCROLL_SCENARIO = [
+  'say Начинаю длинный ответ.\n\n',
+  ...Array.from({ length: 40 }, (_, index) => [
+    `say Строка ${String(index + 1)}. ${LONG_LINE}\n\n`,
+    'sleep 15',
+  ]).flat(),
+  'say Конец ответа.',
+  'end end_turn',
+];
+
 const PERMISSION_SCENARIO = [
   'say Сейчас посмотрю пакет и добавлю вопрос.',
   `plan ${JSON.stringify([
@@ -242,4 +259,58 @@ test('permission dialog, light theme', async ({ page }) => {
   await stopServer();
   baseUrl = await startServer(PERMISSION_SCENARIO, 'a06');
   await runPermission(page, 'light');
+});
+
+test('feed stays pinned while streaming and keeps its place after a tree click', async ({
+  page,
+}) => {
+  await stopServer();
+  baseUrl = await startServer(SCROLL_SCENARIO, 'x17-scroll');
+
+  await prepare(page, 'light');
+  await page.goto(baseUrl);
+  await expect(page.getByTestId('editor-pane')).toBeVisible();
+  await expect(page.getByTestId('chat-model')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Новый чат' }).click();
+
+  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  await expect(composer).toBeEnabled();
+  await composer.fill('Расскажи подробно');
+  await composer.press('Enter');
+
+  const messages = page.getByTestId('chat-messages');
+  const gap = (): Promise<number> =>
+    messages.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+
+  // While the answer streams, the feed grows but stays at the bottom.
+  await expect
+    .poll(() => messages.evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBeGreaterThan(400);
+  expect(await gap()).toBeLessThanOrEqual(2);
+
+  await expect(page.getByText('Конец ответа.')).toBeVisible();
+  expect(await gap()).toBeLessThanOrEqual(2);
+  await expect(page.getByTestId('chat-jump-bottom')).toHaveCount(0);
+
+  // Scrolling up holds the position and offers the jump button.
+  await messages.evaluate((element) => {
+    element.scrollTo({ top: 0 });
+  });
+  const jump = page.getByTestId('chat-jump-bottom');
+  await expect(jump).toBeVisible();
+  await expect(jump).toContainText('Новые сообщения');
+  const readingTop = await messages.evaluate((element) => element.scrollTop);
+  expect(readingTop).toBe(0);
+
+  // Choosing a node in the tree must not reset the chat scroll.
+  await page.getByTestId('tree-question-r1.t1.q3').click();
+  await expect(page.getByTestId('editor-pane')).toBeVisible();
+  expect(await messages.evaluate((element) => element.scrollTop)).toBe(readingTop);
+  await expect(jump).toBeVisible();
+
+  // The button returns to the newest message and hides itself.
+  await jump.click();
+  await expect.poll(() => gap()).toBeLessThanOrEqual(2);
+  await expect(jump).toHaveCount(0);
 });
