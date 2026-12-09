@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { bridgeEndpoint } from './endpoint.js';
@@ -13,11 +15,13 @@ describe('bridgeEndpoint', () => {
   });
 
   it.each(['linux', 'darwin'] as const)('creates a Unix socket under run on %s', (platform) => {
-    const endpoint = bridgeEndpoint('/home/me/.local/share/siqraft', platform);
+    const dataDir = '/home/me/.local/share/siqraft';
+    const endpoint = bridgeEndpoint(dataDir, platform);
 
     expect(endpoint.namedPipe).toBe(false);
     expect(endpoint.path).toMatch(/[\\/]run[\\/]mcp-[0-9a-f]{16}\.sock$/u);
-    expect(endpoint.path.startsWith('/home/me/.local/share/siqraft')).toBe(true);
+    // `join` keeps the host separator, so the prefix check holds on Windows too.
+    expect(endpoint.path.startsWith(join(dataDir, 'run'))).toBe(true);
   });
 
   it('uses a different suffix for every call', () => {

@@ -29,8 +29,8 @@ const SCENARIO = [
     { content: 'Добавить вопрос про Прагу', priority: 'medium', status: 'in_progress' },
     { content: 'Проверить результат', priority: 'low', status: 'pending' },
   ])}`,
-  `tool op_question_add ${JSON.stringify({
-    theme: { path: 'r1.t1' },
+  `tool question_add ${JSON.stringify({
+    theme: 'r1.t1',
     price: 600,
     text: 'Какой пражский мост украшают тридцать статуй?',
     answers: ['Карлов мост'],
@@ -58,8 +58,8 @@ const PERMISSION_SCENARIO = [
       },
     ],
   })}`,
-  `tool op_question_add ${JSON.stringify({
-    theme: { path: 'r1.t1' },
+  `tool question_add ${JSON.stringify({
+    theme: 'r1.t1',
     price: 600,
     text: 'Какой пражский мост украшают тридцать статуй?',
     answers: ['Карлов мост'],
@@ -172,7 +172,7 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await composer.press('Enter');
 
   await expect(page.getByText('План агента')).toBeVisible();
-  await expect(page.getByText('question.add', { exact: true })).toBeVisible();
+  await expect(page.getByText('Добавил вопрос', { exact: true })).toBeVisible();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
@@ -205,7 +205,7 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
 
   await page.getByRole('button', { name: 'Разрешить один раз' }).click();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
-  await expect(page.getByText('question.add', { exact: true })).toBeVisible();
+  await expect(page.getByText('Добавил вопрос', { exact: true })).toBeVisible();
 }
 
 async function stopServer(): Promise<void> {

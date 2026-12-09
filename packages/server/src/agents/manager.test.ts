@@ -1,6 +1,6 @@
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { SpawnOptions } from 'node:child_process';
@@ -444,7 +444,13 @@ describe('AgentManager', () => {
     expect(call?.args).toEqual(['--experimental-strip-types', AGENT]);
     expect(call?.options.cwd).toBe(join(harness.dataDir, 'sessions', sessionId));
     expect(call?.args.some((argument) => argument.endsWith('.siq'))).toBe(false);
-    expect(envValue(call?.options.env, 'PATH')).toBe('/usr/bin:/bin');
+    // The manager builds the child PATH for the current host; mirror that rule.
+    const systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows';
+    const expectedPath =
+      process.platform === 'win32'
+        ? `${win32.join(systemRoot, 'System32')};${systemRoot}`
+        : '/usr/bin:/bin';
+    expect(envValue(call?.options.env, 'PATH')).toBe(expectedPath);
     expect(envValue(call?.options.env, 'HOME')).toBe(join(harness.dataDir, 'agent', 'home'));
 
     const sessionDir = await stat(join(harness.dataDir, 'sessions', sessionId));

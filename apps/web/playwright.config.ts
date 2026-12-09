@@ -37,7 +37,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run preview',
+    // Bind IPv4 explicitly: `vite preview` listens on `localhost`, which can be
+    // IPv6-only on CI, while Playwright probes the IPv4 URL below.
+    command: `npm run preview -- --host 127.0.0.1 --port ${String(PORT)}`,
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: false,
     timeout: 60_000,

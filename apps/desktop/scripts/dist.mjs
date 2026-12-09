@@ -29,10 +29,13 @@ if (typeof electronVersion !== 'string') {
   throw new Error('package.json devDependencies.electron is required for packaging');
 }
 
-const builder = join(REPO_ROOT, 'node_modules', '.bin', 'electron-builder');
+// Run the JS entry through node instead of the `.bin` shim: on Windows the
+// shim is `electron-builder.cmd`, which CreateProcess cannot execute directly.
+const builder = join(REPO_ROOT, 'node_modules', 'electron-builder', 'cli.js');
 const result = spawnSync(
-  builder,
+  process.execPath,
   [
+    builder,
     target,
     '--config',
     join(APP_ROOT, 'electron-builder.yml'),

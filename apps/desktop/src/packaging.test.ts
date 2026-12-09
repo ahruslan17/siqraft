@@ -7,7 +7,9 @@ import { opencodeBinaryPath, packagedCli, windowIconPath } from './packaging.js'
 describe('packagedCli', () => {
   it('points AgentManager at the packaged wrapper on Linux', () => {
     expect(packagedCli('/opt/Siqraft/resources', 'linux')).toEqual({
-      cliMain: '/opt/Siqraft/resources/bin/siqraft',
+      // Build the expected path with the host separator: the implementation uses
+      // `join`, which yields `\` on Windows even for POSIX-style inputs.
+      cliMain: join('/opt/Siqraft/resources', 'bin', 'siqraft'),
       nodeCommand: '/bin/sh',
       cliArgs: [],
     });
@@ -44,7 +46,7 @@ describe('opencodeBinaryPath', () => {
         arch: 'x64',
         isPackaged: true,
       }),
-    ).toBe('/opt/Siqraft/resources/opencode/opencode');
+    ).toBe(join('/opt/Siqraft/resources', 'opencode', 'opencode'));
   });
 
   it('keeps the .exe name for packaged Windows', () => {
@@ -73,7 +75,7 @@ describe('opencodeBinaryPath', () => {
         isPackaged: false,
         appRoot: '/repo/apps/desktop',
       }),
-    ).toBe('/repo/apps/desktop/build/opencode/linux-x64/opencode');
+    ).toBe(join('/repo/apps/desktop', 'build', 'opencode', 'linux-x64', 'opencode'));
   });
 
   it('defaults the dev app root to the directory above the compiled module', () => {
@@ -96,7 +98,7 @@ describe('windowIconPath', () => {
         resourcesPath: '/opt/Siqraft/resources',
         isPackaged: true,
       }),
-    ).toBe('/opt/Siqraft/resources/icon.png');
+    ).toBe(join('/opt/Siqraft/resources', 'icon.png'));
   });
 
   it('uses the icon rendered by `npm run icons` in a checkout', () => {
@@ -106,7 +108,7 @@ describe('windowIconPath', () => {
         isPackaged: false,
         appRoot: '/repo/apps/desktop',
       }),
-    ).toBe('/repo/apps/desktop/build/icons/128x128.png');
+    ).toBe(join('/repo/apps/desktop', 'build', 'icons', '128x128.png'));
   });
 
   it('defaults the dev app root to the directory above the compiled module', () => {

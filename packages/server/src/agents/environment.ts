@@ -63,6 +63,18 @@ export function buildAgentEnvironment(options: AgentEnvironmentOptions): NodeJS.
   return {
     PATH: minimalPath(platform, options.hostEnv ?? process.env),
     HOME: dirs.home,
+    // Windows tools resolve the home and temp directories from these variables,
+    // not from HOME/XDG/TMPDIR. Without them OpenCode falls back to the real
+    // user profile and writes outside <dataDir>/agent (INV-H2).
+    ...(platform === 'win32'
+      ? {
+          USERPROFILE: dirs.home,
+          APPDATA: dirs.config,
+          LOCALAPPDATA: dirs.data,
+          TEMP: dirs.tmp,
+          TMP: dirs.tmp,
+        }
+      : {}),
     XDG_CONFIG_HOME: dirs.config,
     XDG_DATA_HOME: dirs.data,
     XDG_CACHE_HOME: dirs.cache,
