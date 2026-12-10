@@ -30,6 +30,11 @@ export {
 } from './service.js';
 export { SETTINGS_DIR, SETTINGS_FILE, SettingsStore, type SettingsStoreOptions } from './store.js';
 export {
+  CREDIT_OPTOUT_FILE,
+  CreditOptOutStore,
+  type CreditOptOutStoreOptions,
+} from './credit-optout.js';
+export {
   DEFAULT_SETTINGS,
   SettingsError,
   type AgentModelSettings,

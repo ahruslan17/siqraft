@@ -58,7 +58,7 @@ export const AgentPromptContextSchema = z.strictObject({
  */
 export const METHODS = {
   'doc.new': {
-    params: z.strictObject({ name: z.string().optional() }),
+    params: z.strictObject({ name: z.string().optional(), language: z.string().optional() }),
     result: OpenedDocumentSchema,
   },
   'doc.open': {
@@ -218,6 +218,11 @@ export const METHODS = {
     result: z.strictObject({ settings: SettingsViewSchema }),
   },
   'settings.setAutosave': {
+    params: z.strictObject({ enabled: z.boolean() }),
+    result: z.strictObject({ settings: SettingsViewSchema }),
+  },
+  /** R-CREDIT-4: global «add the Siqraft credit to packages» switch. */
+  'settings.setCredit': {
     params: z.strictObject({ enabled: z.boolean() }),
     result: z.strictObject({ settings: SettingsViewSchema }),
   },

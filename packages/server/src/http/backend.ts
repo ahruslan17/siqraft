@@ -158,7 +158,7 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
 
   return {
     'doc.new': (params) => {
-      const handle = service.newDoc(params.name ?? '');
+      const handle = service.newDoc(params.name ?? '', params.language ?? '');
       return { docId: handle.id, snapshot: toSnapshot(handle) };
     },
 
@@ -311,6 +311,7 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
     'settings.setModelImageSupport': () => notAvailable(),
     'settings.setWebsearch': () => notAvailable(),
     'settings.setAutosave': () => notAvailable(),
+    'settings.setCredit': () => notAvailable(),
     'settings.refreshModels': () => notAvailable(),
   };
 }

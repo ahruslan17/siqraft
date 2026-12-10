@@ -26,7 +26,7 @@ const settingsView = {
   storage: 'memory',
   agent: { selectedModel: 'test-model' },
   websearch: { enabled: true },
-  editor: { autosave: true },
+  editor: { autosave: true, credit: true },
 };
 
 const validCases: Record<MethodName, Case> = {
@@ -142,6 +142,10 @@ const validCases: Record<MethodName, Case> = {
     params: { enabled: false },
     result: { settings: settingsView },
   },
+  'settings.setCredit': {
+    params: { enabled: false },
+    result: { settings: settingsView },
+  },
   'settings.setDefaultModel': {
     params: { model: 'test-model' },
     result: { settings: settingsView },
@@ -223,6 +227,7 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   ],
   'settings.setWebsearch': [{ enabled: 'yes' }],
   'settings.setAutosave': [{ enabled: 'yes' }],
+  'settings.setCredit': [{ enabled: 'yes' }],
   'settings.setDefaultModel': [{ model: '' }, { extra: true }],
   'settings.setModelImageSupport': [{ model: '', supported: true }, { model: 'a' }],
   'settings.refreshModels': [{ extra: true }],

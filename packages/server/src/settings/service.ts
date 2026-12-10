@@ -22,6 +22,11 @@ export interface SettingsServiceOptions {
    * picks the new value without re-reading the file on every operation.
    */
   readonly onAutosaveChanged?: (enabled: boolean) => void;
+  /**
+   * R-CREDIT-4: called after the global credit setting is written, so the
+   * document service picks the new value without re-reading the file.
+   */
+  readonly onCreditChanged?: (enabled: boolean) => void;
 }
 
 export interface SetOpenCodeResult {
@@ -77,7 +82,7 @@ function buildView(
         : { selectedModel: settings.agent.selectedModel }),
     },
     websearch: { enabled: settings.websearch.enabled },
-    editor: { autosave: settings.editor.autosave },
+    editor: { autosave: settings.editor.autosave, credit: settings.editor.credit },
   };
 }
 
@@ -117,12 +122,14 @@ export class SettingsService {
   private readonly secrets: SecretStore;
   private readonly http: ModelCheckOptions;
   private readonly onAutosaveChanged: ((enabled: boolean) => void) | undefined;
+  private readonly onCreditChanged: ((enabled: boolean) => void) | undefined;
 
   constructor(options: SettingsServiceOptions) {
     this.store = options.store ?? new SettingsStore({ dataDir: options.dataDir });
     this.secrets = options.secrets;
     this.http = options.http ?? {};
     this.onAutosaveChanged = options.onAutosaveChanged;
+    this.onCreditChanged = options.onCreditChanged;
   }
 
   async get(): Promise<SettingsView> {
@@ -188,8 +195,22 @@ export class SettingsService {
   /** X21: writes the autosave switch and tells the document service about it. */
   async setAutosave(input: { readonly enabled: boolean }): Promise<SetWebsearchResult> {
     const current = await this.store.load();
-    await this.store.save({ ...current, editor: { autosave: input.enabled } });
+    await this.store.save({
+      ...current,
+      editor: { ...current.editor, autosave: input.enabled },
+    });
     this.onAutosaveChanged?.(input.enabled);
+    return { settings: await this.get() };
+  }
+
+  /**
+   * R-CREDIT-4: the global credit switch. Off means nothing is added
+   * automatically, including to new packages; the package checkbox still works.
+   */
+  async setCredit(input: { readonly enabled: boolean }): Promise<SetWebsearchResult> {
+    const current = await this.store.load();
+    await this.store.save({ ...current, editor: { ...current.editor, credit: input.enabled } });
+    this.onCreditChanged?.(input.enabled);
     return { settings: await this.get() };
   }
 

@@ -92,7 +92,7 @@ describe('SettingsService', () => {
       storage: 'memory',
       agent: {},
       websearch: { enabled: true },
-      editor: { autosave: true },
+      editor: { autosave: true, credit: true },
     });
   });
 
@@ -214,12 +214,38 @@ describe('SettingsService', () => {
     });
 
     const off = await service.setAutosave({ enabled: false });
-    expect(off.settings.editor).toEqual({ autosave: false });
-    expect((await service.get()).editor).toEqual({ autosave: false });
+    expect(off.settings.editor).toEqual({ autosave: false, credit: true });
+    expect((await service.get()).editor).toEqual({ autosave: false, credit: true });
     expect(changes).toEqual([false]);
 
     const stored = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
     expect(stored).toContain('"autosave": false');
+  });
+
+  it('R-CREDIT-4: writes the credit switch and reports it to the document service', async () => {
+    const dataDir = await tempRoot();
+    const server = await catalogue();
+    const changes: boolean[] = [];
+    const service = new SettingsService({
+      dataDir,
+      secrets: new MemorySecretStore(),
+      http: {
+        timeoutMs: 2_000,
+        opencodeEndpoints: {
+          console: `${server.url}/inference/v1/models`,
+          go: `${server.url}/inference/go/v1/models`,
+        },
+      },
+      onCreditChanged: (enabled) => changes.push(enabled),
+    });
+
+    const off = await service.setCredit({ enabled: false });
+    expect(off.settings.editor).toEqual({ autosave: true, credit: false });
+    expect(changes).toEqual([false]);
+    expect(await service.get()).toMatchObject({ editor: { credit: false } });
+
+    const stored = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
+    expect(stored).toContain('"credit": false');
   });
 
   it('remembers the chat model across a fresh service on the same data dir (X22)', async () => {

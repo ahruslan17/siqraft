@@ -255,6 +255,12 @@ export class RemoteBackend implements UiBackend {
     return this.call('settings.setAutosave', params);
   }
 
+  async 'settings.setCredit'(
+    params: MethodParams<'settings.setCredit'>,
+  ): Promise<MethodResult<'settings.setCredit'>> {
+    return this.call('settings.setCredit', params);
+  }
+
   async 'settings.refreshModels'(
     params: MethodParams<'settings.refreshModels'>,
   ): Promise<MethodResult<'settings.refreshModels'>> {

@@ -33,6 +33,7 @@ export type SettingsMethodName =
   | 'settings.setModelImageSupport'
   | 'settings.setWebsearch'
   | 'settings.setAutosave'
+  | 'settings.setCredit'
   | 'settings.refreshModels';
 
 /**
@@ -68,8 +69,10 @@ export const SettingsViewSchema = z.strictObject({
   /**
    * X21: editor behaviour. Autosave is on by default, so a crash of the editor
    * does not lose progress; the setting lives in the server settings file.
+   * `R-CREDIT-4` adds the global credit switch: new packages get the Siqraft
+   * block and an opened package without it receives one on the first edit.
    */
-  editor: z.strictObject({ autosave: z.boolean() }),
+  editor: z.strictObject({ autosave: z.boolean(), credit: z.boolean() }),
 });
 
 export type SettingsView = z.output<typeof SettingsViewSchema>;

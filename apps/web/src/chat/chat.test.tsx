@@ -110,7 +110,7 @@ class FakeChatBackend implements ChatBackend {
       storage: 'memory',
       agent: {},
       websearch: { enabled: true },
-      editor: { autosave: true },
+      editor: { autosave: true, credit: true },
     });
   }
 
