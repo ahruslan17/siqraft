@@ -336,4 +336,43 @@ export const packageSetInfoCommand = defineCommand({
   },
 });
 
-export const packageCommandDefinitions = [packageSetCommand, packageSetInfoCommand] as const;
+const packageSetCreditParams = z.strictObject({ enabled: z.boolean() });
+
+export const packageSetCreditCommand = defineCommand({
+  name: ['package', 'set-credit'],
+  summary:
+    'Add or remove the Siqraft credit block in package comments. ' +
+    'Adding is idempotent, keeps user text and leaves a hand-edited block untouched.',
+  params: packageSetCreditParams,
+  examples: [
+    {
+      cli: 'siqraft package set-credit --enabled true --file fixtures/examples/example.siq',
+      description: 'Add the credit block to the package comment.',
+    },
+    {
+      cli: 'siqraft package set-credit --enabled false --file fixtures/examples/example.siq',
+      description: 'Remove only the exact credit block.',
+    },
+  ],
+  mutates: true,
+  cli: {
+    positionals: [],
+    options: [
+      {
+        key: 'enabled',
+        flags: '--enabled <true|false>',
+        description: 'add (true) or remove (false) the credit block',
+      },
+    ],
+  },
+  run(backendArg, params) {
+    const backend = requireBackend(backendArg);
+    return mutate(backend, [{ op: 'package.setCredit', params: { enabled: params.enabled } }]);
+  },
+});
+
+export const packageCommandDefinitions = [
+  packageSetCommand,
+  packageSetInfoCommand,
+  packageSetCreditCommand,
+] as const;

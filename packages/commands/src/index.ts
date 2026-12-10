@@ -138,7 +138,12 @@ export {
   type CommandRegistry,
   type CommandRunOptions,
 } from './registry.js';
-export { packageCommandDefinitions, packageSetCommand, packageSetInfoCommand } from './package.js';
+export {
+  packageCommandDefinitions,
+  packageSetCommand,
+  packageSetCreditCommand,
+  packageSetInfoCommand,
+} from './package.js';
 export {
   questionCommandDefinitions,
   questionSetAnswerContentCommand,
