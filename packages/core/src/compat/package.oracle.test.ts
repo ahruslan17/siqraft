@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { creditBlockFor } from '../credit.js';
 import { dumpPackage } from '../dump/index.js';
 import type { Package } from '../model/index.js';
 import { createTestPackage } from '../model/test-fixtures.js';
@@ -13,6 +14,7 @@ import {
   fs,
   nodeConsole,
   nodeProcess,
+  oracleCheck,
   oracleDump,
   oraclePlay,
   oracleSkipReason,
@@ -212,7 +214,7 @@ describe.skipIf(reason !== undefined)(
     );
 
     it(
-      'R-CREDIT-1: a package with the Siqraft credit block dumps and plays',
+      'R-CREDIT-1: a package with global authors and the Siqraft credit block dumps and plays',
       { timeout: 300_000 },
       () => {
         const dir = workDir('siqraft-credit-oracle-');
@@ -220,30 +222,63 @@ describe.skipIf(reason !== undefined)(
         try {
           for (const language of ['ru', 'en']) {
             const base = createTestPackage();
-            // Keep the credit the only thing under test: the pinned SIPackages
-            // consumes the rest of the document on a typed script step and
-            // misreads `<info>` right after a non-empty `<global>` (the known
-            // defects in oracle.test.ts), so use the final round, which has
-            // neither, and no global authors.
-            const pkg = applyOp(
-              {
-                ...base,
-                language,
-                global: { authors: [], sources: [] },
-                rounds: base.rounds.slice(1),
-              },
-              'package.setCredit',
-              { enabled: true },
-            ).pkg;
+            // The common shape of a real package: global authors, the credit
+            // block in `info.comments`, one ordinary round with typed questions
+            // and no media. Typed script steps are a separate SIPackages defect
+            // (R-ORACLE-INFO §1.2), so drop the fixture's `script`; typed
+            // question types without a script are the case under test.
+            const ordinaryRound = base.rounds.slice(0, 1).map((round) => ({
+              ...round,
+              themes: round.themes.map((theme) => ({
+                ...theme,
+                questions: theme.questions.map((question) => ({ ...question, script: null })),
+              })),
+            }));
+            const pkg = applyOp({ ...base, language, rounds: ordinaryRound }, 'package.setCredit', {
+              enabled: true,
+            }).pkg;
+
+            expect(pkg.global.authors.length).toBeGreaterThan(0);
+            expect(pkg.info.comments).toContain(creditBlockFor(language));
+            expect(pkg.rounds.map((round) => round.type)).toEqual(['standart']);
+            expect(
+              pkg.rounds[0]?.themes.flatMap((theme) =>
+                theme.questions.map((question) => question.type),
+              ),
+            ).toContain('secret');
+
             fs?.writeFileSync(file, writePackage(pkg));
 
             const coreDump = dumpPackage(pkg);
             const oracle = oracleDump(file);
             expect(dumpDifferences(coreDump, oracle), language).toEqual([]);
 
+            // SIPackages keeps both halves only because the writer puts a
+            // whitespace node between `</global>` and `<info>`
+            // (docs/research/oracle-info.md §4).
+            const dumped = JSON.parse(oracle) as {
+              package: {
+                global: { authors: readonly { id: string }[] };
+                info: { comments: string };
+              };
+            };
+            expect(
+              dumped.package.global.authors.map((author) => author.id),
+              language,
+            ).toEqual(['a1']);
+            expect(dumped.package.info.comments, language).toContain(creditBlockFor(language));
+
+            const check = oracleCheck(file);
+            expect(check.ok, `${language}: ${JSON.stringify(check.errors ?? [])}`).toBe(true);
+
             const report = oraclePlay(file);
             const detail = `${language}: ${JSON.stringify(report, null, 2)}\n`;
             expect(report.ok, detail).toBe(true);
+            // oraclePlay runs `--rules all`, i.e. the simple and classic sets.
+            expect((report.results ?? []).map((result) => result.rules)).toEqual([
+              'simple',
+              'classic',
+            ]);
             for (const result of report.results ?? []) {
               expect(result.unsupported ?? [], detail).toEqual([]);
               expect(result.missingMedia ?? [], detail).toEqual([]);

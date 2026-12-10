@@ -1,6 +1,9 @@
+import { unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import { decodeUtf8 } from '../container/utf8.js';
+import { writePackage } from '../container/index.js';
+import { decodeUtf8, encodeUtf8 } from '../container/utf8.js';
+import { dumpPackage } from '../dump/index.js';
 import type { Package } from '../model/index.js';
 import { readPackage } from './read.js';
 import { childElements, firstChild, parseXml } from './tree.js';
@@ -20,6 +23,7 @@ interface ExecOptions {
 interface FsModule {
   existsSync(path: string): boolean;
   readFileSync(path: string): Uint8Array;
+  writeFileSync(path: string, data: string | Uint8Array): void;
   readdirSync(path: string): string[];
   mkdtempSync(prefix: string): string;
   rmSync(path: string, options: { recursive: boolean; force: boolean }): void;
@@ -177,6 +181,98 @@ function describeDifference(actual: Uint8Array, expected: Uint8Array): string | 
 
 const oracle = resolveOracle();
 const fixtures = collectFixtures();
+
+/**
+ * Raw minimal `content.xml` from docs/research/oracle-info.md §1.1: `</global>`
+ * is immediately followed by `<info>`. It stays here as evidence that the
+ * defect is in SIPackages, not in siqraft: the oracle still loses `info` on
+ * this file, while our reader keeps it.
+ */
+const TIGHT_GLOBAL_INFO = `<?xml version="1.0" encoding="utf-8"?><package name="Repro" version="5" xmlns="https://github.com/VladimirKhil/SI/blob/master/assets/siq_5.xsd"><global><Authors><Author id="a1"><Name>Имя</Name></Author></Authors></global><info><authors><author>@a1</author></authors><comments>Сделано в Siqraft</comments></info><rounds><round name="R"><themes><theme name="T"><questions><question price="100"><params><param name="question" type="content"><item>Вопрос</item></param></params><right><answer>Ответ</answer></right></question></questions></theme></themes></round></rounds></package>`;
+
+interface OracleDumpShape {
+  package: {
+    global: { authors: readonly { name: string }[] };
+    info: { comments: string };
+  };
+}
+
+function runOracle(args: readonly string[]): Uint8Array {
+  if (oracle === undefined) {
+    throw new Error('Oracle is not available');
+  }
+  const child = nodeProcess?.getBuiltinModule?.('node:child_process') as
+    ChildProcessModule | undefined;
+  if (child === undefined) {
+    throw new Error('node:child_process is not available');
+  }
+  return child.execFileSync(oracle.dotnet, [oracle.dll, ...args], {
+    maxBuffer: 256 * 1024 * 1024,
+  });
+}
+
+function parseDump(bytes: Uint8Array): OracleDumpShape {
+  return JSON.parse(decodeUtf8(bytes, false)) as OracleDumpShape;
+}
+
+describe.skipIf(oracle === undefined)(
+  'SIPackages drops <info> right after </global> (R-ORACLE-INFO-FIX)',
+  () => {
+    function withWorkDir<T>(run: (dir: string) => T): T {
+      if (fs === undefined || path === undefined || os === undefined) {
+        throw new Error('Oracle is not available');
+      }
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'siqraft-global-info-'));
+      try {
+        return run(dir);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it('still misreads the raw file without a separator', () => {
+      withWorkDir((dir) => {
+        if (fs === undefined || path === undefined) {
+          throw new Error('Oracle is not available');
+        }
+        const tight = path.join(dir, 'tight.siq');
+        fs.writeFileSync(tight, zipSync({ 'content.xml': encodeUtf8(TIGHT_GLOBAL_INFO) }));
+
+        const ours = readPackage(fs.readFileSync(tight)).package;
+        expect(ours.global.authors.map((author) => author.name)).toEqual(['Имя']);
+        expect(ours.info.comments).toBe('Сделано в Siqraft');
+
+        const dumped = parseDump(runOracle(['dump', tight]));
+        // Defect present at the pin: `info` is dropped, so the credit block and
+        // the `info` author reference are invisible to SIGame and SIQuester.
+        expect(dumped.package.global.authors).toHaveLength(1);
+        expect(dumped.package.info.comments).toBe('');
+      });
+    });
+
+    it('keeps <info> when the writer puts a separator before it', () => {
+      withWorkDir((dir) => {
+        if (fs === undefined || path === undefined) {
+          throw new Error('Oracle is not available');
+        }
+        const source = zipSync({ 'content.xml': encodeUtf8(TIGHT_GLOBAL_INFO) });
+        const pkg = readPackage(source).package;
+        const fixed = path.join(dir, 'fixed.siq');
+        const written = writePackage(pkg);
+        fs.writeFileSync(fixed, written);
+
+        const contentXml = decodeUtf8(unzipSync(written)['content.xml'] ?? new Uint8Array(), false);
+        expect(contentXml).toContain('</global>\r\n<info>');
+        expect(parseDump(runOracle(['dump', fixed])).package.info.comments).toBe(
+          'Сделано в Siqraft',
+        );
+        expect(JSON.parse(dumpPackage(pkg)) as OracleDumpShape).toEqual(
+          parseDump(runOracle(['dump', fixed])),
+        );
+      });
+    });
+  },
+);
 
 describe.skipIf(oracle === undefined)('writeContentXml vs oracle', () => {
   for (const fixture of fixtures) {
