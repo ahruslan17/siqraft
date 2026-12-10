@@ -354,8 +354,20 @@ export class DocumentService {
       // its own journal entry before the first edit of an opened package.
       await this.prepareCredit(state, call, meta);
       const before = state.doc.entries().length;
+      const commentsBefore = state.doc.pkg.info.comments;
       const result = state.doc.apply(call, meta);
       this.recordEntries(state, before);
+      // R-CREDIT-4: deleting the exact block by hand (in the comment field,
+      // not through `package.setCredit`) is an opt-out too. Otherwise the next
+      // edit would immediately bring the block back.
+      if (
+        this.credit !== undefined &&
+        creditCallsIn(call).length === 0 &&
+        hasCredit(commentsBefore) &&
+        !hasCredit(state.doc.pkg.info.comments)
+      ) {
+        await this.setCreditOptOut(state, true);
+      }
       state.dirty = true;
       this.requestRecoveryFlush(state);
       this.scheduleAutosave(state);
@@ -437,7 +449,11 @@ export class DocumentService {
     state: DocState,
     calls: readonly { readonly enabled: boolean }[],
   ): Promise<void> {
-    const optedOut = !calls.every((entry) => entry.enabled);
+    await this.setCreditOptOut(state, !calls.every((entry) => entry.enabled));
+  }
+
+  /** Stores the opt-out for this package, in memory when it has no key. */
+  private async setCreditOptOut(state: DocState, optedOut: boolean): Promise<void> {
     state.creditOptOut = optedOut;
     const key = this.creditKey(state);
     const optOut = this.credit?.optOut;

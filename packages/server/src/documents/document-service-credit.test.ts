@@ -247,6 +247,56 @@ describe('DocumentService R-CREDIT-4', () => {
     expect(handle.doc.pkg.info.comments).toBe(edited);
   });
 
+  it('treats deleting the exact block by hand as an opt-out', async () => {
+    const dir = await tempRoot();
+    const file = join(dir, 'removed.siq');
+    await writePackage(file, { packageId: 'pkg-hand', comments: CREDIT_BLOCK_EN });
+    const first = serviceFor(dir);
+    const { handle } = await first.service.open(file);
+
+    // The comment field sends `package.setInfo`, not `package.setCredit`.
+    await first.service.apply(
+      handle.id,
+      { op: 'package.setInfo', params: { comments: 'Только мой текст' } },
+      { author: 'user' },
+    );
+    expect(handle.doc.pkg.info.comments).toBe('Только мой текст');
+    expect(await first.optOut.has('id:pkg-hand')).toBe(true);
+    await first.service.save(handle.id, { force: true });
+
+    // Reopen and edit: the block must not come back on its own.
+    const second = serviceFor(dir);
+    const reopened = await second.service.open(file);
+    await second.service.apply(
+      reopened.handle.id,
+      { op: 'round.add', params: { name: 'R1' } },
+      { author: 'user' },
+    );
+    expect(reopened.handle.doc.pkg.info.comments).toBe('Только мой текст');
+  });
+
+  it('does not treat undoing the automatic block as an opt-out', async () => {
+    const dir = await tempRoot();
+    const file = join(dir, 'undo-credit.siq');
+    await writePackage(file, { packageId: 'pkg-undo' });
+    const { service, optOut } = serviceFor(dir);
+    const { handle } = await service.open(file);
+
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    expect(handle.doc.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+
+    // Undo the edit, then the automatic block itself: no opt-out is stored.
+    await service.undo(handle.id);
+    expect(handle.doc.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+    await service.undo(handle.id);
+    expect(handle.doc.pkg.info.comments).toBe('');
+    expect(await optOut.has('id:pkg-undo')).toBe(false);
+
+    // The next edit adds the block again.
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R2' } }, { author: 'user' });
+    expect(handle.doc.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+  });
+
   it('keeps the creation language and credit choice across recovery', async () => {
     const dir = await tempRoot();
     const { service } = serviceFor(dir);
