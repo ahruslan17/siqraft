@@ -29,6 +29,17 @@
   её движком; валидатор ловит ошибки до сохранения.
 - **Linux и Windows.** А ещё CLI и MCP-сервер, если агент живёт в терминале.
 
+## Что можно попросить агента
+
+| Юзкейс                                     | Пример запроса                                 | GIF                                              |
+| ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------ |
+| Собрать тему с нуля                        | «Сделай тему про пражское метро на 5 вопросов» | [▶ GIF](docs/media/demo.gif)                     |
+| Найти картинку к вопросу в интернете       | «Найди картинку для вопроса про Карлов мост»   | [▶ GIF](docs/media/usecases/question-image.gif)  |
+| Дописать к ответам комментарии со справкой | «Добавь к ответам историческую справку»        | [▶ GIF](docs/media/usecases/answer-comments.gif) |
+| Найти картинки для ответов                 | «Подбери картинки к ответам темы»              | [▶ GIF](docs/media/usecases/answer-images.gif)   |
+| Проверить факты                            | «Проверь, всё ли в теме верно»                 | —                                                |
+| Найти дубли                                | «Найди дубли в пакете»                         | —                                                |
+
 ## Как начать
 
 1. Скачайте `.deb`, AppImage или установщик для Windows со страницы
@@ -75,6 +86,17 @@ Siqraft бесплатный и с открытым кодом, я развив�
 - **SIGame-compatible.** The format is checked against SIGame's reference library and played
   through its engine; the validator catches mistakes before you save.
 - **Linux and Windows.** Plus a CLI and an MCP server when your agent lives in a terminal.
+
+### What you can ask the agent
+
+| Use case                            | Example request                                     | GIF                                              |
+| ----------------------------------- | --------------------------------------------------- | ------------------------------------------------ |
+| Build a theme from scratch          | “Make a five-question theme about the Prague metro” | [▶ GIF](docs/media/demo.gif)                     |
+| Find an image for a question online | “Find an image for the Charles Bridge question”     | [▶ GIF](docs/media/usecases/question-image.gif)  |
+| Add historical notes to answers     | “Add historical notes to the answers”               | [▶ GIF](docs/media/usecases/answer-comments.gif) |
+| Find images for answers             | “Pick images for the answers”                       | [▶ GIF](docs/media/usecases/answer-images.gif)   |
+| Check facts                         | “Check whether the theme is factually right”        | —                                                |
+| Find duplicates                     | “Find duplicates in the pack”                       | —                                                |
 
 ### Get started
 
