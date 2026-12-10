@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -92,6 +92,58 @@ describe('QuestionEditor', () => {
       expect(questionContentItems(questionOf(store))[0]?.value).toBe('Новый текст вопроса');
     });
 
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('drops an uncommitted draft when the selection moves to another question', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+    const first = questionOf(store).id;
+
+    // A second question B in the same theme.
+    await store.apply({
+      op: 'question.add',
+      params: {
+        theme: { path: 'r1.t1' },
+        price: 400,
+        text: 'Второй вопрос',
+        answers: ['Другой ответ'],
+      },
+    });
+    await waitFor(() => {
+      expect(store.getState().snapshot?.rounds[0]?.themes[0]?.questions[1]).toBeDefined();
+    });
+    const second = store.getState().snapshot?.rounds[0]?.themes[0]?.questions[1];
+    if (second === undefined) {
+      throw new Error('The second question was not created');
+    }
+    expect(store.getState().selectedId).toBe(first);
+
+    // Leave an uncommitted draft in question A and switch programmatically,
+    // without a blur: the editor must remount for B, not keep A's draft.
+    const text = screen.getByTestId<HTMLInputElement>('content-text-0');
+    await user.clear(text);
+    await user.type(text, 'Черновик вопроса A');
+    store.select(second.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId<HTMLInputElement>('content-text-0').value).toBe('Второй вопрос');
+    });
+
+    // The draft must not reach B through a later blur either.
+    fireEvent.blur(screen.getByTestId('content-text-0'));
+    await waitFor(() => {
+      const questions = store.getState().snapshot?.rounds[0]?.themes[0]?.questions ?? [];
+      const target = questions.find((question) => question.id === second.id);
+      expect(target === undefined ? undefined : questionContentItems(target)[0]?.value).toBe(
+        'Второй вопрос',
+      );
+      for (const question of questions) {
+        expect(questionContentItems(question).map((item) => item.value)).not.toContain(
+          'Черновик вопроса A',
+        );
+      }
+    });
     expect(store.getState().error).toBeNull();
   });
 

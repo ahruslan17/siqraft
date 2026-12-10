@@ -117,18 +117,24 @@ test.describe('R-CREDIT-3 credit checkbox', () => {
       // the automatic "add on first edit" path).
       await expect(credit).not.toBeChecked();
 
-      // `ru` package language makes the block the RU one.
+      // `ru` package language makes the block the RU one. R-CREDIT-4 adds it on
+      // this very first edit, so the field shows it before the user replaces it.
       const language = page.getByTestId('package-language');
       await language.fill('ru');
       await language.press('Tab');
       await expect(language).toHaveValue('ru');
 
       const comment = page.getByTestId('package-comment');
+      await expect(comment).toHaveValue(CREDIT_BLOCK_RU);
+
+      // The user replaces the whole comment: their text wins and the manual
+      // removal of the block is the opt-out (docs/research/pack-credit.md §9).
       await comment.fill('Пакет для вечерней игры.');
       await comment.press('Tab');
       await expect
         .poll(() => commentsOnDisk(packageFile), { timeout: 10_000 })
         .toBe('Пакет для вечерней игры.');
+      await expect(credit).not.toBeChecked();
 
       // A controlled checkbox flips only after the server applies the op.
       await credit.click();

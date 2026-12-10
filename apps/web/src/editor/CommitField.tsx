@@ -47,6 +47,13 @@ export function CommitField({
   const committed = useRef(value);
 
   useEffect(() => {
+    // CIFIX-0.2.4: the first edit of an opened package adds the credit block,
+    // so a `doc.changed` refresh can deliver a new value between the user's
+    // keystroke and the commit. Adopting it would discard the uncommitted
+    // draft, so user text wins until it is committed.
+    if (latest.current !== committed.current) {
+      return;
+    }
     setDraft(value);
     latest.current = value;
     committed.current = value;

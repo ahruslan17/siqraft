@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CREDIT_BLOCK_EN, CREDIT_BLOCK_RU } from '@siqraft/core';
+import {
+  CREDIT_BLOCK_EN,
+  CREDIT_BLOCK_RU,
+  createEmptyPackage,
+  createIdGenerator,
+  writePackage,
+} from '@siqraft/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { InProcessBackend } from '../backend/in-process.js';
@@ -155,6 +161,36 @@ describe('PackageEditor credit checkbox', () => {
     await waitFor(() => expect(screen.queryByTestId('package-credit-edited')).not.toBeNull());
     expect(comments()).toBe(edited);
 
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('keeps typed comment text when a refresh adds the block mid-typing', async () => {
+    const backend = new InProcessBackend();
+    const store = new BackendDocStore();
+    store.attach(backend);
+    // An imported package has no block; the first edit adds it (R-CREDIT-4).
+    const imported = createEmptyPackage(createIdGenerator(), 'Импорт');
+    await store.openBytes(writePackage(imported), 'imported.siq');
+    const pkgId = store.getState().snapshot?.id;
+    if (pkgId === undefined) {
+      throw new Error('No package');
+    }
+    expect(store.getState().snapshot?.info.comments).toBe('');
+    store.select(pkgId);
+    renderPane(store, backend);
+    await screen.findByTestId('package-editor');
+
+    const comment = screen.getByTestId<HTMLTextAreaElement>('package-comment');
+    fireEvent.change(comment, { target: { value: 'Мой комментарий' } });
+
+    // The automatic block arrives as its own op and the refreshed snapshot
+    // reaches the field before the user commits the comment.
+    await store.apply({ op: 'package.setCredit', params: { enabled: true } });
+    await waitFor(() => expect(store.getState().snapshot?.info.comments).toBe(CREDIT_BLOCK_EN));
+    expect(comment.value).toBe('Мой комментарий');
+
+    fireEvent.blur(comment);
+    await waitFor(() => expect(store.getState().snapshot?.info.comments).toBe('Мой комментарий'));
     expect(store.getState().error).toBeNull();
   });
 

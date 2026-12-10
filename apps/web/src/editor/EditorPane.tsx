@@ -63,7 +63,14 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
     if (state.snapshot === null) {
       return <NodeEditorPlaceholder node={selected} />;
     }
-    return <StructureEditor store={store} pkg={state.snapshot} selected={selected} />;
+    return (
+      <StructureEditor
+        store={store}
+        docId={state.docId ?? ''}
+        pkg={state.snapshot}
+        selected={selected}
+      />
+    );
   }
 
   const question =
@@ -87,6 +94,7 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
   return (
     <div className={styles.pane}>
       <QuestionEditor
+        key={question.id}
         question={question}
         breadcrumb={questionBreadcrumb(context)}
         issues={issues}
