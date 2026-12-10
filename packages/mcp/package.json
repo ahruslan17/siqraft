@@ -1,6 +1,6 @@
 {
   "name": "@siqraft/mcp",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
-    "@siqraft/commands": "0.2.3",
-    "@siqraft/core": "0.2.3",
+    "@siqraft/commands": "0.2.4",
+    "@siqraft/core": "0.2.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
