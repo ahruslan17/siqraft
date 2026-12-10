@@ -114,6 +114,76 @@ async function openPackageProperties(page: Page, url: string): Promise<void> {
   await expect(page.getByTestId('package-editor')).toBeVisible();
 }
 
+/**
+ * CIFIX-0.2.4: delays the server's `doc.snapshot` replies so the model refresh
+ * from the automatic credit op reaches the comment field while the user is
+ * still typing. Without it the race is invisible on a fast machine; with it the
+ * "user text is never lost" rule is reproducible.
+ */
+async function gateSnapshotReplies(page: Page): Promise<{
+  hold(): void;
+  release(): void;
+  stop(): void;
+}> {
+  const snapshotIds = new Set<number>();
+  const held: string[] = [];
+  let holding = false;
+  let sendToPage: ((message: string) => void) | null = null;
+
+  await page.routeWebSocket(/\/ws$/u, (ws) => {
+    const server = ws.connectToServer();
+    sendToPage = (message) => {
+      ws.send(message);
+    };
+    ws.onMessage((message) => {
+      const raw = message.toString();
+      try {
+        const parsed = JSON.parse(raw) as { id?: unknown; method?: unknown };
+        if (parsed.method === 'doc.snapshot' && typeof parsed.id === 'number') {
+          snapshotIds.add(parsed.id);
+        }
+      } catch {
+        // Not JSON-RPC; relay it untouched.
+      }
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      const raw = message.toString();
+      let isSnapshotReply = false;
+      try {
+        const parsed = JSON.parse(raw) as { id?: unknown };
+        if (typeof parsed.id === 'number' && snapshotIds.delete(parsed.id)) {
+          isSnapshotReply = true;
+        }
+      } catch {
+        // Not JSON-RPC; relay it untouched.
+      }
+      if (holding && isSnapshotReply) {
+        held.push(raw);
+        return;
+      }
+      ws.send(raw);
+    });
+  });
+
+  return {
+    hold: () => {
+      holding = true;
+    },
+    release: () => {
+      holding = false;
+      for (const message of held.splice(0)) {
+        sendToPage?.(message);
+      }
+    },
+    stop: () => {
+      holding = false;
+      held.length = 0;
+      sendToPage = null;
+    },
+  };
+}
+
 test.describe('R-CREDIT-4 global credit setting', () => {
   test.setTimeout(180_000);
 
@@ -205,6 +275,74 @@ test.describe('R-CREDIT-4 global credit setting', () => {
         .poll(() => commentsOnDisk(packageFile), { timeout: 10_000 })
         .toBe(CREDIT_BLOCK_EN);
     } finally {
+      await server.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a typed comment that removes the automatic block stays and survives a restart', async ({
+    page,
+  }) => {
+    const dir = await mkdtemp(join(tmpdir(), 'siqraft-credit4-'));
+    const packageFile = join(dir, 'prague.siq');
+    await writeFile(packageFile, demoPackageBytes());
+    let server = await startServer(dir, packageFile);
+    const gate = await gateSnapshotReplies(page);
+
+    try {
+      await prepare(page, 'ru');
+      await openPackageProperties(page, server.url);
+
+      // The first edit (language) adds the block. Its refresh is held back, so
+      // the new model value reaches the comment field while the user types.
+      gate.hold();
+      const language = page.getByTestId('package-language');
+      await language.fill('ru');
+      await language.press('Tab');
+      await expect
+        .poll(() => commentsOnDisk(packageFile), { timeout: 10_000 })
+        .toBe(CREDIT_BLOCK_RU);
+
+      // The user types their own comment; the held refresh lands mid-typing.
+      const comment = page.getByTestId('package-comment');
+      const own = 'Пакет для вечерней игры.';
+      await comment.click();
+      await comment.pressSequentially(own, { delay: 40 });
+      gate.release();
+
+      // The checkbox reflects the model only after the held snapshot lands, so
+      // waiting for it proves the field had to deal with the arriving value.
+      await expect(page.getByTestId('package-credit')).toBeChecked();
+      // Nothing of the typed text may be replaced by the arriving block.
+      await expect(comment).toHaveValue(own);
+      await comment.press('Tab');
+      await expect.poll(() => commentsOnDisk(packageFile), { timeout: 10_000 }).toBe(own);
+      await expect(page.getByTestId('package-credit')).not.toBeChecked();
+
+      // The next edit must not bring the block back on its own.
+      const name = page.getByTestId('package-name');
+      await name.fill('Пражский вечер');
+      await name.press('Tab');
+      await expect(page.getByTestId('package-name')).toHaveValue('Пражский вечер');
+      await page.waitForTimeout(1_200);
+      expect(await commentsOnDisk(packageFile)).toBe(own);
+
+      // Restart the server: the opt-out lives in the app data, not the `.siq`,
+      // so it must still keep the block away after reopening.
+      await server.stop();
+      server = await startServer(dir, packageFile);
+      await openPackageProperties(page, server.url);
+      await expect(page.getByTestId('package-comment')).toHaveValue(own);
+      await expect(page.getByTestId('package-credit')).not.toBeChecked();
+
+      const nameAfterRestart = page.getByTestId('package-name');
+      await nameAfterRestart.fill('Пражский вечер 2');
+      await nameAfterRestart.press('Tab');
+      await expect(page.getByTestId('package-name')).toHaveValue('Пражский вечер 2');
+      await page.waitForTimeout(1_200);
+      expect(await commentsOnDisk(packageFile)).toBe(own);
+    } finally {
+      gate.stop();
       await server.stop();
       await rm(dir, { recursive: true, force: true });
     }
