@@ -70,7 +70,7 @@ export class InProcessBackend implements UiBackend {
 
   async 'doc.new'(params: MethodParams<'doc.new'>): Promise<MethodResult<'doc.new'>> {
     const name = params.name ?? '';
-    const pkg = createEmptyPackage(emptyIdGenerator(), name);
+    const pkg = createEmptyPackage(emptyIdGenerator(), name, { credit: true });
     const docId = this.createDoc(pkg, `${name === '' ? 'untitled' : name}.siq`, undefined);
 
     return { docId, snapshot: this.snapshot(docId) };

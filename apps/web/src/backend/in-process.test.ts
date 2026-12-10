@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { CREDIT_BLOCK_EN } from '@siqraft/core';
+
 import { InProcessBackend } from './in-process.js';
 import { tokenFromHash } from './remote.js';
 
@@ -40,6 +42,14 @@ describe('InProcessBackend', () => {
     const opened = await backend['doc.new']({ name: 'Empty' });
     const issues = await backend['doc.validate']({ docId: opened.docId });
     expect(issues.map((issue) => issue.code)).toContain('package.noPlayableQuestions');
+    backend.dispose();
+  });
+
+  it('starts a new document with the credit block', async () => {
+    const backend = new InProcessBackend();
+    const opened = await backend['doc.new']({ name: 'Credit' });
+
+    expect(opened.snapshot.package.info.comments).toBe(CREDIT_BLOCK_EN);
     backend.dispose();
   });
 

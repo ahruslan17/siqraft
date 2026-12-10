@@ -132,7 +132,9 @@ class FakeBridge {
         ? `\\\\.\\pipe\\siqraft-test-${randomUUID()}`
         : join(directory, 'bridge.sock');
     if (options.document === true) {
-      const pkg = createEmptyPackage(createIdGenerator(), 'live');
+      // Mirrors `DocumentService.newDoc`: a user-created document starts with
+      // the credit block (R-CREDIT-2).
+      const pkg = createEmptyPackage(createIdGenerator(), 'live', { credit: true });
       this.doc = new Doc(pkg, coreRegistry, { newId: continuingIdGenerator(pkg) });
     }
     this.server = createServer((socket) => {

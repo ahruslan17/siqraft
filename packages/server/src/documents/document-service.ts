@@ -279,7 +279,7 @@ export class DocumentService {
 
   newDoc(name = ''): DocHandle {
     const newId = createIdGenerator();
-    const pkg = createEmptyPackage(newId, name);
+    const pkg = createEmptyPackage(newId, name, { credit: true });
     const id = randomUUID();
     const doc = new Doc(pkg, coreRegistry, { newId });
     const state = this.createState({
@@ -768,7 +768,9 @@ export class DocumentService {
       diskHash = hash;
       sourcePath = header.path;
     } else if (header.source === 'new') {
-      pkg = createEmptyPackage(createIdGenerator(), header.name);
+      // R-CREDIT-2: a document created in Siqraft starts with the credit block,
+      // so recovery rebuilds the same base before replaying the journal.
+      pkg = createEmptyPackage(createIdGenerator(), header.name, { credit: true });
     } else {
       const basePath = this.bytesPath(docId);
       const bytes = await this.readBytesSource(basePath);
