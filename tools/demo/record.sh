@@ -61,6 +61,14 @@ if ! xdpyinfo -display "$display" >/dev/null 2>&1; then
 fi
 DISPLAY=$display xdpyinfo >/dev/null 2>&1 || { echo "no X display $display" >&2; exit 1; }
 
+# xdotool `type` temporarily rebinds a spare keycode for every character that
+# the active layout does not have. Under Xvfb that race occasionally types a
+# wrong letter in Cyrillic text. The demos are Russian, so loading the Russian
+# layout gives each character a real key and the prompt matches the scenario.
+if command -v setxkbmap >/dev/null 2>&1; then
+  setxkbmap -display "$display" ru
+fi
+
 # Seed package built from scratch by the packaged CLI.
 seed=$work/quiz-prague.siq
 "$cli" new "$seed" --name "$package_name" --overwrite >/dev/null

@@ -193,6 +193,15 @@ await page
   .waitFor({ timeout: 30_000 });
 await sleep(800);
 
+// The open document lets a scenario check the live (unsaved) package model:
+// `ctx.query` runs the core read-only queries through the app RPC.
+const { docs } = await rpc.call('doc.list', {});
+const docId = docs.find((doc) => typeof doc.path === 'string')?.docId ?? docs[0]?.docId;
+if (docId === undefined) {
+  throw new Error('the app has no open document');
+}
+log(`document ${docId}`);
+
 // Fullscreen hides the menu bar: View -> Full Screen.
 xdo('mousemove', '85', '12', 'sleep', '0.25', 'click', '1');
 await sleep(900);
@@ -321,6 +330,7 @@ const ctx = {
   events,
   clickTestId: (testId) => clickLocator(page.getByTestId(testId)),
   clickLocator,
+  query: (call) => rpc.call('doc.query', { docId, call }),
   treeText,
   editorText,
   editorImageLoaded,
