@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { CREDIT_BLOCK_EN } from '@siqraft/core';
+
 import { FileBackend } from './backend.js';
 import type { CommandResult } from './command.js';
 import type { CommandError } from './errors.js';
@@ -140,5 +142,21 @@ describe('package set-info', () => {
 
     await mutate(file, 'package set-info', { clearAuthor: true, clearSource: true });
     expect(backend(file).pkg.info).toMatchObject({ authors: [], sources: [] });
+  });
+});
+
+describe('package set-credit', () => {
+  it('adds the block idempotently and removes only the block', async () => {
+    const file = workspace();
+    await mutate(file, 'package set-info', { comment: 'Авторский текст' });
+
+    await mutate(file, 'package set-credit', { enabled: true });
+    expect(backend(file).pkg.info.comments).toBe(`Авторский текст\n\n${CREDIT_BLOCK_EN}`);
+
+    await mutate(file, 'package set-credit', { enabled: true });
+    expect(backend(file).pkg.info.comments).toBe(`Авторский текст\n\n${CREDIT_BLOCK_EN}`);
+
+    await mutate(file, 'package set-credit', { enabled: false });
+    expect(backend(file).pkg.info.comments).toBe('Авторский текст');
   });
 });

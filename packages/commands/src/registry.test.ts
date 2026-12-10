@@ -44,6 +44,7 @@ describe('command registry', () => {
       'round set-info',
       'package set',
       'package set-info',
+      'package set-credit',
       'media add',
       'media rename',
       'media remove',

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { applyCredit, removeCredit, syncCreditLanguage } from '../../credit.js';
 import { GlobalAuthorSchema, GlobalSourceSchema } from '../../model/schemas.js';
 import type { Package } from '../../model/types.js';
 import { OpError } from '../errors.js';
@@ -88,17 +89,35 @@ export const packageSetMetaOp = defineOp({
 
     const logo = params.logo === undefined ? pkg.logo : resolveLogo(pkg, params.logo);
 
-    /** Restores the logo verbatim, without validating the media reference. */
-    const logoInverse: OpCall = { op: '_package.setLogo', params: { logo: pkg.logo } };
+    // R-CREDIT-1: a language change localizes an exact credit block in place,
+    // but never touches a hand-edited one.
+    const comments =
+      params.language === undefined
+        ? pkg.info.comments
+        : syncCreditLanguage(pkg.info.comments, params.language);
+    const commentsChanged = comments !== pkg.info.comments;
+
+    const inverseCalls: OpCall[] = [];
+    if (Object.keys(inverse).length > 0) {
+      inverseCalls.push({ op: 'package.setMeta', params: inverse });
+    }
+    if (params.logo !== undefined) {
+      /** Restores the logo verbatim, without validating the media reference. */
+      inverseCalls.push({ op: '_package.setLogo', params: { logo: pkg.logo } });
+    }
+    if (commentsChanged) {
+      inverseCalls.push({
+        op: 'package.setInfo',
+        params: { comments: pkg.info.comments },
+      });
+    }
+
     const inverseCall: OpCall =
-      params.logo === undefined
+      inverseCalls.length === 0
         ? { op: 'package.setMeta', params: inverse }
-        : Object.keys(inverse).length === 0
-          ? logoInverse
-          : {
-              op: 'batch',
-              params: { ops: [{ op: 'package.setMeta', params: inverse }, logoInverse] },
-            };
+        : inverseCalls.length === 1
+          ? (inverseCalls[0] as OpCall)
+          : { op: 'batch', params: { ops: inverseCalls } };
 
     return {
       pkg: {
@@ -112,6 +131,7 @@ export const packageSetMetaOp = defineOp({
         ...(params.difficulty === undefined ? {} : { difficulty: params.difficulty }),
         ...(params.language === undefined ? {} : { language: params.language }),
         ...(params.tags === undefined ? {} : { tags: params.tags }),
+        ...(commentsChanged ? { info: { ...pkg.info, comments } } : {}),
         logo,
       },
       inverse: inverseCall,
@@ -213,9 +233,30 @@ export const packageSetInfoOp = defineOp({
   },
 });
 
+const SetCreditParams = z.strictObject({ enabled: z.boolean() });
+
+export const packageSetCreditOp = defineOp({
+  name: 'package.setCredit',
+  description:
+    'Add or remove the Siqraft credit block in package comments. Adding is idempotent, keeps user text and leaves a hand-edited block untouched.',
+  params: SetCreditParams,
+  apply(pkg, params) {
+    const comments = params.enabled
+      ? applyCredit(pkg.info.comments, pkg.language)
+      : removeCredit(pkg.info.comments);
+
+    return {
+      pkg: { ...pkg, info: { ...pkg.info, comments } },
+      inverse: { op: 'package.setInfo', params: { comments: pkg.info.comments } },
+      changed: [nodeRef(pkg)],
+    };
+  },
+});
+
 export const packageOps = [
   packageSetMetaOp,
   packageSetQualityOp,
   packageSetGlobalOp,
   packageSetInfoOp,
+  packageSetCreditOp,
 ];

@@ -3,6 +3,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { dumpPackage } from '../dump/index.js';
 import type { Package } from '../model/index.js';
+import { createTestPackage } from '../model/test-fixtures.js';
+import { applyOp } from '../ops/test-utils.js';
 import { arbPackage } from '../testing/arbitrary.js';
 import { validate } from '../validate/index.js';
 import { writePackage } from '../container/index.js';
@@ -206,6 +208,51 @@ describe.skipIf(reason !== undefined)(
           share,
           `valid share ${share.toFixed(2)} (${stats.playValid}/${stats.playRuns})`,
         ).toBeGreaterThanOrEqual(MIN_VALID_SHARE);
+      },
+    );
+
+    it(
+      'R-CREDIT-1: a package with the Siqraft credit block dumps and plays',
+      { timeout: 300_000 },
+      () => {
+        const dir = workDir('siqraft-credit-oracle-');
+        const file = packagePath(dir);
+        try {
+          for (const language of ['ru', 'en']) {
+            const base = createTestPackage();
+            // Keep the credit the only thing under test: the pinned SIPackages
+            // consumes the rest of the document on a typed script step and
+            // misreads `<info>` right after a non-empty `<global>` (the known
+            // defects in oracle.test.ts), so use the final round, which has
+            // neither, and no global authors.
+            const pkg = applyOp(
+              {
+                ...base,
+                language,
+                global: { authors: [], sources: [] },
+                rounds: base.rounds.slice(1),
+              },
+              'package.setCredit',
+              { enabled: true },
+            ).pkg;
+            fs?.writeFileSync(file, writePackage(pkg));
+
+            const coreDump = dumpPackage(pkg);
+            const oracle = oracleDump(file);
+            expect(dumpDifferences(coreDump, oracle), language).toEqual([]);
+
+            const report = oraclePlay(file);
+            const detail = `${language}: ${JSON.stringify(report, null, 2)}\n`;
+            expect(report.ok, detail).toBe(true);
+            for (const result of report.results ?? []) {
+              expect(result.unsupported ?? [], detail).toEqual([]);
+              expect(result.missingMedia ?? [], detail).toEqual([]);
+              expect(result.errors ?? [], detail).toEqual([]);
+            }
+          }
+        } finally {
+          fs?.rmSync(dir, { recursive: true, force: true });
+        }
       },
     );
 

@@ -254,6 +254,6 @@ describe('INV-K4: every command example runs on the examples fixture', () => {
 
   it('covers the whole registry', () => {
     const commands = commandRegistry.list().map(commandCliName);
-    expect(commands).toHaveLength(45);
+    expect(commands).toHaveLength(46);
   });
 });

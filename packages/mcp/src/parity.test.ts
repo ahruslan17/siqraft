@@ -75,6 +75,7 @@ describe('MCP tool registry parity (INV-K1)', () => {
     expect(names).toContain('round_add');
     expect(names).toContain('question_set_type');
     expect(names).toContain('question_set_content');
+    expect(names).toContain('package_set_credit');
     expect(names).toContain('apply');
     expect(names).toContain('get_guide');
   });
