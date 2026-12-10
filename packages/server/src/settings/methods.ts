@@ -18,6 +18,7 @@ export function settingsMethods(service: SettingsService): SettingsMethodHandler
     'settings.setModelImageSupport': (params) => service.setModelImageSupport(params),
     'settings.setWebsearch': (params) => service.setWebsearch(params),
     'settings.setAutosave': (params) => service.setAutosave(params),
+    'settings.setCredit': (params) => service.setCredit(params),
     'settings.refreshModels': () => service.refreshModels(),
   };
 }

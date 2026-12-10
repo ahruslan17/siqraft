@@ -21,7 +21,10 @@ describe('Backend', () => {
 
   it('uses core types for shared payloads', () => {
     expectTypeOf<MethodResult<'doc.validate'>>().toEqualTypeOf<Issue[]>();
-    expectTypeOf<MethodParams<'doc.new'>>().toEqualTypeOf<{ name?: string | undefined }>();
+    expectTypeOf<MethodParams<'doc.new'>>().toEqualTypeOf<{
+      name?: string | undefined;
+      language?: string | undefined;
+    }>();
     expectTypeOf<MethodResult<'doc.undo'>>().toEqualTypeOf<{ seq: number } | null>();
     expectTypeOf<Parameters<Backend['doc.snapshot']>[0]>().toEqualTypeOf<{ docId: string }>();
     expectTypeOf<Parameters<Backend['doc.snapshot']>[0]>().not.toEqualTypeOf<{ docId: number }>();

@@ -32,7 +32,7 @@ import { nextThemeMode } from './theme/theme.js';
 import { useThemeMode } from './theme/useTheme.js';
 
 export function App() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [backend] = useState<UiBackend>(createBackend);
   const [chatStore] = useState(() => new ChatStore(backend));
   const [themeMode, setThemeMode] = useThemeMode();
@@ -197,7 +197,7 @@ export function App() {
       return;
     }
     return connectDesktop({
-      onNew: () => void docStore.newPackage(),
+      onNew: () => void docStore.newPackage(lang),
       onOpen: handleOpen,
       onSave: handleSave,
       onSaveAs: handleSaveAs,
@@ -206,7 +206,7 @@ export function App() {
       onAbout: () => setAboutOpen(true),
       onOpenFile: (path) => void openPath(path),
     });
-  }, [desktop, state.path, state.snapshot?.name]);
+  }, [desktop, state.path, state.snapshot?.name, lang]);
 
   return (
     <div className={styles.stage}>
@@ -256,7 +256,7 @@ export function App() {
           <EmptyState
             canOpenFile={canOpenFile}
             recents={recents}
-            onNew={() => void docStore.newPackage()}
+            onNew={() => void docStore.newPackage(lang)}
             onOpenFile={handleOpen}
           />
         ) : (

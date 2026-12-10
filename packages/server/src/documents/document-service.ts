@@ -1,11 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import {
   Doc,
   coreRegistry,
   createEmptyPackage,
   createIdGenerator,
+  hasCredit,
+  isEditedCredit,
   validate,
   type Author,
   type Issue,
@@ -69,6 +71,26 @@ export interface AutosaveConfig {
   readonly maxDelayMs?: number;
   readonly retryBaseMs?: number;
   readonly retryMaxMs?: number;
+}
+
+/**
+ * R-CREDIT-4: per-package credit opt-out, stored next to the settings. The
+ * document service only depends on this tiny port; `CreditOptOutStore` in
+ * `../settings/` implements it over a JSON file.
+ */
+export interface CreditOptOutPort {
+  has(key: string): boolean | Promise<boolean>;
+  set(key: string, optedOut: boolean): void | Promise<void>;
+}
+
+/**
+ * R-CREDIT-4: the global credit switch plus the per-package opt-out. Without
+ * this option the service keeps the R-CREDIT-2 behaviour: new documents get
+ * the block, opened packages are never changed automatically.
+ */
+export interface CreditConfig {
+  readonly enabled: () => boolean;
+  readonly optOut?: CreditOptOutPort | undefined;
 }
 
 export interface SaveOptions {
@@ -140,6 +162,10 @@ interface RecoveryHeader {
   readonly hash: string | null;
   readonly name: string;
   readonly source: RecoverySource;
+  /** R-CREDIT-4: whether a new document was created with the credit block. */
+  readonly credit?: boolean;
+  /** R-CREDIT-4: UI language used for the new document's credit block. */
+  readonly language?: string;
 }
 
 interface RecoveryOperation {
@@ -188,6 +214,8 @@ interface DocState extends DocHandle {
   autosaveError: string | undefined;
   /** Set by `close`, so a late retry never touches a closed document. */
   closed: boolean;
+  /** R-CREDIT-4 opt-out for a package with no persistent key (bytes, no path). */
+  creditOptOut: boolean;
   queue: Promise<void>;
 }
 
@@ -246,6 +274,11 @@ interface ServiceOptions {
    * The server always wires it from the settings file (on by default).
    */
   readonly autosave?: AutosaveConfig;
+  /**
+   * R-CREDIT-4 automatic credit. The server always wires it from the settings
+   * file; tests that omit it keep the R-CREDIT-2 behaviour.
+   */
+  readonly credit?: CreditConfig;
 }
 
 export class DocumentService {
@@ -259,6 +292,7 @@ export class DocumentService {
   private readonly autosaveRetryBaseMs: number;
   private readonly autosaveRetryMaxMs: number;
   private readonly autosaveEnabled: () => boolean;
+  private readonly credit: CreditConfig | undefined;
   private readonly documents = new Map<string, DocState>();
   private readonly changedListeners = new Set<(event: ChangedEvent) => void>();
   private readonly savedListeners = new Set<(event: SavedEvent) => void>();
@@ -275,11 +309,17 @@ export class DocumentService {
     this.autosaveRetryBaseMs = opts.autosave?.retryBaseMs ?? AUTOSAVE_RETRY_BASE_MS;
     this.autosaveRetryMaxMs = opts.autosave?.retryMaxMs ?? AUTOSAVE_RETRY_MAX_MS;
     this.autosaveEnabled = opts.autosave?.enabled ?? (() => false);
+    this.credit = opts.credit;
   }
 
-  newDoc(name = ''): DocHandle {
+  /**
+   * R-CREDIT-4: `language` is the UI language, so a package created in the
+   * Russian UI gets the Russian credit block and `package.language = 'ru'`.
+   */
+  newDoc(name = '', language = ''): DocHandle {
     const newId = createIdGenerator();
-    const pkg = createEmptyPackage(newId, name, { credit: true });
+    const credit = this.credit === undefined ? true : this.credit.enabled();
+    const pkg = createEmptyPackage(newId, name, { credit, language });
     const id = randomUUID();
     const doc = new Doc(pkg, coreRegistry, { newId });
     const state = this.createState({
@@ -287,7 +327,7 @@ export class DocumentService {
       doc,
       name,
       source: 'new',
-      header: { path: null, hash: null, name, source: 'new' },
+      header: { path: null, hash: null, name, source: 'new', credit, language },
     });
     this.documents.set(id, state);
     return state;
@@ -309,17 +349,27 @@ export class DocumentService {
 
   apply(docId: string, call: OpCall, meta: { author: Author; group?: string }): Promise<OpResult> {
     const state = this.requireDocument(docId);
-    return this.enqueue(state, () => {
+    return this.enqueue(state, async () => {
+      // R-CREDIT-4: the block, when the global setting asks for it, lands as
+      // its own journal entry before the first edit of an opened package.
+      // The opt-out check below looks at the document *before* that automatic
+      // addition: a first edit that overwrites a block the user never saw is
+      // not a refusal.
+      const commentsBefore = state.doc.pkg.info.comments;
+      await this.prepareCredit(state, call, meta);
+      const before = state.doc.entries().length;
       const result = state.doc.apply(call, meta);
-      const entries = state.doc.entries();
-      const entry = entries[entries.length - 1];
-      if (entry !== undefined) {
-        this.appendRecovery(state, {
-          seq: entry.seq,
-          call: entry.call,
-          author: entry.author,
-          group: entry.group,
-        } satisfies RecoveryOperation);
+      this.recordEntries(state, before);
+      // R-CREDIT-4: deleting the exact block by hand (in the comment field,
+      // not through `package.setCredit`) is an opt-out too. Otherwise the next
+      // edit would immediately bring the block back.
+      if (
+        this.credit !== undefined &&
+        creditCallsIn(call).length === 0 &&
+        hasCredit(commentsBefore) &&
+        !hasCredit(state.doc.pkg.info.comments)
+      ) {
+        await this.setCreditOptOut(state, true);
       }
       state.dirty = true;
       this.requestRecoveryFlush(state);
@@ -332,6 +382,121 @@ export class DocumentService {
       });
       return result;
     });
+  }
+
+  /**
+   * R-CREDIT-4. Two jobs: letters an explicit `package.setCredit` remember the
+   * owner's choice for this package, and the first edit of a package without
+   * the block adds it when the global setting is on. Opening alone never
+   * reaches here, so an untouched file keeps its bytes.
+   */
+  private async prepareCredit(
+    state: DocState,
+    call: OpCall,
+    meta: { author: Author; group?: string },
+  ): Promise<void> {
+    const credit = this.credit;
+    if (credit === undefined) {
+      return;
+    }
+
+    const explicit = creditCallsIn(call);
+    if (explicit.length > 0) {
+      await this.rememberCreditChoice(state, explicit);
+      return;
+    }
+
+    if (!credit.enabled()) {
+      return;
+    }
+    const comments = state.doc.pkg.info.comments;
+    if (hasCredit(comments) || isEditedCredit(comments) || state.creditOptOut) {
+      return;
+    }
+    const key = this.creditKey(state);
+    if (key !== undefined && credit.optOut !== undefined) {
+      try {
+        if (await credit.optOut.has(key)) {
+          return;
+        }
+      } catch {
+        // An unreadable opt-out file must not brand a package the owner may
+        // have opted out of; the next successful write fixes the file.
+        return;
+      }
+    }
+    // A rejected operation does not change the document, so it must not add
+    // the block either. The probe runs the op on an immutable package copy.
+    if (!canApply(state.doc.pkg, call)) {
+      return;
+    }
+
+    const before = state.doc.entries().length;
+    const result = state.doc.apply(
+      { op: 'package.setCredit', params: { enabled: true } },
+      { author: meta.author, group: 'package:credit' },
+    );
+    this.recordEntries(state, before);
+    state.dirty = true;
+    this.requestRecoveryFlush(state);
+    this.scheduleAutosave(state);
+    this.emitChanged({
+      docId: state.id,
+      seq: state.doc.seq,
+      changed: result.changed,
+      author: meta.author,
+    });
+  }
+
+  private async rememberCreditChoice(
+    state: DocState,
+    calls: readonly { readonly enabled: boolean }[],
+  ): Promise<void> {
+    await this.setCreditOptOut(state, !calls.every((entry) => entry.enabled));
+  }
+
+  /** Stores the opt-out for this package, in memory when it has no key. */
+  private async setCreditOptOut(state: DocState, optedOut: boolean): Promise<void> {
+    state.creditOptOut = optedOut;
+    const key = this.creditKey(state);
+    const optOut = this.credit?.optOut;
+    if (key === undefined || optOut === undefined) {
+      return;
+    }
+    try {
+      await optOut.set(key, optedOut);
+    } catch {
+      // The op itself must still apply; the opt-out is remembered again the
+      // next time the owner toggles it.
+    }
+  }
+
+  /**
+   * R-CREDIT-4: `package.id` is a runtime node id (`n1` for almost every
+   * package), so the opt-out key is the persistent `<package id>` field
+   * (`packageId`), falling back to the file path when it is empty.
+   */
+  private creditKey(state: DocState): string | undefined {
+    const packageId = state.doc.pkg.packageId.trim();
+    if (packageId !== '') {
+      return `id:${packageId}`;
+    }
+    if (state.path !== undefined) {
+      return `path:${resolve(state.path)}`;
+    }
+    return undefined;
+  }
+
+  /** Records journal/recovery entries added at or after `from`. */
+  private recordEntries(state: DocState, from: number): void {
+    for (const entry of state.doc.entries().slice(from)) {
+      this.appendRecovery(state, {
+        seq: entry.seq,
+        call: entry.call,
+        author: entry.author,
+        group: entry.group,
+      } satisfies RecoveryOperation);
+    }
   }
 
   undo(docId: string, meta: HistoryMeta = {}): Promise<HistoryResult | undefined> {
@@ -768,9 +933,12 @@ export class DocumentService {
       diskHash = hash;
       sourcePath = header.path;
     } else if (header.source === 'new') {
-      // R-CREDIT-2: a document created in Siqraft starts with the credit block,
-      // so recovery rebuilds the same base before replaying the journal.
-      pkg = createEmptyPackage(createIdGenerator(), header.name, { credit: true });
+      // R-CREDIT-2/R-CREDIT-4: rebuild the same base the document was created
+      // with. Journals written before R-CREDIT-4 always had the block.
+      pkg = createEmptyPackage(createIdGenerator(), header.name, {
+        credit: header.credit ?? true,
+        language: header.language ?? '',
+      });
     } else {
       const basePath = this.bytesPath(docId);
       const bytes = await this.readBytesSource(basePath);
@@ -931,6 +1099,7 @@ export class DocumentService {
       autosaveSavedAt: undefined,
       autosaveError: undefined,
       closed: false,
+      creditOptOut: false,
       queue: Promise.resolve(),
     };
   }
@@ -1358,6 +1527,29 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** R-CREDIT-4: top-level `package.setCredit` calls, including inside a batch. */
+function creditCallsIn(call: OpCall): { readonly enabled: boolean }[] {
+  if (call.op === 'package.setCredit') {
+    const params = call.params as { readonly enabled?: unknown };
+    return [{ enabled: params.enabled === true }];
+  }
+  if (call.op === 'batch') {
+    const params = call.params as { readonly ops?: readonly OpCall[] };
+    return (params.ops ?? []).flatMap(creditCallsIn);
+  }
+  return [];
+}
+
+/** Runs an op on the immutable package copy to see whether it would succeed. */
+function canApply(pkg: Package, call: OpCall): boolean {
+  try {
+    coreRegistry.apply(pkg, call, { newId: createIdGenerator() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -1436,17 +1628,28 @@ function parseHeader(line: string): RecoveryHeader {
   const hash = record.hash;
   const name = record.name;
   const source = record.source;
+  const credit = record.credit;
+  const language = record.language;
 
   if (
     (path !== null && typeof path !== 'string') ||
     (hash !== null && typeof hash !== 'string') ||
     typeof name !== 'string' ||
-    (source !== 'file' && source !== 'new' && source !== 'bytes')
+    (source !== 'file' && source !== 'new' && source !== 'bytes') ||
+    (credit !== undefined && typeof credit !== 'boolean') ||
+    (language !== undefined && typeof language !== 'string')
   ) {
     throw new DocumentError('recovery.invalid', 'Recovery header is malformed');
   }
 
-  return { path, hash, name, source };
+  return {
+    path,
+    hash,
+    name,
+    source,
+    ...(credit === undefined ? {} : { credit }),
+    ...(language === undefined ? {} : { language }),
+  };
 }
 
 function parseRecoveryEntry(line: string): RecoveryEntry {

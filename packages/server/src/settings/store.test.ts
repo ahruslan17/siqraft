@@ -25,7 +25,7 @@ describe('SettingsStore', () => {
     const store = new SettingsStore({ dataDir: await tempRoot() });
     expect(await store.load()).toEqual({
       websearch: { enabled: true },
-      editor: { autosave: true },
+      editor: { autosave: true, credit: true },
     });
   });
 
@@ -42,7 +42,7 @@ describe('SettingsStore', () => {
       },
       agent: { selectedModel: 'opencode-go/kimi-k3' },
       websearch: { enabled: false },
-      editor: { autosave: false },
+      editor: { autosave: false, credit: true },
     });
 
     const raw = await readFile(join(dataDir, 'agent', 'settings.json'), 'utf8');
@@ -58,7 +58,7 @@ describe('SettingsStore', () => {
       },
       agent: { selectedModel: 'opencode-go/kimi-k3' },
       websearch: { enabled: false },
-      editor: { autosave: false },
+      editor: { autosave: false, credit: true },
     });
 
     const entries = await readdir(join(dataDir, 'agent'));
@@ -95,6 +95,18 @@ describe('SettingsStore', () => {
     expect((await store.load()).custom?.imageModels).toEqual(['b']);
   });
 
+  it('keeps the credit switch on for settings written before R-CREDIT-4', async () => {
+    const dataDir = await tempRoot();
+    const store = new SettingsStore({ dataDir });
+    await mkdir(join(dataDir, 'agent'), { recursive: true });
+    await writeFile(
+      store.file,
+      JSON.stringify({ websearch: { enabled: true }, editor: { autosave: false } }),
+      'utf8',
+    );
+    expect((await store.load()).editor).toEqual({ autosave: false, credit: true });
+  });
+
   it('falls back to defaults when the file is not JSON', async () => {
     const dataDir = await tempRoot();
     const store = new SettingsStore({ dataDir });
@@ -102,7 +114,7 @@ describe('SettingsStore', () => {
     await writeFile(store.file, '{oops', 'utf8');
     expect(await store.load()).toEqual({
       websearch: { enabled: true },
-      editor: { autosave: true },
+      editor: { autosave: true, credit: true },
     });
   });
 
@@ -123,7 +135,10 @@ describe('SettingsStore', () => {
     );
 
     const loaded = await store.load();
-    expect(loaded).toEqual({ websearch: { enabled: false }, editor: { autosave: true } });
+    expect(loaded).toEqual({
+      websearch: { enabled: false },
+      editor: { autosave: true, credit: true },
+    });
     expect(JSON.stringify(loaded)).not.toContain('opencodeApiKey');
   });
 });

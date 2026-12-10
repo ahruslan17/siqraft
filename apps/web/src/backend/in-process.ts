@@ -70,7 +70,12 @@ export class InProcessBackend implements UiBackend {
 
   async 'doc.new'(params: MethodParams<'doc.new'>): Promise<MethodResult<'doc.new'>> {
     const name = params.name ?? '';
-    const pkg = createEmptyPackage(emptyIdGenerator(), name, { credit: true });
+    // R-CREDIT-4: the browser-only mode has no settings store, so the credit
+    // stays on (R-CREDIT-2) and only follows the UI language passed by the app.
+    const pkg = createEmptyPackage(emptyIdGenerator(), name, {
+      credit: true,
+      language: params.language ?? '',
+    });
     const docId = this.createDoc(pkg, `${name === '' ? 'untitled' : name}.siq`, undefined);
 
     return { docId, snapshot: this.snapshot(docId) };
@@ -318,6 +323,10 @@ export class InProcessBackend implements UiBackend {
   }
 
   async 'settings.setAutosave'(): Promise<MethodResult<'settings.setAutosave'>> {
+    throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
+  }
+
+  async 'settings.setCredit'(): Promise<MethodResult<'settings.setCredit'>> {
     throw new BackendError('agent.unsupported', UNSUPPORTED_AGENT);
   }
 

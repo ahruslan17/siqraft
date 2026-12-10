@@ -10,6 +10,8 @@ export {
   type AutosaveConfig,
   type AutosaveEvent,
   type ChangedEvent,
+  type CreditConfig,
+  type CreditOptOutPort,
   type DocHandle,
   type DocumentErrorCode,
   type HistoryMeta,

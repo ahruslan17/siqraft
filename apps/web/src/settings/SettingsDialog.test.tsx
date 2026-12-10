@@ -14,7 +14,7 @@ const EMPTY: SettingsView = {
   storage: 'keyring',
   agent: {},
   websearch: { enabled: true },
-  editor: { autosave: true },
+  editor: { autosave: true, credit: true },
 };
 
 const CONNECTED: SettingsView = {
@@ -30,7 +30,7 @@ const CONNECTED: SettingsView = {
   storage: 'keyring',
   agent: {},
   websearch: { enabled: false },
-  editor: { autosave: false },
+  editor: { autosave: false, credit: true },
 };
 
 function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
@@ -43,6 +43,7 @@ function fakeBackend(overrides: Partial<UiBackend> = {}): UiBackend {
     ),
     'settings.setWebsearch': vi.fn(() => Promise.resolve({ settings: EMPTY })),
     'settings.setAutosave': vi.fn(() => Promise.resolve({ settings: EMPTY })),
+    'settings.setCredit': vi.fn(() => Promise.resolve({ settings: EMPTY })),
     'settings.setDefaultModel': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
     'settings.setModelImageSupport': vi.fn(() => Promise.resolve({ settings: CONNECTED })),
     'settings.refreshModels': vi.fn(() => Promise.resolve({ custom: [] })),
@@ -164,6 +165,21 @@ describe('SettingsDialog', () => {
 
     await waitFor(() => {
       expect(backend['settings.setAutosave']).toHaveBeenCalledWith({ enabled: false });
+    });
+  });
+
+  it('toggles the credit switch through settings.setCredit', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend();
+    renderDialog(backend);
+
+    const checkbox = await screen.findByRole('checkbox', {
+      name: /Добавлять подпись Siqraft/u,
+    });
+    await user.click(checkbox);
+
+    await waitFor(() => {
+      expect(backend['settings.setCredit']).toHaveBeenCalledWith({ enabled: false });
     });
   });
 

@@ -20,7 +20,7 @@ export interface SettingsDialogProps {
   readonly onChanged?: () => void;
 }
 
-type Busy = 'opencode' | 'custom' | 'websearch' | 'autosave' | null;
+type Busy = 'opencode' | 'custom' | 'websearch' | 'autosave' | 'credit' | null;
 
 function errorText(error: unknown, lang: 'ru' | 'en', fallback: string): string {
   if (error instanceof BackendError) {
@@ -87,6 +87,8 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
   const [websearchError, setWebsearchError] = useState<string | null>(null);
   const [autosaveBusy, setAutosaveBusy] = useState(false);
   const [autosaveError, setAutosaveError] = useState<string | null>(null);
+  const [creditBusy, setCreditBusy] = useState(false);
+  const [creditError, setCreditError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
 
   const load = useCallback(async (): Promise<void> => {
@@ -114,6 +116,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
       setImageSupportError(null);
       setWebsearchError(null);
       setAutosaveError(null);
+      setCreditError(null);
       setOpenCodeGroups(null);
       return;
     }
@@ -230,6 +233,22 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
       setAutosaveError(errorText(error, lang, t('settingsSaveError')));
     } finally {
       setAutosaveBusy(false);
+      setBusy(null);
+    }
+  };
+
+  const toggleCredit = async (enabled: boolean): Promise<void> => {
+    setCreditBusy(true);
+    setBusy('credit');
+    setCreditError(null);
+    try {
+      const result = await backend['settings.setCredit']({ enabled });
+      setSettings(result.settings);
+      onChanged?.();
+    } catch (error) {
+      setCreditError(errorText(error, lang, t('settingsSaveError')));
+    } finally {
+      setCreditBusy(false);
       setBusy(null);
     }
   };
@@ -534,6 +553,27 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 {autosaveError === null ? null : (
                   <div className={styles.fieldError} role="alert">
                     {autosaveError}
+                  </div>
+                )}
+              </section>
+
+              <section className={styles.card} data-testid="settings-credit">
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    checked={settings.editor.credit}
+                    disabled={creditBusy}
+                    onChange={(event) => void toggleCredit(event.target.checked)}
+                    aria-label={t('settingsCredit')}
+                  />
+                  <span>
+                    <span className={styles.cardTitle}>{t('settingsCredit')}</span>
+                    <span className={styles.cardHint}>{t('settingsCreditHint')}</span>
+                  </span>
+                </label>
+                {creditError === null ? null : (
+                  <div className={styles.fieldError} role="alert">
+                    {creditError}
                   </div>
                 )}
               </section>

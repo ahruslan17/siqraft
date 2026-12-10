@@ -333,6 +333,9 @@ export const en: Record<MessageKey, string> = {
   settingsWebsearchHint: 'Search queries go to an external service (Exa).',
   settingsAutosave: 'Autosave',
   settingsAutosaveHint: 'Write the package to its file after every action, including agent edits.',
+  settingsCredit: 'Add the Siqraft credit to packages',
+  settingsCreditHint:
+    'New packages get the two-line credit, and an opened package without it gets one on the first edit. The package checkbox opts one package out.',
   settingsNotPersisted: 'The key is kept until the app closes: the system has no key storage.',
   settingsKeyStorageKeyring: 'The key is stored in the system keychain.',
   settingsKeyStorageFile: 'The key is stored in a file in the app folder (only you can access it).',

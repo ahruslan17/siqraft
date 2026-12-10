@@ -8,6 +8,11 @@ export interface CreateEmptyPackageOptions {
    * default so existing tests and recovery of older documents stay unchanged.
    */
   readonly credit?: boolean;
+  /**
+   * `R-CREDIT-4`: package language, usually the UI language at creation time.
+   * It selects the credit block language and is stored in `package.language`.
+   */
+  readonly language?: string;
 }
 
 /**
@@ -20,6 +25,7 @@ export function createEmptyPackage(
   options: CreateEmptyPackageOptions = {},
 ): Package {
   const info = emptyInfo();
+  const language = options.language ?? '';
   return {
     id: newId(),
     name,
@@ -31,11 +37,12 @@ export function createEmptyPackage(
     contactUri: '',
     difficulty: 5,
     logo: '',
-    language: '',
+    language,
     tags: [],
     global: { authors: [], sources: [] },
-    // Empty language at creation → EN block (docs/research/pack-credit.md §4).
-    info: options.credit === true ? { ...info, comments: applyCredit('', '') } : info,
+    // Empty language at creation → EN block (docs/research/pack-credit.md §4);
+    // `R-CREDIT-4` passes the UI language so new packages follow it.
+    info: options.credit === true ? { ...info, comments: applyCredit('', language) } : info,
     rounds: [],
     quality: false,
     media: {

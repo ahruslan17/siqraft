@@ -15,10 +15,16 @@ export interface WebsearchSettings {
   readonly enabled: boolean;
 }
 
-/** Editor behaviour stored with the agent settings (X21). */
+/** Editor behaviour stored with the agent settings (X21, R-CREDIT-4). */
 export interface EditorSettings {
   /** Saves the package automatically after every operation; on by default. */
   readonly autosave: boolean;
+  /**
+   * `R-CREDIT-4`: seeds the Siqraft credit block in new packages and adds it to
+   * an opened package on its first edit. On by default; the package checkbox
+   * and its per-package opt-out work even when this is off.
+   */
+  readonly credit: boolean;
 }
 
 /**
@@ -44,7 +50,7 @@ export interface Settings {
  */
 export const DEFAULT_SETTINGS: Settings = {
   websearch: { enabled: true },
-  editor: { autosave: true },
+  editor: { autosave: true, credit: true },
 };
 
 export type SettingsErrorCode =

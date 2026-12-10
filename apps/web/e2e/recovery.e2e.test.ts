@@ -233,7 +233,8 @@ test.describe('X20b recovery banner', () => {
       const banner = page.getByTestId('recovery-banner');
       const fileRow = page.getByTestId('recovery-item').filter({ hasText: 'prague.siq' });
       const draftRow = page.getByTestId('recovery-item').filter({ hasText: 'Без названия' });
-      await expect(fileRow).toContainText('правка');
+      // R-CREDIT-4 adds the credit block as a second journal entry.
+      await expect(fileRow).toContainText('2 правки');
       await expect(draftRow).toBeVisible();
       await expect(draftRow).toContainText('Без названия');
       await page.evaluate(() => document.fonts.ready);

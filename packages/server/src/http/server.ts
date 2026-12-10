@@ -18,6 +18,7 @@ import {
 import { AgentBridge } from '../agent-bridge/index.js';
 import { AgentManager, agentMethods, type AgentLaunchSettings } from '../agents/index.js';
 import {
+  CreditOptOutStore,
   MemorySecretStore,
   SettingsService,
   SettingsStore,
@@ -164,19 +165,20 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
   const dataDir = opts.dataDir ?? defaultDataDir();
   const secrets = opts.secrets ?? new MemorySecretStore();
   const settingsStore = new SettingsStore({ dataDir });
-  // X21: autosave is a server-side setting; the document service reads this
-  // holder on every operation instead of re-reading the settings file.
-  const autosave = {
-    enabled:
-      opts.settings === undefined
-        ? (await settingsStore.load()).editor.autosave
-        : (await opts.settings.get()).editor.autosave,
-  };
+  // X21/R-CREDIT-4: editor behaviour is a server-side setting; the document
+  // service reads these holders on every operation instead of re-reading the
+  // settings file.
+  const initialSettings =
+    opts.settings === undefined ? await settingsStore.load() : await opts.settings.get();
+  const autosave = { enabled: initialSettings.editor.autosave };
+  const credit = { enabled: initialSettings.editor.credit };
+  const creditOptOut = new CreditOptOutStore({ dataDir });
   const service = new DocumentService({
     fs: opts.fs ?? nodeFsAdapter,
     dataDir,
     codec,
     autosave: { enabled: () => autosave.enabled },
+    credit: { enabled: () => credit.enabled, optOut: creditOptOut },
   });
   // X20b: journals with no operations are leftovers of a successful save or of
   // a document opened but never edited; drop them before the UI can list them.
@@ -189,6 +191,9 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
       store: settingsStore,
       onAutosaveChanged: (enabled) => {
         autosave.enabled = enabled;
+      },
+      onCreditChanged: (enabled) => {
+        credit.enabled = enabled;
       },
       // Screenshot and e2e harnesses point the OpenCode catalogues at a local
       // fake; production leaves both variables unset.

@@ -107,7 +107,15 @@ function parseSettings(value: unknown): Settings {
   const rawEditor = value['editor'];
   const editor =
     isRecord(rawEditor) && typeof rawEditor['autosave'] === 'boolean'
-      ? { autosave: rawEditor['autosave'] }
+      ? {
+          autosave: rawEditor['autosave'],
+          // R-CREDIT-4: settings written before this release have no `credit`,
+          // and the owner decision is that the credit is on by default.
+          credit:
+            typeof rawEditor['credit'] === 'boolean'
+              ? rawEditor['credit']
+              : DEFAULT_SETTINGS.editor.credit,
+        }
       : { ...DEFAULT_SETTINGS.editor };
 
   const rawOpenCode = value['opencode'];
@@ -149,7 +157,7 @@ function serialize(settings: Settings): string {
       ? {}
       : { agent: { selectedModel: settings.agent.selectedModel } }),
     websearch: { enabled: settings.websearch.enabled },
-    editor: { autosave: settings.editor.autosave },
+    editor: { autosave: settings.editor.autosave, credit: settings.editor.credit },
   };
   return `${JSON.stringify(document, null, 2)}\n`;
 }

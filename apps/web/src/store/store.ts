@@ -263,8 +263,10 @@ export class BackendDocStore implements DocStore {
     }
   }
 
-  async newPackage(): Promise<boolean> {
-    const opened = await this.load(() => this.requireBackend()['doc.new']({}));
+  async newPackage(language?: string): Promise<boolean> {
+    const opened = await this.load(() =>
+      this.requireBackend()['doc.new'](language === undefined ? {} : { language }),
+    );
     if (opened) {
       this.set({ dirty: true });
     }
