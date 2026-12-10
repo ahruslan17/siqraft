@@ -18,6 +18,7 @@ tools/demo/record.sh <scenario>               # по умолчанию readme
 | --- | --- | --- | --- |
 | `readme` | агент строит тему про пражское метро | `docs/media/demo.gif` | `Artifacts/DEMO/` |
 | `question-image` | агент находит в интернете картинку к вопросу про Карлов мост и вставляет её в вопрос | `docs/media/usecases/question-image.gif` | `Artifacts/UC1/` |
+| `answer-comments` | агент дописывает короткие исторические комментарии ко всем ответам темы | `docs/media/usecases/answer-comments.gif` | `Artifacts/UC2/` |
 
 `record.sh` собирает пакет-заготовку упакованным CLI в начале запуска, пишет
 `SIQRAFT_DEMO_TAKES` дублей, проверяет сохранённый пакет `validate` и монтирует
@@ -59,7 +60,9 @@ export default {
 - `finale` выполняется после ответа агента: открыть нужный узел, снять кадр
   `06-final`, сохранить (`ctx.saveDocument()`) и подержать финальный кадр.
 - `ctx` даёт `clickTestId`, `clickLocator`, `sleep`, `log`, `frame`,
-  `treeText`, `editorText`, `showEditorImage`, `scrollChatToEnd`, `events`.
+  `treeText`, `editorText`, `editorImageLoaded`, `showEditorImage`,
+  `scrollChatToEnd`, `saveDocument`, `events` и `query` — `doc.query` по
+  открытому документу, чтобы `progress` проверял содержимое пакета, а не таймер.
 
 Кадры `01-start`, `02-typed`, `04-progress`, `05-final-answer`, `06-final`,
 `07-saved` и тайминги пишутся в `take.json`; по ним `edit.sh` режет монтаж.
