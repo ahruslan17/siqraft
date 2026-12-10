@@ -42,13 +42,13 @@ const SCENARIO = [
 ];
 
 /**
- * 480×480 RGB noise is a few hundred KiB: under the 1 MiB attachment limit, so
- * the browser sends it untouched, and small enough for the bridge frame that
- * carries the bytes to the live document.
+ * 560×560 RGB noise is ~919 KiB: under the 1 MiB attachment and package limit,
+ * but its base64 frame (~1.2 MiB) is deliberately above the old 1 MiB bridge
+ * limit, so this spec also guards the raised `MAX_BRIDGE_FRAME_BYTES`.
  */
 function noisePng(): Buffer {
-  const width = 480;
-  const height = 480;
+  const width = 560;
+  const height = 560;
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);

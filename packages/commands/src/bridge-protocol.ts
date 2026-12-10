@@ -117,8 +117,77 @@ export type BridgeResponse =
   | { readonly ok: true; readonly result: unknown }
   | { readonly ok: false; readonly error: BridgeErrorBody };
 
-/** Frames above this size are rejected before parsing to bound memory. */
-export const MAX_BRIDGE_FRAME_BYTES = 1024 * 1024;
+/**
+ * Frames above this size are rejected before parsing to bound memory.
+ *
+ * 16 MiB fits the largest media the validator allows: 10 MB of video becomes
+ * ~13.3 MiB as base64 inside one JSON frame, with room for the rest of the
+ * request. One frame carries one request; a bigger file is not a valid
+ * package anyway.
+ */
+export const MAX_BRIDGE_FRAME_BYTES = 16 * 1024 * 1024;
+
+const NEWLINE = 0x0a;
+
+/**
+ * Splits newline-delimited frames from socket chunks without re-reading the
+ * whole buffer on every chunk (a 13 MiB media frame arrives as ~200 chunks).
+ * The open frame is buffered as chunks and joined once, when its newline
+ * arrives; the total size is checked against {@link MAX_BRIDGE_FRAME_BYTES}
+ * before the join, so an oversized sender is refused early.
+ */
+export class BridgeFrameReader {
+  private chunks: Buffer[] = [];
+  private pending = 0;
+
+  /** `side` names the direction in the too-large error: `request.tooLarge` or `response.tooLarge`. */
+  constructor(private readonly side: 'request' | 'response' = 'request') {}
+
+  /** Returns every complete frame in `chunk`; throws `request|response.tooLarge` when over the limit. */
+  push(chunk: Buffer): string[] {
+    const lines: string[] = [];
+    let offset = 0;
+
+    while (offset < chunk.length) {
+      const newline = chunk.indexOf(NEWLINE, offset);
+      if (newline < 0) {
+        const rest = chunk.subarray(offset);
+        this.chunks.push(rest);
+        this.pending += rest.length;
+        break;
+      }
+
+      const head = chunk.subarray(offset, newline);
+      const size = this.pending + head.length;
+      if (size > MAX_BRIDGE_FRAME_BYTES) {
+        this.reset();
+        throw this.tooLarge();
+      }
+
+      const line = this.chunks.length === 0 ? head : Buffer.concat([...this.chunks, head], size);
+      this.chunks = [];
+      this.pending = 0;
+      lines.push(line.toString('utf8'));
+      offset = newline + 1;
+    }
+
+    if (this.pending > MAX_BRIDGE_FRAME_BYTES) {
+      this.reset();
+      throw this.tooLarge();
+    }
+    return lines;
+  }
+
+  /** Drops the open frame after a rejection. */
+  reset(): void {
+    this.chunks = [];
+    this.pending = 0;
+  }
+
+  private tooLarge(): BridgeProtocolError {
+    return new BridgeProtocolError(`${this.side}.tooLarge`, `Bridge ${this.side} is too large`);
+  }
+}
 
 /** Stable error for a malformed frame or an unknown method. */
 export class BridgeProtocolError extends Error {

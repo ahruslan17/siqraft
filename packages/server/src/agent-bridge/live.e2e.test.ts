@@ -210,6 +210,37 @@ describe('agent bridge over siqraft mcp --live', () => {
     expect(handle?.doc.pkg.media.Images[0]?.size).toBe(4);
   });
 
+  it('adds a 1 MiB image and a 5 MB audio from disk through the bridge', async () => {
+    const harness = await startHarness();
+    const client = await connectLive(harness);
+    const image = Buffer.alloc(1024 * 1024, 7);
+    const audio = Buffer.alloc(5 * 1024 * 1024, 9);
+    const imageFile = join(harness.directory, 'big.png');
+    const audioFile = join(harness.directory, 'big.mp3');
+    await writeFile(imageFile, image);
+    await writeFile(audioFile, audio);
+
+    const addedImage = await client.callTool({
+      name: 'media_add',
+      arguments: { source: imageFile, category: 'Images', name: 'big.png' },
+    });
+    expect(addedImage.isError).toBeUndefined();
+    expect(structured<ApplyReport>(addedImage).created).toEqual({
+      category: 'Images',
+      name: 'big.png',
+    });
+
+    const addedAudio = await client.callTool({
+      name: 'media_add',
+      arguments: { source: audioFile, category: 'Audio', name: 'big.mp3' },
+    });
+    expect(addedAudio.isError).toBeUndefined();
+
+    const handle = harness.documents.get(harness.docId);
+    expect(handle?.doc.pkg.media.Images[0]?.size).toBe(image.length);
+    expect(handle?.doc.pkg.media.Audio[0]?.size).toBe(audio.length);
+  });
+
   it('reports validator issues through the live validate tool', async () => {
     const harness = await startHarness();
     const client = await connectLive(harness);

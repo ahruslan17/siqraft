@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { writePackage } from '@siqraft/core';
 import {
   BridgeCallError,
+  MAX_BRIDGE_FRAME_BYTES,
   requestBridge,
   type BridgeApplyReport,
   type BridgeHistoryEntry,
@@ -131,6 +132,58 @@ describe('agent bridge K06 methods', () => {
       name: 'picture.png',
     });
     expect([...new Uint8Array(Buffer.from(read.bytes, 'base64'))]).toEqual([...bytes]);
+  });
+
+  it('carries a 1 MiB image and a 5 MB audio through one frame each', async () => {
+    const harness = await startHarness();
+    const live = client(harness);
+    const image = new Uint8Array(1024 * 1024).fill(7);
+    const audio = new Uint8Array(5 * 1024 * 1024).fill(9);
+
+    const addedImage = await live.call<BridgeApplyReport>('mediaAdd', {
+      category: 'Images',
+      name: 'big.png',
+      bytes: Buffer.from(image).toString('base64'),
+    });
+    expect(addedImage.created).toEqual({ category: 'Images', name: 'big.png' });
+
+    const addedAudio = await live.call<BridgeApplyReport>('mediaAdd', {
+      category: 'Audio',
+      name: 'big.mp3',
+      bytes: Buffer.from(audio).toString('base64'),
+    });
+    expect(addedAudio.created).toEqual({ category: 'Audio', name: 'big.mp3' });
+
+    const handle = harness.documents.get(harness.docId);
+    expect(handle?.doc.pkg.media.Images[0]?.size).toBe(image.length);
+    expect(handle?.doc.pkg.media.Audio[0]?.size).toBe(audio.length);
+
+    // The response frame is a ~7 MiB base64 string: the client buffers it in
+    // chunks too, so a large mediaGet must round-trip unchanged.
+    const read = await live.call<{ bytes: string }>('mediaGet', {
+      category: 'Audio',
+      name: 'big.mp3',
+    });
+    const roundTrip = Buffer.from(read.bytes, 'base64');
+    expect(roundTrip.length).toBe(audio.length);
+    expect(roundTrip.equals(Buffer.from(audio))).toBe(true);
+  });
+
+  it('refuses a frame above the limit and keeps serving', async () => {
+    const harness = await startHarness();
+    const live = client(harness);
+    const oversized = 'x'.repeat(MAX_BRIDGE_FRAME_BYTES + 1);
+
+    await expect(
+      live.call('applyMany', {
+        calls: [{ op: 'round.add', params: { name: oversized } }],
+      }),
+    ).rejects.toMatchObject({ code: 'request.tooLarge' });
+
+    // The frame never reached the document, and the bridge accepts the next
+    // connection: only the oversized socket was closed.
+    expect(harness.documents.get(harness.docId)?.doc.pkg.rounds).toEqual([]);
+    await expect(live.call('validate', {})).resolves.toBeInstanceOf(Array);
   });
 
   it('reports history and steps through undo, redo and revert', async () => {

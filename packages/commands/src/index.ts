@@ -21,6 +21,7 @@ export {
   BRIDGE_METHODS,
   MAX_BRIDGE_FRAME_BYTES,
   BridgeCallError,
+  BridgeFrameReader,
   BridgeProtocolError,
   encodeBridgeFrame,
   isBridgeMethod,
