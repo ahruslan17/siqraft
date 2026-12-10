@@ -93,8 +93,14 @@ describe('createSafeStorageSecretStore', () => {
     expect(store.storageKind()).toBe('file');
 
     expect(await readdir(dir)).toEqual(['provider-api-key.key']);
-    expect(mode(await stat(dir))).toBe(0o700);
-    expect(mode(await stat(join(dir, 'provider-api-key.key')))).toBe(0o600);
+    // Windows ignores POSIX modes; there the fallback is still an owner-only
+    // file by location and must survive a new store.
+    if (process.platform !== 'win32') {
+      expect(mode(await stat(dir))).toBe(0o700);
+      expect(mode(await stat(join(dir, 'provider-api-key.key')))).toBe(0o600);
+    } else {
+      expect((await stat(join(dir, 'provider-api-key.key'))).isFile()).toBe(true);
+    }
     expect(await readFile(join(dir, 'provider-api-key.key'), 'utf8')).toBe('file-only');
 
     const restarted = createSafeStorageSecretStore({ dir, safeStorage: fakeSafeStorage(false) });

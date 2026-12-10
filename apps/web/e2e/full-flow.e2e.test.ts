@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { artifactDir, capture, ensureDir } from './test-utils/artifacts.js';
+import { artifactDir, capture, ensureDir, shotsEnabled } from './test-utils/artifacts.js';
 import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
@@ -317,7 +317,9 @@ function countQuestions(dump: Dump): number {
 }
 
 test.beforeEach(async () => {
-  await ensureDir(ARTIFACTS_DIR);
+  if (shotsEnabled()) {
+    await ensureDir(ARTIFACTS_DIR);
+  }
   baseUrl = await startServer();
 });
 
@@ -378,7 +380,12 @@ test('human and agent produce a compatible .siq through the UI', async ({ page }
   await expect(page.getByTestId('question-agent-badge')).toBeVisible();
   await page.getByTestId('agent-verify').click();
   await expect(page.getByTestId('question-agent-badge')).toHaveCount(0);
-  // "Verified" clears every unverified agent change up to the current revision.
+  // X19: "Verified" clears only the open question. The theme and the second
+  // question keep their marks until "Mark all" is used.
+  await expect(page.getByTestId('agent-badge-r1.t2.q1')).toHaveCount(0);
+  await expect(page.getByTestId('agent-badge-r1.t2')).toHaveCount(1);
+  await expect(page.getByTestId('agent-badge-r1.t2.q2')).toHaveCount(1);
+  await page.getByTestId('agent-verify-all').click();
   await expect(page.getByTestId('agent-badge-r1.t2')).toHaveCount(0);
   await expect(page.getByTestId('agent-badge-r1.t2.q1')).toHaveCount(0);
   await expect(page.getByTestId('agent-badge-r1.t2.q2')).toHaveCount(0);
@@ -403,19 +410,28 @@ test('human and agent produce a compatible .siq through the UI', async ({ page }
   expect(existsSync(ORACLE_DLL), `oracle is not built: ${ORACLE_DLL} (run make oracle)`).toBe(true);
 
   const checked = oracle(DOTNET, ['check', savedPath]);
-  await writeFile(join(ARTIFACTS_DIR, 'oracle-check.json'), `${checked.stdout}${checked.stderr}\n`);
+  if (shotsEnabled()) {
+    await writeFile(
+      join(ARTIFACTS_DIR, 'oracle-check.json'),
+      `${checked.stdout}${checked.stderr}\n`,
+    );
+  }
   expect(checked.status, `oracle check failed: ${checked.stderr}`).toBe(0);
   const check = JSON.parse(checked.stdout) as CheckReport;
   expect(check.ok).toBe(true);
 
   const played = oracle(DOTNET, ['play', savedPath]);
-  await writeFile(join(ARTIFACTS_DIR, 'oracle-play.json'), `${played.stdout}${played.stderr}\n`);
+  if (shotsEnabled()) {
+    await writeFile(join(ARTIFACTS_DIR, 'oracle-play.json'), `${played.stdout}${played.stderr}\n`);
+  }
   expect(played.status, `oracle play failed: ${played.stderr}`).toBe(0);
   const play = JSON.parse(played.stdout) as PlayReport;
   expect(play.ok).toBe(true);
 
   const dumped = oracle(DOTNET, ['dump', savedPath]);
-  await writeFile(join(ARTIFACTS_DIR, 'oracle-dump.json'), dumped.stdout);
+  if (shotsEnabled()) {
+    await writeFile(join(ARTIFACTS_DIR, 'oracle-dump.json'), dumped.stdout);
+  }
   expect(dumped.status, `oracle dump failed: ${dumped.stderr}`).toBe(0);
   const dump = JSON.parse(dumped.stdout) as Dump;
   expect(dump.package.name).toBe(PACKAGE_NAME);
