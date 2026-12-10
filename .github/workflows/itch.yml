@@ -1,0 +1,101 @@
+name: Publish to itch
+
+# ITCH-AUTO: manual re-upload of an already published release to itch.io.
+# This workflow never rebuilds and never modifies the GitHub release: it
+# downloads the published assets, checks them against the published
+# SHA256SUMS and pushes them with butler (same pin as release.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release tag (vX.Y.Z)'
+        required: true
+        type: string
+
+concurrency:
+  group: itch-${{ github.event.inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+  # Pinned butler build from the official channel host (broth.itch.zone).
+  BUTLER_VERSION: '15.32.0'
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Validate tag input
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Input '$TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # Manual run exists to publish, so a missing secret or variable is an
+      # error here, unlike release.yml where the step is skipped with a warning.
+      - name: Check itch credentials
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${BUTLER_API_KEY:-}" ]] || missing+=("secret BUTLER_API_KEY")
+          [[ -n "${ITCH_TARGET:-}" ]] || missing+=("variable ITCH_TARGET")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Cannot publish to itch: ${missing[*]} is not set"
+            exit 1
+          fi
+
+      - name: Download published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$TAG" \
+            --repo "$REPO" \
+            --dir dist \
+            --pattern 'Siqraft-*.AppImage' \
+            --pattern 'Siqraft-Setup-*.exe' \
+            --pattern 'SHA256SUMS'
+
+      - name: Verify checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          # SHA256SUMS also covers the .deb, which this workflow does not push.
+          sha256sum -c --ignore-missing SHA256SUMS
+
+      - name: Install butler
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/butler.zip" \
+            "https://broth.itch.zone/butler/linux-amd64/${BUTLER_VERSION}/butler-${BUTLER_VERSION}-linux-amd64.zip"
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          "$RUNNER_TEMP/butler/butler" version
+
+      - name: Publish to itch (linux)
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*.AppImage \
+            "${ITCH_TARGET}:linux" --userversion "$VERSION"
+
+      - name: Publish to itch (windows)
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-Setup-*.exe \
+            "${ITCH_TARGET}:windows" --userversion "$VERSION"
