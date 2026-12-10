@@ -1,6 +1,6 @@
 {
   "name": "@siqraft/protocol",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@siqraft/core": "0.2.2",
+    "@siqraft/core": "0.2.3",
     "zod": "^4.6.7"
   }
 }
