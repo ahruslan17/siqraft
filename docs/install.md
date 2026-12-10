@@ -173,3 +173,9 @@ node apps/desktop/scripts/dist.mjs --win --dir   # dist/win-unpacked/Siqraft.exe
 Команда `--dir` рассчитана на уже собранный `build/app` (`npm run build`,
 `npm run icons`, `npm run pack:app` в `apps/desktop`). Если wine нет на хосте,
 полный `.exe` собирается в CI на Windows-раннере (W03).
+
+## Публикация на itch.io
+
+- Для заливки нужны секрет `BUTLER_API_KEY` и переменная `ITCH_TARGET` (`<user>/<game>`).
+- Тег `vX.Y.Z` сам заливает каналы `linux` и `windows` на itch в конце релиза.
+- Перезалить опубликованный релиз: Actions → «Publish to itch» → Run workflow, в поле `tag` — тег релиза.
