@@ -562,8 +562,9 @@ describe('AgentManager', () => {
     }
     expect(hint.text).toContain('Вложения (файлы в папке сессии):');
     expect(hint.text).toContain(file);
-    expect(hint.text).toContain('media_add source="');
-    expect(hint.text).toContain('category="Images"');
+    expect(hint.text).toContain(`media_add source="${file}" category="Images"`);
+    expect(hint.text).toContain('question_set_content ref="<путь вопроса>"');
+    expect(hint.text).toContain('скилл media-from-web');
     expect(hint.text).toContain('Лимит Images в пакете — 1 МиБ.');
   });
 

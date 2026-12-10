@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildOpencodeConfig,
   SIQRAFT_AGENT_ID,
+  SIQRAFT_AGENT_SYSTEM,
   SIQRAFT_PROVIDER_KEY_ENV,
   writeOpencodeConfig,
 } from './config.js';
@@ -76,6 +77,11 @@ describe('buildOpencodeConfig', () => {
     expect(text).not.toContain('sk-should-not-be-written');
     expect(text).not.toContain('providerApiKey');
     expect(text).not.toContain('opencodeApiKey');
+  });
+
+  it('tells the agent to use the attachment path from the hint (X26)', () => {
+    expect(SIQRAFT_AGENT_SYSTEM).toContain('вложения');
+    expect(SIQRAFT_AGENT_SYSTEM).toContain('media_add');
   });
 
   it('keeps images off for custom models without the flag', () => {

@@ -19,7 +19,7 @@ import {
   type CreatedRef,
 } from '@siqraft/core';
 import {
-  MAX_BRIDGE_FRAME_BYTES,
+  BridgeFrameReader,
   describeChanged,
   describeRef,
   encodeBridgeFrame,
@@ -334,7 +334,8 @@ export class AgentBridge {
 
   private accept(socket: Socket): void {
     this.sockets.add(socket);
-    let buffer = '';
+    const frames = new BridgeFrameReader();
+    let rejected = false;
 
     socket.on('close', () => {
       this.sockets.delete(socket);
@@ -343,25 +344,26 @@ export class AgentBridge {
       this.sockets.delete(socket);
     });
     socket.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString('utf8');
-      if (Buffer.byteLength(buffer, 'utf8') > MAX_BRIDGE_FRAME_BYTES) {
-        this.reply(socket, {
-          ok: false,
-          error: { code: 'request.tooLarge', message: 'Bridge request is too large' },
-        });
-        socket.destroy();
-        buffer = '';
+      if (rejected) {
         return;
       }
 
-      let newline = buffer.indexOf('\n');
-      while (newline >= 0) {
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
+      let lines: string[];
+      try {
+        lines = frames.push(chunk);
+      } catch (error) {
+        // Oversized frames are refused before parsing; `end()` flushes the
+        // error frame, unlike `destroy()`, which could drop it.
+        rejected = true;
+        this.reply(socket, { ok: false, error: errorBody(error) });
+        socket.end();
+        return;
+      }
+
+      for (const line of lines) {
         if (line.trim() !== '') {
           void this.answer(socket, line);
         }
-        newline = buffer.indexOf('\n');
       }
     });
   }

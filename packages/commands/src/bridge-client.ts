@@ -2,7 +2,7 @@ import { connect } from 'node:net';
 
 import {
   BridgeCallError,
-  MAX_BRIDGE_FRAME_BYTES,
+  BridgeFrameReader,
   encodeBridgeFrame,
   parseBridgeResponse,
   type BridgeMethod,
@@ -32,7 +32,7 @@ export function requestBridge(
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = connect(options.endpoint);
-    let buffer = '';
+    const frames = new BridgeFrameReader('response');
     let settled = false;
 
     const finish = (error: Error | undefined, value?: unknown): void => {
@@ -59,19 +59,18 @@ export function requestBridge(
       finish(new Error(`Bridge closed before replying: ${options.endpoint}`));
     });
     socket.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString('utf8');
-      if (Buffer.byteLength(buffer, 'utf8') > MAX_BRIDGE_FRAME_BYTES) {
-        finish(new Error('Bridge response is too large'));
+      let lines: string[];
+      try {
+        lines = frames.push(chunk);
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error(String(error)));
         return;
       }
 
-      const newline = buffer.indexOf('\n');
-      if (newline < 0) {
+      const line = lines[0];
+      if (line === undefined) {
         return;
       }
-
-      const line = buffer.slice(0, newline);
-      buffer = buffer.slice(newline + 1);
       try {
         const response: BridgeResponse = parseBridgeResponse(line);
         if (response.ok) {

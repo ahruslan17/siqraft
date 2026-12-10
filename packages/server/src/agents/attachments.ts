@@ -199,11 +199,12 @@ export function attachmentHint(saved: readonly SavedAttachment[]): string {
     );
   }
   lines.push(
-    `Чтобы добавить файл в пакет: media_add source="${first.path}" category="Images" ` +
-      `name="${first.sourceName}", затем question_set_content с элементом ` +
-      '{"type":"image","value":"<имя из created>"}.',
+    'Чтобы вставить файл в вопрос пакета:',
+    `1. media_add source="${first.path}" category="Images" name="${first.sourceName}"`,
+    '2. question_set_content ref="<путь вопроса>" ' +
+      'items=[{"type":"image","value":"<имя из created>"}]',
   );
-  lines.push('Лимит Images в пакете — 1 МиБ.');
+  lines.push('Лимит Images в пакете — 1 МиБ. Подробности — скилл media-from-web.');
   return lines.join('\n');
 }
 

@@ -8,7 +8,11 @@
  * - `echo` — one `agent_message_chunk` with the received prompt blocks as JSON;
  * - `plan <json>` — `plan` update with an array of plan entries;
  * - `tool <mcpTool> <jsonArgs>` — calls the tool on one of the session MCP
- *   servers and reports `tool_call` / `tool_call_update`;
+ *   servers and reports `tool_call` / `tool_call_update`. String arguments may
+ *   use `${attachment}` — the first file path from the server's attachment
+ *   hint in the prompt (X26), and `${created.name}` — the `created.name` of the
+ *   previous tool result (for example the stored name returned by `media_add`).
+ *   Both make a scenario follow the real prompt instead of a hard-coded path;
  * - `toolcall <json>` — reports `tool_call` / `tool_call_update` without an MCP
  *   call; the JSON is `{ "name", "input"?, "output"? }`. Screenshot scenarios
  *   use it for client-side tools such as `websearch`;
@@ -222,6 +226,60 @@ function textOf(prompt: acp.ContentBlock[]): string {
     .join('\n');
 }
 
+/** Placeholders filled in by `tool` steps; see the file header. */
+const ATTACHMENT_VAR = '${attachment}';
+const CREATED_NAME_VAR = '${created.name}';
+
+interface StepContext {
+  /** First path of the server's attachment hint (`- <path> — image/…`). */
+  readonly attachmentPath: string | undefined;
+  /** `created.name` of the last tool result, if it had one. */
+  createdName: string | undefined;
+}
+
+function attachmentPath(prompt: acp.ContentBlock[]): string | undefined {
+  return /^- (.+?) — image\//mu.exec(textOf(prompt))?.[1];
+}
+
+function createdName(output: unknown): string | undefined {
+  if (!isRecord(output)) {
+    return undefined;
+  }
+  const structured = isRecord(output['structuredContent']) ? output['structuredContent'] : output;
+  const created = structured['created'];
+  return isRecord(created) && typeof created['name'] === 'string' ? created['name'] : undefined;
+}
+
+function required(value: string | undefined, name: string): string {
+  if (value === undefined || value === '') {
+    throw new Error(`${name} is not available in this step`);
+  }
+  return value;
+}
+
+/** Replaces the placeholders in every string of a tool argument tree. */
+function fillArgs(value: unknown, context: StepContext): unknown {
+  if (typeof value === 'string') {
+    let filled = value;
+    if (filled.includes(ATTACHMENT_VAR)) {
+      filled = filled.replaceAll(ATTACHMENT_VAR, required(context.attachmentPath, ATTACHMENT_VAR));
+    }
+    if (filled.includes(CREATED_NAME_VAR)) {
+      filled = filled.replaceAll(CREATED_NAME_VAR, required(context.createdName, CREATED_NAME_VAR));
+    }
+    return filled;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => fillArgs(item, context));
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, fillArgs(item, context)]),
+    );
+  }
+  return value;
+}
+
 async function connectStdioServer(server: acp.McpServerStdio): Promise<McpClient> {
   const env: Record<string, string> = {};
   for (const variable of server.env ?? []) {
@@ -280,6 +338,10 @@ async function runSteps(
   toolCallIds: { next: number },
   prompt: acp.ContentBlock[],
 ): Promise<acp.StopReason | null> {
+  const context: StepContext = {
+    attachmentPath: attachmentPath(prompt),
+    createdName: undefined,
+  };
   for (const step of stepList) {
     switch (step.kind) {
       case 'say':
@@ -302,6 +364,7 @@ async function runSteps(
         break;
       case 'tool': {
         const toolCallId = `call-${++toolCallIds.next}`;
+        const args = fillArgs(step.args, context) as Record<string, unknown>;
         await notifyUpdate(client, session.id, {
           sessionUpdate: 'tool_call',
           toolCallId,
@@ -309,10 +372,11 @@ async function runSteps(
           name: step.tool,
           kind: 'other',
           status: 'in_progress',
-          rawInput: step.args,
+          rawInput: args,
         });
         try {
-          const rawOutput = await callMcpTool(session, step.tool, step.args);
+          const rawOutput = await callMcpTool(session, step.tool, args);
+          context.createdName = createdName(rawOutput) ?? context.createdName;
           await notifyUpdate(client, session.id, {
             sessionUpdate: 'tool_call_update',
             toolCallId,
@@ -499,6 +563,7 @@ app.onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {
     if (error instanceof CancelledError) {
       return { stopReason: 'cancelled' };
     }
+    process.stderr.write(`fake-acp-agent: ${String(error)}\n`);
     throw error;
   } finally {
     session.cancel = null;

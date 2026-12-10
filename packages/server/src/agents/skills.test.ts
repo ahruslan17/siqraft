@@ -77,6 +77,17 @@ describe('agent skills (H05)', () => {
     }
   });
 
+  it('documents an attachment from the chat with the exact media_add example (X26)', () => {
+    const skill = AGENT_SKILLS.find((candidate) => candidate.name === 'media-from-web');
+    if (skill === undefined) {
+      throw new Error('media-from-web is missing from AGENT_SKILLS');
+    }
+    const body = skillBody(skill);
+    expect(body).toContain('## Вложение из чата');
+    expect(body).toContain('media_add source="/абсолютный/путь/01-photo.png" category="Images"');
+    expect(body).toContain('question_set_content ref="r1.t1.q1"');
+  });
+
   it('names only MCP tools that exist in the command registry', () => {
     const registered = new Set(toolDefinitions().map((definition) => definition.name));
     const mentioned = new Set(
