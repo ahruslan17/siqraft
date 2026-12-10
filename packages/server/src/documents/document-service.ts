@@ -352,9 +352,12 @@ export class DocumentService {
     return this.enqueue(state, async () => {
       // R-CREDIT-4: the block, when the global setting asks for it, lands as
       // its own journal entry before the first edit of an opened package.
+      // The opt-out check below looks at the document *before* that automatic
+      // addition: a first edit that overwrites a block the user never saw is
+      // not a refusal.
+      const commentsBefore = state.doc.pkg.info.comments;
       await this.prepareCredit(state, call, meta);
       const before = state.doc.entries().length;
-      const commentsBefore = state.doc.pkg.info.comments;
       const result = state.doc.apply(call, meta);
       this.recordEntries(state, before);
       // R-CREDIT-4: deleting the exact block by hand (in the comment field,

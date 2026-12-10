@@ -297,6 +297,28 @@ describe('DocumentService R-CREDIT-4', () => {
     expect(handle.doc.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
   });
 
+  it('does not treat overwriting a not-yet-seen automatic block as an opt-out', async () => {
+    const dir = await tempRoot();
+    const file = join(dir, 'first-comment.siq');
+    await writePackage(file, { packageId: 'pkg-first' });
+    const { service, optOut } = serviceFor(dir);
+    const { handle } = await service.open(file);
+
+    // First edit: the user types their own comment and never saw the block
+    // that the automatic addition puts before this very operation.
+    await service.apply(
+      handle.id,
+      { op: 'package.setInfo', params: { comments: 'Мой комментарий' } },
+      { author: 'user' },
+    );
+    expect(handle.doc.pkg.info.comments).toBe('Мой комментарий');
+    expect(await optOut.has('id:pkg-first')).toBe(false);
+
+    // The next edit adds the block again after the user text.
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    expect(handle.doc.pkg.info.comments).toBe(`Мой комментарий\n\n${CREDIT_BLOCK_EN}`);
+  });
+
   it('keeps the creation language and credit choice across recovery', async () => {
     const dir = await tempRoot();
     const { service } = serviceFor(dir);
