@@ -24,6 +24,8 @@ const TAB_LABEL = {
 
 export interface StructureEditorProps {
   readonly store: DocStore;
+  /** Open document id: keys the package editor so a document switch remounts it. */
+  readonly docId: string;
   readonly pkg: PackageJson;
   readonly selected: SelectedNode;
 }
@@ -51,7 +53,7 @@ function firstTheme(pkg: PackageJson): { round: Round; theme: Theme } | undefine
  * active tab follows the selected node; other tabs resolve the closest round,
  * theme or the package itself so nothing is unreachable.
  */
-export function StructureEditor({ store, pkg, selected }: StructureEditorProps) {
+export function StructureEditor({ store, docId, pkg, selected }: StructureEditorProps) {
   const { t } = useT();
   const [tab, setTab] = useState<Tab>(initialTab(selected.kind));
   const [images, setImages] = useState<readonly string[]>([]);
@@ -104,7 +106,7 @@ export function StructureEditor({ store, pkg, selected }: StructureEditorProps) 
 
   const body = ((): ReactNode => {
     if (tab === 'package') {
-      return <PackageEditor pkg={pkg} images={images} onApply={onApply} />;
+      return <PackageEditor key={docId} pkg={pkg} images={images} onApply={onApply} />;
     }
     if (tab === 'round') {
       return roundTarget === undefined ? (
@@ -113,6 +115,7 @@ export function StructureEditor({ store, pkg, selected }: StructureEditorProps) 
         </div>
       ) : (
         <RoundEditor
+          key={roundTarget.id}
           round={roundTarget}
           themes={roundTarget.themes}
           onApply={onApply}
@@ -126,6 +129,7 @@ export function StructureEditor({ store, pkg, selected }: StructureEditorProps) 
       </div>
     ) : (
       <ThemeEditor
+        key={themeTarget.theme.id}
         theme={themeTarget.theme}
         round={themeTarget.round}
         rounds={pkg.rounds}
