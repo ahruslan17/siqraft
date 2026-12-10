@@ -1,36 +1,47 @@
 #!/bin/sh
-# Cuts one raw take into the demo montage: the model wait is played ×3, while
-# the start, typing, the first tool cards, the moment the theme appears in the
-# tree and the save stay at normal speed. Writes demo.mp4, the GIF, a contact
-# sheet and the key frames.
+# Cuts one raw take into the scenario montage: the model wait is played faster,
+# while the start, typing, the moment the result appears and the final editor
+# frame stay at normal speed. Writes the mp4, the GIF, a contact sheet, the key
+# frames and the evidence files from the take.
 #
-# Usage: edit.sh <take-dir> <artifacts-dir> <gif-path>
+# Usage: edit.sh <take-dir> <artifacts-dir> <gif-path> <video-name>
+#                <speed> <fps> <max-gif-bytes> <max-gif-seconds>
 set -eu
 
 take=$1
 artifacts=$2
 gif=$3
-speed=${SIQRAFT_DEMO_SPEED:-3}
-fps=${SIQRAFT_DEMO_FPS:-13}
+video_name=${4:-demo.mp4}
+speed=${5:-3}
+fps=${6:-13}
+max_bytes=${7:-6000000}
+max_seconds=${8:-20}
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 mkdir -p "$artifacts" "$(dirname -- "$gif")"
 
-# Cut points and the filter graph, with monotonic guards so a late theme or a
-# short take still produces a valid montage.
-plan=$(python3 - "$take/take.json" "$speed" <<'PY'
+source=$take/raw-take-$(python3 -c "import json;print(json.load(open('$take/take.json'))['take'])").mp4
+video=$artifacts/$video_name
+
+# Cut points and the filter graph, with monotonic guards so a late result or a
+# short take still produces a valid montage. Normal speed: start + typing, the
+# result appearing, and the final frame. Faster: the rest of the agent wait.
+plan() {
+  python3 - "$take/take.json" "$1" <<'PY'
 import json, sys
 t = json.load(open(sys.argv[1]))
 speed = float(sys.argv[2])
-cards = float(t['03-cards'])
-theme = float(t['04-theme-in-tree'])
-done = float(t['doneAt'])
-tail = float(t['endedAt']) - 0.1
+typed = float(t.get('02-typed', 0.0))
+progress = float(t.get('04-progress', t.get('doneAt', typed + 1.0)))
+finale = float(t.get('finaleStart', t.get('doneAt', progress)))
+tail = max(float(t.get('endedAt', finale + 3.0)) - 0.1, finale + 0.2)
 
-a_end = min(cards + 1.0, theme - 1.0)
-b_end = max(theme - 0.4, a_end + 0.2)
-c_end = min(theme + 2.8, tail - 1.5)
-d_end = min(done + 0.6, tail - 0.8)
+a_end = min(max(typed + 0.9, 0.8), max(progress - 0.6, 0.8))
+b_end = max(progress - 0.4, a_end + 0.2)
+c_end = min(progress + 2.2, finale - 0.3)
+if c_end <= b_end:
+    c_end = b_end + 0.2
+d_end = min(max(finale - 0.3, c_end + 0.2), tail)
 
 cuts = [0.0, a_end, b_end, c_end, d_end, tail]
 for i in range(1, len(cuts)):
@@ -50,45 +61,60 @@ for (start, end), rate in zip(zip(cuts, cuts[1:]), rates):
         )
     n += 1
 labels = ''.join(f'[v{i}]' for i in range(n))
-filter = ';'.join(parts) + f';{labels}concat=n={n}:v=1:a=0,fps=15[v]'
-print(filter)
+print(';'.join(parts) + f';{labels}concat=n={n}:v=1:a=0,fps=15[v]')
 PY
-)
+}
 
-source=$take/raw-take-$(python3 -c "import json;print(json.load(open('$take/take.json'))['take'])").mp4
-demo=$artifacts/demo.mp4
-ffmpeg -loglevel error -y -i "$source" -filter_complex "$plan" \
-  -map "[v]" -an -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$demo"
-
-palette=$artifacts/palette.png
-ffmpeg -loglevel error -y -i "$demo" \
-  -vf "fps=$fps,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" "$palette"
-ffmpeg -loglevel error -y -i "$demo" -i "$palette" -lavfi \
-  "fps=$fps,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle" \
-  -loop 0 "$gif"
-
-size=$(stat -c %s "$gif")
-if [ "$size" -gt 6000000 ]; then
-  echo "GIF is $size bytes; retrying at 12 fps" >&2
-  fps=12
-  ffmpeg -loglevel error -y -i "$demo" \
-    -vf "fps=$fps,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" "$palette"
-  ffmpeg -loglevel error -y -i "$demo" -i "$palette" -lavfi \
+make_gif() {
+  ffmpeg -loglevel error -y -i "$video" \
+    -vf "fps=$fps,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" "$take/palette.png"
+  ffmpeg -loglevel error -y -i "$video" -i "$take/palette.png" -lavfi \
     "fps=$fps,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle" \
     -loop 0 "$gif"
-fi
+}
 
+attempt=1
+while :; do
+  filter=$(plan "$speed")
+  ffmpeg -loglevel error -y -i "$source" -filter_complex "$filter" \
+    -map '[v]' -an -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$video"
+  make_gif
+  duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$gif")
+  size=$(stat -c %s "$gif")
+  over_duration=$(python3 -c "print(1 if $duration > $max_seconds else 0)")
+  if [ "$over_duration" = 0 ] && [ "$size" -le "$max_bytes" ]; then
+    break
+  fi
+  if [ "$attempt" -ge 4 ]; then
+    echo "GIF still too large or too long: $size bytes, $duration s" >&2
+    exit 1
+  fi
+  if [ "$over_duration" = 1 ] || [ "$fps" -le 12 ]; then
+    speed=$(python3 -c "print(round($speed * 1.4, 2))")
+    echo "GIF is $duration s / $size bytes; retrying with speed x$speed" >&2
+  else
+    fps=12
+    echo "GIF is $size bytes; retrying at $fps fps" >&2
+  fi
+  attempt=$((attempt + 1))
+done
+
+rm -f "$take/palette.png"
 ffmpeg -loglevel error -y -i "$gif" \
   -vf "fps=0.5,scale=320:-1:flags=lanczos,tile=4x4:padding=6:margin=6:color=white" \
   -frames:v 1 "$artifacts/contact-sheet.png"
 
+rm -rf "$artifacts/frames"
 mkdir -p "$artifacts/frames"
-cp "$take/frames/01-start.png" "$artifacts/frames/01-start.png"
-cp "$take/frames/02-typed.png" "$artifacts/frames/02-typed.png"
-cp "$take/frames/03-cards.png" "$artifacts/frames/03-cards.png"
-cp "$take/frames/04-theme-in-tree.png" "$artifacts/frames/04-theme-in-tree.png"
-cp "$take/frames/06-editor-question.png" "$artifacts/frames/05-editor-question.png"
-cp "$take/frames/07-saved.png" "$artifacts/frames/06-saved.png"
+for name in 01-start 02-typed 04-progress 05-final-answer 06-final 07-saved; do
+  if [ -f "$take/frames/$name.png" ]; then
+    cp "$take/frames/$name.png" "$artifacts/frames/$name.png"
+  fi
+done
+
+cp "$take/saved-package.siq" "$artifacts/saved-package.siq"
+cp "$take/chat.txt" "$artifacts/chat.txt"
+cp "$take/take.json" "$artifacts/take.json"
 
 duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$gif")
 width=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$gif")
