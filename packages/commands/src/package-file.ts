@@ -57,7 +57,7 @@ export function createPackage(file: string, name: string, options: CreatePackage
     });
   }
 
-  const pkg = createEmptyPackage(createIdGenerator(), name);
+  const pkg = createEmptyPackage(createIdGenerator(), name, { credit: true });
   atomicWrite(file, writePackage(pkg));
 }
 

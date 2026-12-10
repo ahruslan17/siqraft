@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { CREDIT_BLOCK_EN, readPackage } from '@siqraft/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const CLI = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -321,6 +323,14 @@ describe('siqraft CLI', () => {
         expect.objectContaining({ code: 'package.noPlayableQuestions', severity: 'error' }),
       ]),
     );
+  });
+
+  it('writes the credit block into a package created by new', async () => {
+    const created = await run(['new', 'credit.siq', '--json'], { cwd: dir });
+    expect(created.code).toBe(0);
+
+    const pkg = readPackage(readFileSync(join(dir, 'credit.siq'))).package;
+    expect(pkg.info.comments).toBe(CREDIT_BLOCK_EN);
   });
 
   it('names packages and refuses to overwrite without --force', async () => {

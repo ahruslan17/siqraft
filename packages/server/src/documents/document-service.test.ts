@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
 import {
+  CREDIT_BLOCK_EN,
   MEDIA_CATEGORIES,
   createEmptyPackage,
   createIdGenerator,
@@ -650,6 +651,74 @@ describe('DocumentService', () => {
       'Theme',
     ]);
     expect(recovered.handle.dirty).toBe(true);
+  });
+
+  it('starts a new document with the credit block', () => {
+    const fs = new MemoryFs();
+    const service = new DocumentService({ fs, dataDir: '/data', codec: createJsonCodec() });
+
+    const handle = service.newDoc('Credit');
+
+    expect(handle.doc.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+  });
+
+  it('keeps the credit block when a new document is recovered', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    const service = new DocumentService({ fs, dataDir: '/data', codec });
+    const handle = service.newDoc('Credit');
+    await service.apply(handle.id, { op: 'round.add', params: { name: 'R1' } }, { author: 'user' });
+    await waitForJournal(fs, handle.id, 1);
+
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    const recovered = await restarted.recover(handle.id);
+
+    expect(recovered.handle.doc.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+  });
+
+  it('removes the credit block when the recovery journal disables it', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    const service = new DocumentService({ fs, dataDir: '/data', codec });
+    const handle = service.newDoc('No credit');
+    await service.apply(
+      handle.id,
+      { op: 'package.setCredit', params: { enabled: false } },
+      { author: 'user' },
+    );
+    expect(handle.doc.pkg.info.comments).toBe('');
+    await waitForJournal(fs, handle.id, 1);
+
+    const restarted = new DocumentService({ fs, dataDir: '/data', codec });
+    const recovered = await restarted.recover(handle.id);
+
+    expect(recovered.handle.doc.pkg.info.comments).toBe('');
+  });
+
+  it('does not add the credit block or write the file when a package is opened', async () => {
+    const fs = new MemoryFs();
+    const codec = createJsonCodec();
+    const base = createEmptyPackage(createIdGenerator(), 'Imported');
+    const bytes = codec.write({
+      ...base,
+      info: { ...base.info, comments: 'Авторский комментарий' },
+    });
+    fs.files.set('/imported.siq', bytes);
+    const service = new DocumentService({
+      fs,
+      dataDir: '/data',
+      codec,
+      autosave: { enabled: () => true, debounceMs: 5, maxDelayMs: 20 },
+    });
+    const saved: SavedEvent[] = [];
+    service.on('saved', (event) => saved.push(event));
+
+    const { handle } = await service.open('/imported.siq');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(handle.doc.pkg.info.comments).toBe('Авторский комментарий');
+    expect(saved).toEqual([]);
+    expect(fs.files.get('/imported.siq')).toEqual(bytes);
   });
 
   it('recovers a bytes document from its sidecar until it is saved', async () => {

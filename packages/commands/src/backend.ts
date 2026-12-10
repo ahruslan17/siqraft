@@ -243,7 +243,7 @@ export class FileBackend implements CommandBackend {
         readFileSync(options.file);
       }
       const name = basename(options.file).replace(/\.siq$/iu, '') || 'package';
-      const pkg = createEmptyPackage(createIdGenerator(), name);
+      const pkg = createEmptyPackage(createIdGenerator(), name, { credit: true });
       return new FileBackend(pkg, options.file, [], undefined, options);
     }
 

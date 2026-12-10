@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { CREDIT_BLOCK_EN } from '@siqraft/core';
+
 import { FileBackend } from './backend.js';
 import { CommandError } from './errors.js';
 import { createPackage } from './package-file.js';
@@ -33,6 +35,32 @@ describe('FileBackend', () => {
     const info = backend.query({ query: 'package.info', params: {} }) as { name: string };
     expect(info.name).toBe('test');
     expect(backend.validate()).toEqual(expect.any(Array));
+  });
+
+  it('creates packages with the EN credit block', () => {
+    const file = join(dir, 'credit.siq');
+    createPackage(file, 'credit', { force: true });
+
+    const backend = FileBackend.open({ file });
+    expect(backend.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+  });
+
+  it('seeds the credit block when --create builds a new package', () => {
+    const file = join(dir, 'created.siq');
+
+    const backend = FileBackend.open({ file, create: true });
+
+    expect(backend.pkg.info.comments).toBe(CREDIT_BLOCK_EN);
+  });
+
+  it('does not change a package without the credit block when opened', async () => {
+    const file = await fixtureCopy('no-credit.siq');
+    const before = await readFile(file);
+
+    const backend = FileBackend.open({ file });
+
+    expect(backend.pkg.info.comments).toBe('');
+    expect(await readFile(file)).toEqual(before);
   });
 
   it('writes a mutation atomically and reports changed paths', async () => {
