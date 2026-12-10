@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CREDIT_BLOCK_EN, CREDIT_BLOCK_RU } from '@siqraft/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { InProcessBackend } from '../backend/in-process.js';
@@ -96,6 +97,92 @@ describe('PackageEditor', () => {
     await waitFor(() => {
       expect(store.getState().snapshot?.tags).toEqual([]);
     });
+
+    expect(store.getState().error).toBeNull();
+  });
+});
+
+describe('PackageEditor credit checkbox', () => {
+  it('toggles the exact block, keeps user text and shows the edited hint', async () => {
+    const user = userEvent.setup();
+    const { backend, store } = await setup();
+    const pkgId = store.getState().snapshot?.id;
+    if (pkgId === undefined) {
+      throw new Error('No package');
+    }
+    // R-CREDIT-2: a package created in the Web app already carries the block.
+    expect(store.getState().snapshot?.info.comments).toBe(CREDIT_BLOCK_EN);
+    store.select(pkgId);
+    renderPane(store, backend);
+    await screen.findByTestId('package-editor');
+
+    const comments = (): string => store.getState().snapshot?.info.comments ?? '';
+    const credit = screen.getByTestId<HTMLInputElement>('package-credit');
+    const comment = screen.getByTestId('package-comment');
+
+    expect(credit.checked).toBe(true);
+
+    // Off removes the exact block.
+    await user.click(credit);
+    await waitFor(() => expect(comments()).toBe(''));
+    expect(credit.checked).toBe(false);
+
+    // User text stays; on appends the block after one blank line.
+    await user.clear(comment);
+    await user.type(comment, 'Пакет для вечерней игры.');
+    await user.tab();
+    await waitFor(() => expect(comments()).toBe('Пакет для вечерней игры.'));
+
+    await user.click(credit);
+    await waitFor(() => expect(comments()).toBe(`Пакет для вечерней игры.\n\n${CREDIT_BLOCK_EN}`));
+
+    // Toggling off and on again never duplicates the block.
+    await user.click(credit);
+    await waitFor(() => expect(comments()).toBe('Пакет для вечерней игры.'));
+    await user.click(credit);
+    await waitFor(() => expect(comments()).toBe(`Пакет для вечерней игры.\n\n${CREDIT_BLOCK_EN}`));
+
+    // A hand-edited block is user text: the checkbox notes it and keeps it.
+    const edited = 'Сделано в Siqraft — мой вариант для игры';
+    await user.clear(comment);
+    await user.type(comment, edited);
+    await user.tab();
+    await waitFor(() => expect(comments()).toBe(edited));
+    expect(credit.checked).toBe(true);
+    expect(screen.queryByTestId('package-credit-edited')).not.toBeNull();
+
+    await user.click(credit);
+    await waitFor(() => expect(screen.queryByTestId('package-credit-edited')).not.toBeNull());
+    expect(comments()).toBe(edited);
+
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('uses the package language for a new block', async () => {
+    const user = userEvent.setup();
+    const { backend, store } = await setup();
+    const pkgId = store.getState().snapshot?.id;
+    if (pkgId === undefined) {
+      throw new Error('No package');
+    }
+    store.select(pkgId);
+    renderPane(store, backend);
+    await screen.findByTestId('package-editor');
+
+    const comments = (): string => store.getState().snapshot?.info.comments ?? '';
+    const credit = screen.getByTestId('package-credit');
+    const language = screen.getByTestId('package-language');
+
+    await user.click(credit);
+    await waitFor(() => expect(comments()).toBe(''));
+
+    await user.clear(language);
+    await user.type(language, 'ru');
+    await user.tab();
+    await waitFor(() => expect(store.getState().snapshot?.language).toBe('ru'));
+
+    await user.click(credit);
+    await waitFor(() => expect(comments()).toBe(CREDIT_BLOCK_RU));
 
     expect(store.getState().error).toBeNull();
   });

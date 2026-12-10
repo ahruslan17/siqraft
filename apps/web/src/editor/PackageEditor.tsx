@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { OpCall } from '@siqraft/core';
+import { hasCredit, isEditedCredit, type OpCall } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
@@ -66,6 +66,15 @@ export function PackageEditor({ pkg, images, onApply }: PackageEditorProps) {
 
   const logo = pkg.logo.startsWith('@') ? pkg.logo.slice(1) : pkg.logo;
   const logoOptions = logo !== '' && !images.includes(logo) ? [...images, logo] : images;
+
+  // R-CREDIT-3: the checkbox reflects the model — an exact block or a
+  // hand-edited one both count as "on". Unchecking removes only exact blocks.
+  const creditEdited = isEditedCredit(pkg.info.comments);
+  const creditOn = hasCredit(pkg.info.comments) || creditEdited;
+
+  const setCredit = (enabled: boolean): void => {
+    onApply({ op: 'package.setCredit', params: { enabled } }, 'package:credit');
+  };
 
   return (
     <div className={styles.body} data-testid="package-editor">
@@ -228,7 +237,7 @@ export function PackageEditor({ pkg, images, onApply }: PackageEditorProps) {
                 <CommitField
                   value={pkg.info.comments}
                   multiline
-                  rows={2}
+                  rows={4}
                   onCommit={(value) => setInfo('comments', { comments: value })}
                   inputClassName={styles.textarea}
                   id="package-comment"
@@ -236,6 +245,27 @@ export function PackageEditor({ pkg, images, onApply }: PackageEditorProps) {
                   ariaLabel={t('comment')}
                 />
               </div>
+            </div>
+
+            <div className={styles.field}>
+              <label className={structure.credit}>
+                <input
+                  type="checkbox"
+                  checked={creditOn}
+                  onChange={(event) => setCredit(event.target.checked)}
+                  data-testid="package-credit"
+                  aria-label={t('creditLabel')}
+                />
+                <span className={structure.creditText}>
+                  <span>{t('creditLabel')}</span>
+                  <span className={structure.creditHint}>{t('creditHint')}</span>
+                </span>
+              </label>
+              {creditEdited ? (
+                <div className={ui.hint} data-testid="package-credit-edited">
+                  <span>{t('creditEditedHint')}</span>
+                </div>
+              ) : null}
             </div>
 
             <div className={styles.field}>

@@ -46,6 +46,32 @@
   background: var(--panel);
 }
 
+.credit {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.credit input {
+  margin: 2px 0 0;
+  flex: none;
+}
+
+.creditText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.creditHint {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
 .list {
   display: flex;
   flex-direction: column;
