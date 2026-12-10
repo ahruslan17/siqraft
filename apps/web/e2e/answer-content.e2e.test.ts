@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import {
   ANSWER_AUDIO,
@@ -14,7 +14,7 @@ import {
   answerImageBytes,
   answerMediaPackageBytes,
 } from './answer-content-fixture.js';
-import { artifactDir, capture } from './test-utils/artifacts.js';
+import { artifactDir, capture, ensureDir, shotsEnabled } from './test-utils/artifacts.js';
 
 /**
  * X18: the «Содержимое ответа» block. The fixture carries text, an image and a
@@ -92,6 +92,22 @@ async function shot(page: Page, name: string, testId = 'answer-content-dropzone'
   await page.getByTestId(testId).scrollIntoViewIfNeeded();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await capture(page, 'X18', name);
+}
+
+/**
+ * Oracle reports always land in the Playwright output folder; the review
+ * copies outside the repository are opt-in with `SIQRAFT_SHOTS=1` (X06).
+ */
+async function writeOracleReport(
+  testInfo: TestInfo,
+  name: string,
+  contents: string,
+): Promise<void> {
+  await writeFile(testInfo.outputPath(name), contents);
+  if (shotsEnabled()) {
+    const dir = await ensureDir(ARTIFACTS_DIR);
+    await writeFile(join(dir, name), contents);
+  }
 }
 
 interface Server {
@@ -181,7 +197,9 @@ test('empty answer content stays a compact row', async ({ page }) => {
   await shot(page, '02-answer-media-empty.png', 'answer-content-empty');
 });
 
-test('added answer image survives save and reopen and passes the oracle', async ({ page }) => {
+test('added answer image survives save and reopen and passes the oracle', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(120_000);
   const server = await startServer();
   try {
@@ -219,15 +237,12 @@ test('added answer image survives save and reopen and passes the oracle', async 
     );
 
     const checked = oracle(DOTNET, ['check', server.packagePath]);
-    await writeFile(
-      join(ARTIFACTS_DIR, 'oracle-check.json'),
-      `${checked.stdout}${checked.stderr}\n`,
-    );
+    await writeOracleReport(testInfo, 'oracle-check.json', `${checked.stdout}${checked.stderr}\n`);
     expect(checked.status, `oracle check failed: ${checked.stderr}`).toBe(0);
     expect((JSON.parse(checked.stdout) as { ok: boolean }).ok).toBe(true);
 
     const dumped = oracle(DOTNET, ['dump', server.packagePath]);
-    await writeFile(join(ARTIFACTS_DIR, 'oracle-dump.json'), dumped.stdout);
+    await writeOracleReport(testInfo, 'oracle-dump.json', dumped.stdout);
     expect(dumped.status, `oracle dump failed: ${dumped.stderr}`).toBe(0);
     const dump = JSON.parse(dumped.stdout) as Dump;
     const params = dump.package.rounds[0]?.themes[0]?.questions[0]?.params ?? [];

@@ -71,6 +71,9 @@ async function startServer(
           baseURL: 'http://127.0.0.1:9/v1',
           models: ['fake-model'],
           selectedModel: 'fake-model',
+          // X25: the owner marked the model as image-capable, so the test
+          // exercises attachments instead of the pre-send warning.
+          imageModels: ['fake-model'],
         },
         websearch: { enabled: true },
       },
@@ -95,7 +98,13 @@ async function startServer(
     'utf8',
   );
 
-  const fakeOpencode = await prepareFakeOpencode(dataDir, FAKE_AGENT, scenarioFile, extraEnv);
+  const fakeOpencode = await prepareFakeOpencode(dataDir, FAKE_AGENT, scenarioFile, {
+    // X22/X25: the selector must offer the custom model that the settings file
+    // marks as image-capable; otherwise the chat cannot tell an image-capable
+    // model from an unknown hosted one.
+    FAKE_AGENT_MODELS: 'siqraft/fake-model',
+    ...extraEnv,
+  });
 
   const child = spawn(process.execPath, [CLI, 'serve', packageFile, '--no-open'], {
     cwd: ROOT,
@@ -106,6 +115,7 @@ async function startServer(
       SIQRAFT_OPENCODE_BIN: fakeOpencode.bin,
       SIQRAFT_OPENCODE_LOCK: fakeOpencode.lock,
       FAKE_AGENT_SCRIPT: scenarioFile,
+      FAKE_AGENT_MODELS: 'siqraft/fake-model',
       SIQRAFT_PROVIDER_KEY: 'test-provider-key',
       ...extraEnv,
     },
