@@ -11,7 +11,6 @@ import {
   IS_CI,
   ORACLE_DLL_PATH,
   REPO_ROOT,
-  dumpDifference,
   dumpDifferences,
   firstDifference,
   fs,
@@ -79,8 +78,8 @@ interface KnownOracleDefect {
   present(pkg: Package): boolean;
   /** Phases whose comparison the defect corrupts beyond a single known path. */
   readonly skipPhases?: readonly Phase[];
-  /** A phase where only differences under `pathPrefix` are caused by the defect. */
-  readonly toleratedDifference?: { readonly phase: Phase; readonly pathPrefix: string };
+  /** Phases where only differences under `pathPrefix` are caused by the defect. */
+  readonly toleratedDifference?: { readonly phases: readonly Phase[]; readonly pathPrefix: string };
 }
 
 type Phase = 'read' | 'roundtrip' | 'play';
@@ -118,7 +117,11 @@ const KNOWN_ORACLE_DEFECTS: Record<string, KnownOracleDefect> = {
     present: hasTypedScriptStep,
   },
   'src/SIGame/SIGame/Data/pack4-07.siq': {
-    toleratedDifference: { phase: 'read', pathPrefix: '$.package.info' },
+    // `read` loses `info`; `roundtrip` now differs in the other direction
+    // because writePackage adds the `</global>`/`<info>` separator
+    // (R-ORACLE-INFO-FIX), so the oracle reads `info` from our file but not
+    // from the source.
+    toleratedDifference: { phases: ['read', 'roundtrip'], pathPrefix: '$.package.info' },
     reason:
       'SIPackages Package.ReadXml (SI pin 5bf9de6) skips <info> when <global> is immediately followed by it with no whitespace between the elements, so the oracle loses package.info',
     present: (pkg) => pkg.global.authors.length > 0 && pkg.info.authors.length > 0,
@@ -229,7 +232,7 @@ describe.skipIf(reason !== undefined)(
           if (readDifferences.length === 0) {
             phase('read', true);
           } else if (
-            tolerated?.phase === 'read' &&
+            tolerated?.phases.includes('read') === true &&
             known?.present(pkg) === true &&
             readDifferences.every((difference) => difference.startsWith(tolerated.pathPrefix))
           ) {
@@ -249,17 +252,32 @@ describe.skipIf(reason !== undefined)(
           fs.writeFileSync(writtenPath, writePackage(pkg));
           const writtenDump = oracleDump(writtenPath);
           const check = oracleCheck(writtenPath);
-          const roundtripDifference = dumpDifference(oracleSourceDump, writtenDump);
-          if (roundtripDifference !== undefined || !check.ok) {
+          const roundtripDifferences = dumpDifferences(oracleSourceDump, writtenDump);
+          const roundtripTolerated =
+            tolerated?.phases.includes('roundtrip') === true &&
+            known?.present(pkg) === true &&
+            roundtripDifferences.length > 0 &&
+            roundtripDifferences.every((difference) => difference.startsWith(tolerated.pathPrefix));
+          if ((roundtripDifferences.length > 0 && !roundtripTolerated) || !check.ok) {
             const dir = saveDumps(fixture, 'roundtrip', oracleSourceDump, writtenDump);
             const detail = [
-              roundtripDifference === undefined ? undefined : `dump ${roundtripDifference}`,
+              roundtripDifferences.length === 0
+                ? undefined
+                : `dump ${roundtripDifferences[0] ?? '$: mismatch'}`,
               check.ok ? undefined : `oracle check failed: ${JSON.stringify(check.errors ?? [])}`,
               `dumps: ${dir}`,
             ]
               .filter((part) => part !== undefined)
               .join('; ');
             phase('roundtrip', false, detail);
+          } else if (roundtripTolerated) {
+            const dir = saveDumps(fixture, 'roundtrip', oracleSourceDump, writtenDump);
+            phaseResults.push({
+              fixture: name,
+              phase: 'roundtrip',
+              status: 'skip',
+              detail: `${roundtripDifferences[0] ?? tolerated.pathPrefix} (${known.reason}; dumps: ${dir})`,
+            });
           } else {
             phase('roundtrip', true);
           }

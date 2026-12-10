@@ -379,3 +379,118 @@ describe('structure details', () => {
     ).toThrow(/sorted by key/);
   });
 });
+
+/**
+ * SIPackages at pin 5bf9de6 skips the node right after `</global>`
+ * (GlobalData.cs:55-59, Package.cs:301-326). A whitespace text node before
+ * `info` absorbs that extra read; this keeps SIGame/SIQuester from losing
+ * `package.info` (docs/research/oracle-info.md §4, R-ORACLE-INFO-FIX).
+ */
+describe('separator between </global> and <info> (R-ORACLE-INFO-FIX)', () => {
+  const author = {
+    id: 'a1',
+    name: 'Имя',
+    secondName: '',
+    surname: '',
+    country: '',
+    city: '',
+  };
+
+  /** Global authors, the credit block and one ordinary round with typed questions. */
+  function creditPackage(): Package {
+    const question = (id: string, price: number, type: string, text: string) => ({
+      id,
+      price,
+      type,
+      info: emptyInfo(),
+      script: null,
+      params: [
+        { name: 'question', isRef: false, kind: 'content' as const, items: [textItem(text)] },
+      ],
+      right: ['Ответ'],
+      wrong: [],
+    });
+    return basePackage({
+      global: { authors: [author], sources: [] },
+      info: {
+        authors: [],
+        sources: [],
+        comments: 'Сделано в Siqraft',
+        showmanComments: '',
+      },
+      rounds: [
+        {
+          id: 'n2',
+          name: 'Раунд',
+          type: 'standart',
+          info: emptyInfo(),
+          themes: [
+            {
+              id: 'n3',
+              name: 'Тема',
+              info: emptyInfo(),
+              questions: [
+                question('n4', 100, 'stake', 'Ставка'),
+                question('n5', 200, 'noRisk', 'Без риска'),
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  it('inserts exactly one CRLF between </global> and <info> without media', () => {
+    const text = body(write(creditPackage()));
+    expect(text.match(/<\/global>\r\n<info>/g)).toHaveLength(1);
+    // Nothing else contains a line break: the rest of the bytes are unchanged.
+    expect(text.match(/\r\n/g)).toHaveLength(1);
+    expect(text).toContain('<question price="100" type="stake">');
+    expect(text).toContain('<question price="200" type="noRisk">');
+    expect(text).not.toContain('<script');
+  });
+
+  it('keeps global + files + info byte for byte without a separator', () => {
+    const text = body(
+      write(
+        basePackage({
+          global: { authors: [author], sources: [] },
+          info: {
+            authors: [],
+            sources: [],
+            comments: 'Комментарий',
+            showmanComments: '',
+          },
+        }),
+        [{ key: 'Images/pic.png', sha256: 'AABBCC' }],
+      ),
+    );
+    expect(text).toContain(
+      '</global><files><file name="Images/pic.png" hash="AABBCC" /></files>' +
+        '<info><comments>Комментарий</comments></info>',
+    );
+    expect(text).not.toContain('\r\n');
+  });
+
+  it('does not insert a separator without global or without info', () => {
+    const infoOnly = body(
+      write(
+        basePackage({
+          info: {
+            authors: [],
+            sources: [],
+            comments: 'Комментарий',
+            showmanComments: '',
+          },
+        }),
+      ),
+    );
+    expect(infoOnly).toContain('<info><comments>Комментарий</comments></info>');
+    expect(infoOnly).not.toContain('</global>');
+    expect(infoOnly).not.toContain('\r\n');
+
+    const globalOnly = body(write(basePackage({ global: { authors: [author], sources: [] } })));
+    expect(globalOnly).toContain('</global></package>');
+    expect(globalOnly).not.toContain('\r\n');
+  });
+});

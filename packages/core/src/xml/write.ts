@@ -149,7 +149,8 @@ function writePackage(sink: XmlSink, pkg: Package, fileHashes: ReadonlyArray<Fil
   }
 
   const { authors, sources } = pkg.global;
-  if (authors.length > 0 || sources.length > 0) {
+  const hasGlobal = authors.length > 0 || sources.length > 0;
+  if (hasGlobal) {
     sink.start('global');
 
     if (authors.length > 0) {
@@ -200,6 +201,15 @@ function writePackage(sink: XmlSink, pkg: Package, fileHashes: ReadonlyArray<Fil
       );
     });
     sink.end();
+  } else if (hasGlobal && hasInfoContent(pkg.info)) {
+    // SIPackages at pin 5bf9de6 reads one extra node after `</global>`
+    // (GlobalData.cs:55-59) and Package.ReadXml does not reset its `read` flag
+    // (Package.cs:301-326), so the element right after `</global>` is skipped.
+    // For a package with global authors and `info` but no `files`, SIGame and
+    // SIQuester would lose the whole `package.info`. One whitespace text node
+    // absorbs that extra read; `xs:all` allows it and SIPackages ignores it.
+    // See docs/research/oracle-info.md §4 (R-ORACLE-INFO-FIX).
+    sink.raw('\r\n');
   }
 
   writeInfo(sink, pkg.info, '');
@@ -245,16 +255,30 @@ function addIfPresent(attributes: Attribute[], name: string, value: string, path
   }
 }
 
+/**
+ * True when `writeInfo` would emit an `<info>` element. Shared with the
+ * `</global>` separator decision so both agree on emptiness.
+ */
+function hasInfoContent(info: Info): boolean {
+  return (
+    info.authors.length > 0 ||
+    info.sources.length > 0 ||
+    info.comments.length > 0 ||
+    info.showmanComments.length > 0
+  );
+}
+
 function writeInfo(sink: XmlSink, info: Info, prefix: string): void {
-  const anyAuthors = info.authors.length > 0;
-  const anySources = info.sources.length > 0;
-  const anyComments = info.comments.length > 0;
-  const anyShowmanComments = info.showmanComments.length > 0;
-  if (!anyAuthors && !anySources && !anyComments && !anyShowmanComments) {
+  if (!hasInfoContent(info)) {
     return;
   }
 
   sink.start('info');
+
+  const anyAuthors = info.authors.length > 0;
+  const anySources = info.sources.length > 0;
+  const anyComments = info.comments.length > 0;
+  const anyShowmanComments = info.showmanComments.length > 0;
 
   if (anyAuthors) {
     sink.start('authors');
