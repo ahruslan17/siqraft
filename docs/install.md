@@ -177,5 +177,5 @@ node apps/desktop/scripts/dist.mjs --win --dir   # dist/win-unpacked/Siqraft.exe
 ## Публикация на itch.io
 
 - Для заливки нужны секрет `BUTLER_API_KEY` и переменная `ITCH_TARGET` (`<user>/<game>`).
-- Тег `vX.Y.Z` сам заливает каналы `linux` и `windows` на itch в конце релиза.
+- Тег `vX.Y.Z` сам заливает каналы `linux`, `linux-deb` и `windows` на itch в конце релиза.
 - Перезалить опубликованный релиз: Actions → «Publish to itch» → Run workflow, в поле `tag` — тег релиза.
