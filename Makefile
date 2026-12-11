@@ -107,6 +107,7 @@ fixtures-check: oracle
 	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" SI_SHA="$(SI_SHA)" ARTIFACTS_DIR="$(T03_ARTIFACTS_DIR)" bash scripts/fixtures.sh check
 
 oracle-test: fixtures-external fixtures-built oracle
+	DOTNET="$(DOTNET)" SI_REPO="$(SI_REPO)" bash tools/oracle/test.sh
 	SIQRAFT_ORACLE=1 $(NPM) run test -- oracle.test.ts
 
 .PHONY: fixtures-external fixtures-built fixtures-check oracle-test
