@@ -11,10 +11,10 @@
    с предупреждением, остальной релиз собирается.
 2. Переменная репозитория `ITCH_TARGET` — проект itch в виде `<user>/<game>`
    (то, что стоит в URL страницы проекта).
-3. Каналы `linux` и `windows` на странице проекта itch создаются автоматически
-   первым `butler push`; при необходимости задайте их настройки в itch.io.
-   Публикация обоих каналов включается одной парой `BUTLER_API_KEY` +
-   `ITCH_TARGET`.
+3. Каналы `linux`, `linux-deb`, `windows`, `mac` и `mac-intel` на странице
+   проекта itch создаются автоматически первым `butler push`; при необходимости
+   задайте их настройки в itch.io. Все каналы включаются одной парой
+   `BUTLER_API_KEY` + `ITCH_TARGET`.
 
 ## Выпуск версии
 
@@ -37,7 +37,7 @@
 
 ## Что делает workflow
 
-Сборка идёт в двух job'ах параллельно, публикация — в третьем.
+Сборка идёт в четырёх job'ах параллельно, публикация — в пятом.
 
 Job `linux` (ubuntu-22.04): `npm ci` → `make check` → `make oracle-test` →
 `npm run dist:linux` → `make e2e-desktop` → загрузка `.deb` и AppImage в
@@ -49,23 +49,37 @@ windows-раннере нет) → `npm run dist:win` → смоук упако�
 файл `SIQRAFT_SMOKE_OUT`, потому что у GUI-процесса на Windows нет stdout) →
 загрузка `Siqraft-Setup-<версия>.exe` в артефакты workflow.
 
-Job `release` (после обоих): скачивает артефакты обеих платформ, считает
-`SHA256SUMS` по всем файлам, создаёт **один** черновик GitHub Release с `.deb`,
-AppImage, установщиком Windows и `SHA256SUMS`. Затем, если заданы
-`BUTLER_API_KEY` и `ITCH_TARGET`, ставит butler и публикует:
-`butler push dist/Siqraft-*.AppImage <ITCH_TARGET>:linux` и
-`butler push dist/Siqraft-Setup-*.exe <ITCH_TARGET>:windows`, обе с
-`--userversion <версия>`.
+Job `macos` (macos-latest, arm64): `npm ci` → `npm run check` с
+`TMPDIR=/private/tmp` (короткий временный каталог: путь unix-сокета моста агента
+не влезает в лимит macOS) → `npm run dist:mac` → смоук
+`bash scripts/mac-smoke.sh dist/mac-arm64/Siqraft.app fixtures/si/test.siq` →
+загрузка `Siqraft-<версия>-arm64.dmg` и `Siqraft-<версия>-arm64-mac.zip` в
+артефакты workflow. Пакеты подписаны ad-hoc, без Developer ID и нотаризации.
 
-Черновик релиза на тег один: оба job'а только собирают пакеты, а публикует их
-общий шаг, поэтому `SHA256SUMS` всегда покрывает обе платформы.
+Job `macos-intel` (macos-15-intel, x64): `npm ci` → `npm run typecheck` → сборка
+`npm run dist:mac --workspace @siqraft/desktop -- --x64` (OpenCode под x64
+скачивается заранее) → смоук `dist/mac/Siqraft.app` → загрузка
+`Siqraft-<версия>-x64.dmg` и `Siqraft-<версия>-x64-mac.zip`.
+
+Job `release` (после всех четырёх): скачивает артефакты всех job'ов, считает
+`SHA256SUMS` по всем файлам, создаёт **один** черновик GitHub Release с `.deb`,
+AppImage, установщиком Windows, четырьмя macOS-файлами (`.dmg` и `.zip` для
+arm64 и x64) и `SHA256SUMS`. Затем, если заданы `BUTLER_API_KEY` и
+`ITCH_TARGET`, ставит butler и публикует: `linux` ← AppImage, `linux-deb` ←
+`.deb`, `windows` ← `Siqraft-Setup-*.exe`, `mac` ← `Siqraft-*-arm64-mac.zip`,
+`mac-intel` ← `Siqraft-*-x64-mac.zip`, все с `--userversion <версия>`.
+
+Черновик релиза на тег один: job'ы только собирают пакеты, а публикует их общий
+шаг, поэтому `SHA256SUMS` всегда покрывает все платформы и архитектуры.
 
 ## Проверка черновика
 
 1. Откройте черновик релиза в GitHub Releases. В нём есть
    `siqraft_<версия>_amd64.deb`, `Siqraft-<версия>.AppImage`,
-   `Siqraft-Setup-<версия>.exe` и `SHA256SUMS` — контрольные суммы по файлам
-   обеих платформ.
+   `Siqraft-Setup-<версия>.exe`, `Siqraft-<версия>-arm64.dmg`,
+   `Siqraft-<версия>-x64.dmg`, `Siqraft-<версия>-arm64-mac.zip`,
+   `Siqraft-<версия>-x64-mac.zip` и `SHA256SUMS` — контрольные суммы по файлам
+   всех платформ и архитектур.
 2. Скачайте файлы и сверьте контрольные суммы:
 
    ```sh
@@ -88,7 +102,12 @@ AppImage, установщиком Windows и `SHA256SUMS`. Затем, если
    администратора. Проверьте ярлыки, ассоциацию `.siq` (двойной щёлчок открывает
    пакет) и обёртку `%LOCALAPPDATA%\Programs\Siqraft\resources\bin\siqraft.cmd`
    (см. README, «CLI и MCP на Windows»).
-4. Откройте тестовый `.siq` в приложении и в SIGame/SIGame Online: пакет
+4. macOS: `Siqraft-<версия>-arm64.dmg` на Apple Silicon и
+   `Siqraft-<версия>-x64.dmg` на Intel (или `.zip` из каналов `mac`/`mac-intel`
+   на itch.io). Gatekeeper предупреждает о неподписанном разработчике, «Всё
+   равно открыть» запускает приложение, а доступ к связке ключей («Siqraft Safe
+   Storage») выдаётся через «Всегда разрешать».
+5. Откройте тестовый `.siq` в приложении и в SIGame/SIGame Online: пакет
    открывается и играется без ошибок.
 
 Автоматический смоук упакованного приложения на Windows гоняет CI
@@ -98,8 +117,10 @@ AppImage, установщиком Windows и `SHA256SUMS`. Затем, если
 ## Публикация
 
 1. Опубликуйте черновик релиза (Release → Publish release).
-2. Проверьте страницу проекта itch: сборки в каналах `linux` и `windows`,
-   версия совпадает с тегом, скачивание и установка работают.
+2. Проверьте страницу проекта itch: сборки в каналах `linux`, `linux-deb`,
+   `windows`, `mac` и `mac-intel`, версия совпадает с тегом, скачивание и
+   установка работают. В каналах macOS лежит `.zip`; `.dmg` публикуется только
+   в GitHub Release.
 3. Если релиз нужно отозвать — удалите GitHub Release и тег, а версии на itch
-   откатите через `butler status`/повторный `butler push` предыдущей сборки в
-   оба канала.
+   откатите через `butler status`/повторный `butler push` предыдущей сборки во
+   все каналы.

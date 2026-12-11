@@ -42,16 +42,18 @@
 
 ## Как начать
 
-1. Скачайте `.deb`, AppImage, установщик для Windows или `.dmg` для macOS со страницы
+1. Скачайте `.deb`, AppImage или установщик для Windows со страницы
    [релизов](https://github.com/ahruslan17/siqraft/releases/latest) или с
-   [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft). Для macOS берите `arm64` на
-   Apple Silicon и `x64` на Intel.
+   [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft). Для macOS `.dmg`
+   (`arm64` для Apple Silicon, `x64` для Intel) есть только в релизах на GitHub,
+   а на itch.io — `.zip` в каналах `mac` и `mac-intel`: распакуйте архив и
+   перенесите `Siqraft.app` в «Программы».
 2. Откройте `.siq` или создайте пакет, затем ⚙ → «Подключение модели»: адрес API, ключ, модель.
 3. Напишите агенту: «Сделай тему про пражское метро на 5 вопросов».
 
 **macOS.** Приложение не подписано Apple, поэтому Gatekeeper блокирует первый запуск:
 откройте «Системные настройки → Конфиденциальность и безопасность» и нажмите «Всё равно
-открыть». Альтернатива — снять quarantine-флаг:
+открыть». Альтернатива — снять quarantine-флаг (команда одна для `.dmg` и `.zip`):
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Siqraft.app
@@ -113,16 +115,18 @@ Siqraft бесплатный и с открытым кодом, я развив�
 
 ### Get started
 
-1. Download the `.deb`, AppImage, Windows installer or macOS `.dmg` from the
+1. Download the `.deb`, AppImage or Windows installer from the
    [releases page](https://github.com/ahruslan17/siqraft/releases/latest) or
-   [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft). On macOS take `arm64`
-   for Apple Silicon and `x64` for Intel.
+   [itch.io](https://ruslan-akhmetzyanov.itch.io/siqraft). On macOS the `.dmg`
+   (`arm64` for Apple Silicon, `x64` for Intel) is only in the GitHub releases,
+   while itch.io serves a `.zip` in the `mac` and `mac-intel` channels: unpack it
+   and move `Siqraft.app` to `Applications`.
 2. Open a `.siq` or create a pack, then ⚙ → “Model connection”: API URL, key, model.
 3. Ask the agent: “Make a five-question theme about the Prague metro”.
 
 **macOS.** The app is not signed by Apple, so Gatekeeper blocks the first launch:
 open “System Settings → Privacy & Security” and click “Open Anyway”. Alternatively,
-remove the quarantine flag:
+remove the quarantine flag (the same command works for `.dmg` and `.zip`):
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Siqraft.app

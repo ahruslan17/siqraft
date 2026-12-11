@@ -176,14 +176,16 @@ node apps/desktop/scripts/dist.mjs --win --dir   # dist/win-unpacked/Siqraft.exe
 
 ## Установка на macOS (Apple Silicon и Intel)
 
-Для macOS собираются два `.dmg`: `Siqraft-<версия>-arm64.dmg` для Apple Silicon и
-`Siqraft-<версия>-x64.dmg` для Intel. Архитектуру видно в меню Apple → «Об этом Mac»
-(чип Apple или процессор Intel) или по `uname -m` (`arm64` или `x86_64`). На itch.io те же
-сборки лежат в виде `.zip` с `.app` внутри.
+Для macOS собираются две сборки: `arm64` для Apple Silicon и `x64` для Intel.
+Архитектуру видно в меню Apple → «Об этом Mac» (чип Apple или процессор Intel) или по
+`uname -m` (`arm64` или `x86_64`).
 
-1. Откройте `.dmg` и перетащите Siqraft в `Applications` (для `.zip` — распакуйте и
-   перенесите `Siqraft.app` туда же).
-2. Запустите Siqraft из `Applications`.
+- **GitHub Releases** — `.dmg`: `Siqraft-<версия>-arm64.dmg` или
+  `Siqraft-<версия>-x64.dmg`. Откройте образ и перетащите Siqraft в `Applications`.
+- **itch.io** — `.zip` в каналах `mac` (arm64) и `mac-intel` (x64). Распакуйте архив
+  и перенесите `Siqraft.app` в `Applications`.
+
+Затем запустите Siqraft из `Applications`.
 
 Приложение **не подписано Apple**: нет ни Developer ID, ни нотаризации, только ad-hoc
 подпись (без неё arm64-сборка не запускается вообще). Поэтому Gatekeeper при первом
@@ -192,7 +194,8 @@ node apps/desktop/scripts/dist.mjs --win --dir   # dist/win-unpacked/Siqraft.exe
 Конфиденциальность и безопасность» и нажмите «Всё равно открыть»; macOS попросит
 подтвердить запуск ещё раз.
 
-Альтернатива — снять quarantine-флаг и запустить приложение обычным способом:
+Альтернатива — снять quarantine-флаг. Шаги одни и те же для обоих вариантов, если
+приложение уже лежит в `Applications`:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Siqraft.app
