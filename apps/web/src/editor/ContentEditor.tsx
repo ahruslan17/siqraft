@@ -319,7 +319,9 @@ export function ContentEditor({
                     <CommitField
                       value={item.value}
                       onCommit={(text) => setText(index, text)}
-                      inputClassName={styles.elInput}
+                      multiline
+                      autoGrow
+                      inputClassName={`${styles.elInput} ${styles.elTextarea}`}
                       testId={`${prefix}-text-${index}`}
                       ariaLabel={`${t(param === 'answer' ? 'answerContent' : 'questionContent')} ${index + 1}`}
                     />
