@@ -4,9 +4,10 @@ name: Release
 # equals the tag. INV-R2: the draft release is not published until `make check`,
 # the oracle suite and the packaged-desktop e2e pass for this platform.
 #
-# Both platforms build in parallel and hand their packages to a single `release`
-# job: one draft release per tag, one SHA256SUMS covering every platform, and
-# the itch channels (`linux`, `linux-deb`, `windows`) pushed from the same place (W03).
+# Every platform builds in parallel and hands its packages to a single `release`
+# job: one draft release per tag, one SHA256SUMS covering every platform and
+# architecture, and the itch channels (`linux`, `linux-deb`, `windows`, `mac`,
+# `mac-intel`) pushed from the same place (W03, MAC03).
 on:
   push:
     tags: ['v*']
@@ -172,9 +173,146 @@ jobs:
           if-no-files-found: error
           path: dist/Siqraft-Setup-*.exe
 
+  # MAC03: the macOS steps mirror the verified `check` and `mac-intel` jobs in
+  # ci.yml, except that the package is complete (dmg + zip) instead of `--dir`.
+  # macos-latest is arm64 (Apple Silicon).
+  macos:
+    name: macos
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      # MAC02: the packages are ad-hoc signed on purpose (`mac.identity: '-'`).
+      # Auto-discovery would look for a Developer ID in the runner keychain.
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Verify tag matches package.json
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release ref '$TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+          if [[ "${TAG#v}" != "$version" ]]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+          echo "Releasing $TAG (package.json version $version)"
+
+      - run: npm ci
+
+      # H01: same OpenCode cache as the Linux job, keyed by the lock file.
+      - name: Cache OpenCode binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft/opencode
+          key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
+
+      - name: Fetch OpenCode binary
+        run: npm run fetch:opencode -w @siqraft/desktop
+
+      # MAC02/MAC04: same short TMPDIR as ci.yml. The runner's `/var/folders`
+      # TMPDIR pushes the agent-bridge unix socket path past macOS's 104-byte
+      # `sun_path` limit, so the tests cannot start the bridge without it.
+      - name: Check
+        run: TMPDIR=/private/tmp npm run check
+
+      # Full package (no `--dir`): dmg for the GitHub release and zip for itch.
+      # The architecture defaults to the runner (arm64), and `dist.mjs --mac`
+      # stages `build/opencode/darwin-arm64/opencode` itself.
+      - name: Build macOS package (arm64)
+        env:
+          SIQRAFT_COMMIT: ${{ github.sha }}
+        run: npm run dist:mac --workspace @siqraft/desktop
+
+      - name: Packaged smoke (macOS arm64)
+        run: bash scripts/mac-smoke.sh dist/mac-arm64/Siqraft.app fixtures/si/test.siq
+
+      - name: Upload macOS arm64 packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-mac-arm64
+          if-no-files-found: error
+          path: |
+            dist/Siqraft-*-arm64.dmg
+            dist/Siqraft-*-arm64-mac.zip
+
+  # MAC02/MAC03: Intel (x86_64) package. macos-15-intel is the last GitHub-hosted
+  # Intel image; the job skips `check` to keep the extra runner time at the
+  # packaging + smoke cost only, exactly like ci.yml.
+  macos-intel:
+    name: macos-intel
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Verify tag matches package.json
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release ref '$TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+          if [[ "${TAG#v}" != "$version" ]]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+          echo "Releasing $TAG (package.json version $version)"
+
+      - run: npm ci
+
+      - name: Cache OpenCode binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft/opencode
+          key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
+
+      - name: Fetch OpenCode binary (x64)
+        run: npm run fetch:opencode -w @siqraft/desktop -- --arch x64
+
+      # `pack:app` needs the dist output of every workspace; `typecheck` is the
+      # same `tsc -b` that `npm run check` starts with, without lint/tests.
+      - name: Build workspaces
+        run: npm run typecheck
+
+      - name: Build macOS package (x64)
+        env:
+          SIQRAFT_COMMIT: ${{ github.sha }}
+        run: npm run dist:mac --workspace @siqraft/desktop -- --x64
+
+      - name: Packaged smoke (macOS x64)
+        run: bash scripts/mac-smoke.sh dist/mac/Siqraft.app fixtures/si/test.siq
+
+      - name: Upload macOS x64 packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-mac-x64
+          if-no-files-found: error
+          path: |
+            dist/Siqraft-*-x64.dmg
+            dist/Siqraft-*-x64-mac.zip
+
   release:
     name: release
-    needs: [linux, windows]
+    needs: [linux, windows, macos, macos-intel]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -229,7 +367,9 @@ jobs:
           # upload-artifact may drop the executable bit; the released AppImage
           # must stay runnable.
           chmod +x Siqraft-*.AppImage
-          sha256sum siqraft_*_amd64.deb Siqraft-*.AppImage Siqraft-Setup-*.exe > SHA256SUMS
+          sha256sum siqraft_*_amd64.deb Siqraft-*.AppImage Siqraft-Setup-*.exe \
+            Siqraft-*-arm64.dmg Siqraft-*-x64.dmg \
+            Siqraft-*-arm64-mac.zip Siqraft-*-x64-mac.zip > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create draft release
@@ -243,6 +383,10 @@ jobs:
             dist/siqraft_*_amd64.deb
             dist/Siqraft-*.AppImage
             dist/Siqraft-Setup-*.exe
+            dist/Siqraft-*-arm64.dmg
+            dist/Siqraft-*-x64.dmg
+            dist/Siqraft-*-arm64-mac.zip
+            dist/Siqraft-*-x64-mac.zip
             dist/SHA256SUMS
 
       - name: Install butler
@@ -281,3 +425,23 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/butler/butler" push dist/Siqraft-Setup-*.exe \
             "${ITCH_TARGET}:windows" --userversion "$VERSION"
+
+      # MAC03: both macOS packages are zips with the `.app`; the dmg stays a
+      # GitHub release asset only.
+      - name: Publish to itch (mac)
+        if: steps.itch.outputs.publish == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*-arm64-mac.zip \
+            "${ITCH_TARGET}:mac" --userversion "$VERSION"
+
+      - name: Publish to itch (mac-intel)
+        if: steps.itch.outputs.publish == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*-x64-mac.zip \
+            "${ITCH_TARGET}:mac-intel" --userversion "$VERSION"

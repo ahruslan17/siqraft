@@ -55,6 +55,7 @@ jobs:
           fi
 
       - name: Download published release assets
+        id: assets
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -69,12 +70,33 @@ jobs:
             --pattern 'siqraft_*_amd64.deb' \
             --pattern 'Siqraft-Setup-*.exe' \
             --pattern 'SHA256SUMS'
+          # MAC03: releases up to 0.2.5 have no macOS assets, so a re-upload of
+          # an old release must still work. Check the release first and fetch the
+          # macOS files only when they exist; both architectures ship together.
+          mac_assets=$(gh release view "$TAG" \
+            --repo "$REPO" \
+            --json assets \
+            --jq '[.assets[].name | select(test("^Siqraft-.+-(arm64|x64)(-mac)?\\.(dmg|zip)$"))] | length')
+          if [[ "$mac_assets" -eq 0 ]]; then
+            echo "::notice::Release $TAG has no macOS assets; mac and mac-intel channels are skipped"
+            echo "mac=false" >> "$GITHUB_OUTPUT"
+          else
+            gh release download "$TAG" \
+              --repo "$REPO" \
+              --dir dist \
+              --pattern 'Siqraft-*-arm64.dmg' \
+              --pattern 'Siqraft-*-x64.dmg' \
+              --pattern 'Siqraft-*-arm64-mac.zip' \
+              --pattern 'Siqraft-*-x64-mac.zip'
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Verify checksums
         run: |
           set -euo pipefail
           cd dist
-          # Every downloaded asset is checked: SHA256SUMS must list all of them.
+          # Every downloaded asset is checked: SHA256SUMS must list all of them,
+          # and for releases with macOS files it lists them too (MAC03).
           sha256sum -c SHA256SUMS
 
       - name: Install butler
@@ -109,3 +131,23 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/butler/butler" push dist/Siqraft-Setup-*.exe \
             "${ITCH_TARGET}:windows" --userversion "$VERSION"
+
+      # MAC03: skipped with a notice when the release predates the macOS
+      # packages (see the download step).
+      - name: Publish to itch (mac)
+        if: steps.assets.outputs.mac == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*-arm64-mac.zip \
+            "${ITCH_TARGET}:mac" --userversion "$VERSION"
+
+      - name: Publish to itch (mac-intel)
+        if: steps.assets.outputs.mac == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*-x64-mac.zip \
+            "${ITCH_TARGET}:mac-intel" --userversion "$VERSION"
