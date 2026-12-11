@@ -21,6 +21,16 @@
    draft-релиз и пушит в itch) — реальная проверка будет на релизе 0.2.6. Шаги macOS-сборки в release.yml
    должны совпадать с уже проверенными в ci.yml (MAC02) — в отчёте diff-сравнение этих шагов.
 
+## Заметки из MAC02 (в main, ci.yml зелёный на всех ОС)
+- Шаги брать из проверенного ci.yml: `CSC_IDENTITY_AUTO_DISCOVERY: false`; arm64 — `macos-latest`,
+  `npm run dist:mac` → `dist/mac-arm64/Siqraft.app`; Intel — `macos-15-intel`,
+  `npm run fetch:opencode -w @siqraft/desktop -- --arch x64`, `npm run typecheck`, `dist:mac … --x64` →
+  `dist/mac/Siqraft.app`; smoke — `bash scripts/mac-smoke.sh <app> fixtures/si/test.siq`.
+  В релизе — полная сборка (без `--dir`): dmg + zip.
+- README: кроме Gatekeeper — при первом запуске (и, вероятно, после обновлений, т.к. подпись ad-hoc)
+  macOS спросит доступ к связке ключей («Siqraft Safe Storage») — нажать «Всегда разрешать»; там хранится
+  ключ модели.
+
 ## Приёмка
 - `actionlint` чистый; `make fmt-check` зелёный.
 - В отчёте: итоговый список ассетов релиза и itch-каналов, какие шаги release.yml совпадают с ci.yml.

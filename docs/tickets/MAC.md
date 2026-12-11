@@ -26,3 +26,6 @@
 | MAC03 | release.yml + itch.yml: macOS-job'ы, ассеты, SHA256SUMS, каналы `mac`/`mac-intel`; README/install-доки | `.github/workflows/release.yml`, `.github/workflows/itch.yml`, `README*.md`, `docs/install*` |
 
 После MAC03 — предложить владельцу релиз 0.2.6 (первый с macOS), только по его «да».
+
+## Добавлено по ходу
+| MAC04 | Путь unix-сокета моста агента > лимита macOS (104 байта) при длинном `dataDir` → короткий запасной каталог; `--smoke` без модальных диалогов | `packages/server/src/agent-bridge/**`, `apps/desktop/src/main.ts` |
