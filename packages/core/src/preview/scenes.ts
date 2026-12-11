@@ -34,9 +34,9 @@ const PACKAGE_START: StartLocation = {
  *
  * The regular-round walk is:
  * package -> round splash -> table -> theme -> question steps -> answer, with a
- * fresh table before every question so already played cells are empty. A start
- * from a theme or a question begins at the round table (research §3.1) with the
- * cells that precede it already played.
+ * fresh table before every question so already played cells are empty. A theme
+ * start begins at the round table with preceding cells played; a question start
+ * opens that question immediately (research §3.1, owner decision).
  */
 export function buildPreviewScenes(
   pkg: PackageInput,
@@ -85,7 +85,12 @@ export function buildPreviewScenes(
       }
     }
 
-    scenes.push({ kind: 'table', roundIndex, played: new Set(played) });
+    // A question start opens that question immediately. The owner selected it
+    // in the tree, so the board only returns before the following question.
+    const skipInitialTable = isStartRound && start.kind === 'question';
+    if (!skipInitialTable) {
+      scenes.push({ kind: 'table', roundIndex, played: new Set(played) });
+    }
 
     for (let index = position; index < walk.length; index += 1) {
       const item = walk[index];

@@ -198,11 +198,10 @@ describe('buildPreviewScenes', () => {
     expect(scenes[1]).toEqual({ kind: 'theme', roundIndex: 0, themeIndex: 1, name: 'T2' });
   });
 
-  it('starts from a question node at its table with the preceding cells played', () => {
+  it('starts from a question node by opening that question immediately', () => {
     const scenes = buildPreviewScenes(regularPackage(), { startNodeId: 'q2' });
 
     expect(scenes.map((scene) => scene.kind)).toEqual([
-      'table',
       'theme',
       'question',
       'answer',
@@ -216,19 +215,24 @@ describe('buildPreviewScenes', () => {
       'question',
       'answer',
     ]);
-    expect(scenes[0]).toEqual({ kind: 'table', roundIndex: 0, played: new Set(['q1']) });
+    expect(scenes[0]).toEqual({ kind: 'theme', roundIndex: 0, themeIndex: 0, name: 'T1' });
     expect(questionScenes(scenes)[0]).toMatchObject({
       roundIndex: 0,
       themeIndex: 0,
       questionIndex: 1,
+    });
+    expect(scenesOfKind(scenes, 'table')[0]).toEqual({
+      kind: 'table',
+      roundIndex: 0,
+      played: new Set(['q1', 'q2']),
     });
   });
 
   it('starts from a question in a later round without earlier rounds', () => {
     const scenes = buildPreviewScenes(regularPackage(), { startNodeId: 'q4' });
 
-    expect(scenes.map((scene) => scene.kind)).toEqual(['table', 'theme', 'question', 'answer']);
-    expect(scenes[0]).toEqual({ kind: 'table', roundIndex: 1, played: new Set() });
+    expect(scenes.map((scene) => scene.kind)).toEqual(['theme', 'question', 'answer']);
+    expect(scenes[0]).toEqual({ kind: 'theme', roundIndex: 1, themeIndex: 0, name: 'T3' });
   });
 
   it('treats the package node id as the package start', () => {
@@ -308,7 +312,8 @@ describe('buildPreviewScenes edge cases', () => {
 
     const fromSpecial = buildPreviewScenes(pkg, { startNodeId: 'q2' });
     expect(questionScenes(fromSpecial).map((scene) => scene.questionIndex)).toEqual([2]);
-    expect(tablePlayed(fromSpecial)).toEqual([['q1']]);
+    expect(fromSpecial.map((scene) => scene.kind)).toEqual(['theme', 'question', 'answer']);
+    expect(tablePlayed(fromSpecial)).toEqual([]);
   });
 
   it('skips final rounds until PV02', () => {

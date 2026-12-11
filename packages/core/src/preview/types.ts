@@ -88,6 +88,7 @@ export interface PreviewOptions {
   /**
    * Package-tree node id to start from: the package itself, a round, a theme or
    * a question. Omitted (or equal to `pkg.id`) starts from the package screen.
+   * A question start opens that question immediately, without a table first.
    * An id that is not in the package produces an empty scene list. Nodes in
    * final rounds produce no scenes until PV02 implements them.
    */
