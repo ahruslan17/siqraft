@@ -594,7 +594,7 @@ describe('answer content', () => {
     ]);
   });
 
-  it('falls back to the right answer when the `answer` param has no items', () => {
+  it('shows no answer steps when the `answer` content param has no items', () => {
     const pkg = packageWith([
       round('r1', 'R', [
         theme('t1', 'T', [
@@ -608,10 +608,8 @@ describe('answer content', () => {
 
     const answer = scenesOfKind(buildPreviewScenes(pkg), 'answer')[0];
 
-    expect(answer?.steps).toEqual([
-      { kind: 'answerText', text: 'Right' },
-      { kind: 'content', items: [textItem('Right')], last: true },
-    ]);
+    // PV10: the engine resolves the empty ref and shows no answer at all.
+    expect(answer?.steps).toEqual([]);
   });
 });
 

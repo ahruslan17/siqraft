@@ -12,6 +12,11 @@ SIGame engine via `oracle play --trace --rules classic`.
   empty theme.
 - `final.xml` — a warm-up round plus a final round with two playable themes,
   an unnamed theme and a theme without questions.
+- `empty-answer.xml` — two questions in one round: the first has an existing but
+  empty `answer` content param (`<param ...></param>`), so the engine shows no
+  right answer and no answer content at all (PV10); the second has a
+  self-closing param, which the reader drops on both sides, so the `right[0]`
+  fallback stays.
 
 Media references are intentionally not backed by files: the parity test only
 compares the trace, which reports content items without reading media. The

@@ -357,6 +357,12 @@ function validateQuestion(
     ctx.emit(order, 'question.noRightAnswer', path, {}, question.id);
   }
 
+  const answerParam = findParam(question.params, 'answer');
+  if (answerParam?.kind === 'content' && answerParam.items.length === 0) {
+    // PV10: the engine resolves an existing but empty ref and shows no answer.
+    ctx.emit(order, 'answer.emptyContent', path, {}, question.id);
+  }
+
   validateSelectAnswer(ctx, question, path, order);
 
   if (question.params.length > LIMIT_PARAMS) {

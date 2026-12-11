@@ -807,7 +807,11 @@ function AnswerScreen({
         data-testid="preview-answer"
       >
         <div className={styles.answerLabel}>{t('previewAnswerLabel')}</div>
-        {right.trim() === '' ? (
+        {scene.steps.length === 0 ? (
+          <div className={styles.qEmpty} data-testid="preview-answer-empty-content">
+            {t('previewAnswerEmptyContent')}
+          </div>
+        ) : right.trim() === '' ? (
           <div className={styles.qEmpty}>{t('previewNoAnswer')}</div>
         ) : (
           <FitText
