@@ -351,6 +351,8 @@ export function App() {
       {previewStart !== null && state.snapshot !== null ? (
         <PreviewOverlay
           pkg={state.snapshot}
+          backend={backend}
+          docId={state.docId ?? ''}
           startNodeId={
             previewStart === 'node'
               ? state.selectedId === null

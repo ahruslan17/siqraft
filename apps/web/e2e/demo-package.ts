@@ -33,6 +33,11 @@ function decodePng(): Uint8Array {
   return Uint8Array.from(atob(PNG_BASE64), (char) => char.charCodeAt(0));
 }
 
+/** The demo image bytes, reused by other e2e fixtures that need real media. */
+export function demoImageBytes(): Uint8Array {
+  return decodePng();
+}
+
 function mediaEntry(name: string): { name: string; size: number; data: () => Uint8Array } {
   const bytes = decodePng();
   return { name, size: bytes.length, data: () => bytes };
