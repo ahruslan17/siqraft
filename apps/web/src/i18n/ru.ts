@@ -556,9 +556,24 @@ export const ru = {
   previewAnswerNextNote: 'экран ответа · затем answer-содержимое',
   previewAnswerKeepsNote: 'текст ответа остаётся на экране',
   previewHost: 'Ведущий',
-  previewMediaPlaceholder: 'появится в PV06',
+
+  // Preview (PV06): media through media.get, playback and placeholders.
+  previewMediaMissing: 'Файл отсутствует',
+  previewMediaFailed: 'Не удалось открыть файл',
+  previewMediaLoading: 'Загрузка…',
+  previewMediaPlay: 'Воспроизвести',
+  previewMediaPause: 'Пауза',
+  previewMediaPlaying: 'Играет',
+  previewMediaStopped: 'Остановлено',
+  previewMediaExternal: 'внешняя ссылка',
+  previewMediaOpenLink: 'открыть',
+  previewMediaHtmlNotice: 'HTML не проигрывается в предпросмотре',
+  previewMediaImageNote: 'картинка вписана целиком · пропорции сохранены',
+  previewMediaAudioNote: 'звук запускается по кнопке или клавише',
+  previewMediaVideoNote: 'видео запускается по кнопке или клавише',
   previewBackgroundLabel: 'Фон',
-  previewBackgroundNote: 'фоновые элементы появятся в PV06',
+  previewBackgroundPlaying: 'Фон играет',
+
   previewSpecialBadge: 'Спецвопрос · {type}',
   previewSpecialInGame: 'В игре:',
   previewSpecialNote:

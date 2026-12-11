@@ -5,15 +5,18 @@ import type { ContentItem, PreviewScene } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
 
 import type { UiBackend } from '../backend/types.js';
-import { Icon, type IconName } from '../components/Icon.js';
+import { Icon } from '../components/Icon.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { MediaPreview } from '../media/MediaPreview.js';
 import {
   contentItemsUpTo,
   groupContent,
+  isStageMedia,
+  mediaKind,
   withoutDuplicateAnswerText,
   type ContentGroups,
 } from './content.js';
+import { BackgroundMedia, ContentMedia } from './ContentMedia.js';
 import { FitText } from './FitText.js';
 import styles from './PreviewOverlay.module.css';
 import {
@@ -33,19 +36,6 @@ export interface PreviewOverlayProps {
   /** Tree node the preview starts from; omitted starts from the package screen. */
   readonly startNodeId?: string | undefined;
   readonly onClose: () => void;
-}
-
-const CONTENT_LABEL: Record<string, MessageKey> = {
-  text: 'text',
-  image: 'image',
-  audio: 'sound',
-  sound: 'sound',
-  video: 'video',
-  html: 'html',
-};
-
-function contentLabel(type: string): MessageKey {
-  return CONTENT_LABEL[type] ?? 'contentElement';
 }
 
 function counts(pkg: PackageJson): { rounds: number; themes: number; questions: number } {
@@ -72,7 +62,7 @@ function playableQuestions(round: PackageJson['rounds'][number]): number {
   return total;
 }
 
-/** Scene chrome title: the kind of screen the stubs stand in for. */
+/** Scene chrome title: the kind of screen currently being shown. */
 function sceneTitleKey(scene: PreviewScene): MessageKey {
   switch (scene.kind) {
     case 'package':
@@ -167,39 +157,6 @@ function PackLogo({
   );
 }
 
-const MEDIA_ICON: Record<string, IconName> = {
-  image: 'image',
-  audio: 'sound',
-  sound: 'sound',
-  video: 'video',
-  html: 'globe',
-  text: 'text',
-};
-
-function mediaIcon(type: string): IconName {
-  return MEDIA_ICON[type] ?? 'paperclip';
-}
-
-function MediaPlaceholder({ item }: { readonly item: ContentItem }) {
-  const { t } = useT();
-  return (
-    <div
-      className={styles.mediaCard}
-      data-testid="preview-media-placeholder"
-      data-media-type={item.type}
-    >
-      <span className={styles.mediaIcon}>
-        <Icon name={mediaIcon(item.type)} size={17} />
-      </span>
-      <span className={styles.mediaBody}>
-        <b>{t(contentLabel(item.type))}</b>
-        <span className={styles.mediaName}>{item.value}</span>
-      </span>
-      <span className={styles.mediaPhase}>{t('previewMediaPlaceholder')}</span>
-    </div>
-  );
-}
-
 function HostLines({ lines }: { readonly lines: readonly string[] }) {
   const { t } = useT();
   return (
@@ -221,24 +178,29 @@ function HostLines({ lines }: { readonly lines: readonly string[] }) {
   );
 }
 
-function BackgroundNote({ items }: { readonly items: readonly ContentItem[] }) {
-  const { t } = useT();
-  return (
-    <div className={styles.backgroundNote} data-testid="preview-background-note">
-      <span className={styles.backgroundLabel}>{t('previewBackgroundLabel')}</span>
-      <span className={styles.backgroundItems}>
-        {items.map((item) => `${t(contentLabel(item.type))} · ${item.value}`).join(' · ')}
-      </span>
-      <span className={styles.backgroundPhase}>{t('previewBackgroundNote')}</span>
-    </div>
-  );
-}
-
-function MediaStrip({ items }: { readonly items: readonly ContentItem[] }) {
+function MediaStrip({
+  items,
+  backend,
+  docId,
+  stepKey,
+  variant = 'stage',
+}: {
+  readonly items: readonly ContentItem[];
+  readonly backend: UiBackend;
+  readonly docId: string;
+  readonly stepKey: string;
+  readonly variant?: 'stage' | 'answer';
+}) {
   return (
     <div className={styles.mediaStrip}>
       {items.map((item, index) => (
-        <MediaPlaceholder key={`${item.type}-${String(index)}-${item.value}`} item={item} />
+        <ContentMedia
+          key={`${stepKey}-${item.type}-${String(index)}-${item.value}`}
+          item={item}
+          backend={backend}
+          docId={docId}
+          variant={variant}
+        />
       ))}
     </div>
   );
@@ -567,22 +529,54 @@ function QuestionCaption({ theme, price }: { readonly theme: string; readonly pr
 function StageBody({
   groups,
   emptyText,
+  backend,
+  docId,
+  stepKey,
 }: {
   readonly groups: ContentGroups;
   readonly emptyText: string;
+  readonly backend: UiBackend;
+  readonly docId: string;
+  readonly stepKey: string;
 }) {
+  const stageItems = groups.media.filter(isStageMedia);
+  const cardItems = groups.media.filter((item) => !isStageMedia(item));
+
   return (
     <div className={styles.qBody} data-testid="preview-question-body">
-      <div className={styles.qStage}>
-        {groups.stageText === '' ? (
-          <div className={styles.qEmpty}>{emptyText}</div>
-        ) : (
-          <FitText text={groups.stageText} maxFontSize={64} testId="preview-stage-text" />
-        )}
-      </div>
-      {groups.media.length > 0 ? <MediaStrip items={groups.media} /> : null}
+      {stageItems.length > 0 ? (
+        <>
+          {groups.stageText === '' ? null : (
+            <h2 className={styles.qName} data-testid="preview-stage-heading">
+              {groups.stageText}
+            </h2>
+          )}
+          <div className={styles.qMediaArea} data-testid="preview-stage-media">
+            {stageItems.map((item, index) => (
+              <div
+                className={styles.stageMediaItem}
+                key={`${stepKey}-${item.type}-${String(index)}-${item.value}`}
+                data-media-type={item.type}
+              >
+                <ContentMedia item={item} backend={backend} docId={docId} variant="stage" />
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className={styles.qStage}>
+          {groups.stageText === '' ? (
+            <div className={styles.qEmpty}>{emptyText}</div>
+          ) : (
+            <FitText text={groups.stageText} maxFontSize={64} testId="preview-stage-text" />
+          )}
+        </div>
+      )}
+      {cardItems.length > 0 ? (
+        <MediaStrip items={cardItems} backend={backend} docId={docId} stepKey={stepKey} />
+      ) : null}
       {groups.hostLines.length > 0 ? <HostLines lines={groups.hostLines} /> : null}
-      {groups.background.length > 0 ? <BackgroundNote items={groups.background} /> : null}
+      <BackgroundMedia items={groups.background} backend={backend} docId={docId} />
     </div>
   );
 }
@@ -635,9 +629,13 @@ function SpecialScreen({
 function QuestionScreen({
   pkg,
   frame,
+  backend,
+  docId,
 }: {
   readonly pkg: PackageJson;
   readonly frame: PreviewFrame;
+  readonly backend: UiBackend;
+  readonly docId: string;
 }) {
   const { t } = useT();
   const scene = frame.scene;
@@ -653,6 +651,15 @@ function QuestionScreen({
   const found = questionAt(pkg, scene.roundIndex, scene.themeIndex, scene.questionIndex);
   const groups = groupContent(contentItemsUpTo(scene.steps, frame.stepIndex));
   const waiting = step?.kind === 'ask';
+  const stepKey = `question-${String(scene.questionIndex)}-${String(frame.stepIndex)}`;
+  const kinds = new Set(groups.media.map(mediaKind));
+  const mediaNote = kinds.has('image')
+    ? t('previewMediaImageNote')
+    : kinds.has('video')
+      ? t('previewMediaVideoNote')
+      : kinds.has('audio')
+        ? t('previewMediaAudioNote')
+        : t('previewTextFitNote');
 
   return (
     <div
@@ -661,7 +668,13 @@ function QuestionScreen({
       data-waiting={waiting ? 'true' : 'false'}
     >
       <QuestionCaption theme={found?.theme ?? ''} price={found?.price ?? 0} />
-      <StageBody groups={groups} emptyText={t('previewNoText')} />
+      <StageBody
+        groups={groups}
+        emptyText={t('previewNoText')}
+        backend={backend}
+        docId={docId}
+        stepKey={stepKey}
+      />
       <div className={styles.qFoot} data-testid="preview-question-foot">
         <span className={styles.qFootLeft}>
           <span className={styles.kbd}>→</span>
@@ -669,15 +682,23 @@ function QuestionScreen({
             {waiting ? t('previewQuestionWaiting') : t('previewQuestionShowAnswer')}
           </span>
         </span>
-        <span className={styles.qFootRight}>
-          {waiting ? t('previewAskHint') : t('previewTextFitNote')}
-        </span>
+        <span className={styles.qFootRight}>{waiting ? t('previewAskHint') : mediaNote}</span>
       </div>
     </div>
   );
 }
 
-function AnswerScreen({ pkg, frame }: { readonly pkg: PackageJson; readonly frame: PreviewFrame }) {
+function AnswerScreen({
+  pkg,
+  frame,
+  backend,
+  docId,
+}: {
+  readonly pkg: PackageJson;
+  readonly frame: PreviewFrame;
+  readonly backend: UiBackend;
+  readonly docId: string;
+}) {
   const { t } = useT();
   const scene = frame.scene;
   if (scene.kind !== 'answer') {
@@ -693,6 +714,9 @@ function AnswerScreen({ pkg, frame }: { readonly pkg: PackageJson; readonly fram
       ? withoutDuplicateAnswerText(contentItemsUpTo(scene.steps, frame.stepIndex), right)
       : [];
   const groups = groupContent(items);
+  const visualMedia = groups.media.filter(isStageMedia);
+  const cardMedia = groups.media.filter((item) => !isStageMedia(item));
+  const hasVisual = visualMedia.length > 0;
   const hasExtras =
     groups.stageText !== '' ||
     groups.hostLines.length > 0 ||
@@ -702,7 +726,10 @@ function AnswerScreen({ pkg, frame }: { readonly pkg: PackageJson; readonly fram
   return (
     <div className={styles.questionScreen} data-testid="preview-answer-screen">
       <QuestionCaption theme={found?.theme ?? ''} price={found?.price ?? 0} />
-      <div className={styles.answerCard} data-testid="preview-answer">
+      <div
+        className={hasVisual ? `${styles.answerCard} ${styles.answerCardMedia}` : styles.answerCard}
+        data-testid="preview-answer"
+      >
         <div className={styles.answerLabel}>{t('previewAnswerLabel')}</div>
         {right.trim() === '' ? (
           <div className={styles.qEmpty}>{t('previewNoAnswer')}</div>
@@ -711,23 +738,53 @@ function AnswerScreen({ pkg, frame }: { readonly pkg: PackageJson; readonly fram
             text={right}
             maxFontSize={88}
             minFontSize={24}
-            className={styles.answerTextFit}
+            className={
+              hasVisual
+                ? `${styles.answerTextFit} ${styles.answerTextWithMedia}`
+                : styles.answerTextFit
+            }
             testId="preview-answer-text"
           />
         )}
         {hasExtras ? (
-          <div className={styles.answerExtra} data-testid="preview-answer-extra">
+          <div
+            className={
+              hasVisual ? `${styles.answerExtra} ${styles.answerExtraMedia}` : styles.answerExtra
+            }
+            data-testid="preview-answer-extra"
+          >
             {groups.stageText === '' ? null : (
               <FitText
                 text={groups.stageText}
                 maxFontSize={38}
-                className={styles.answerExtraText}
+                className={hasVisual ? styles.answerExtraTextCompact : styles.answerExtraText}
                 testId="preview-answer-content-text"
               />
             )}
-            {groups.media.length > 0 ? <MediaStrip items={groups.media} /> : null}
+            {visualMedia.length > 0 ? (
+              <div className={styles.answerMediaArea} data-testid="preview-answer-media">
+                {visualMedia.map((item, index) => (
+                  <div
+                    className={styles.stageMediaItem}
+                    key={`answer-${String(index)}-${item.type}-${item.value}`}
+                    data-media-type={item.type}
+                  >
+                    <ContentMedia item={item} backend={backend} docId={docId} variant="stage" />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {cardMedia.length > 0 ? (
+              <MediaStrip
+                items={cardMedia}
+                backend={backend}
+                docId={docId}
+                stepKey={`answer-${String(scene.questionIndex)}-${String(frame.stepIndex)}`}
+                variant="answer"
+              />
+            ) : null}
             {groups.hostLines.length > 0 ? <HostLines lines={groups.hostLines} /> : null}
-            {groups.background.length > 0 ? <BackgroundNote items={groups.background} /> : null}
+            <BackgroundMedia items={groups.background} backend={backend} docId={docId} />
           </div>
         ) : null}
       </div>
@@ -769,9 +826,9 @@ function SceneBody({
     case 'final':
       return <FinalScreen pkg={pkg} scene={scene} />;
     case 'question':
-      return <QuestionScreen pkg={pkg} frame={frame} />;
+      return <QuestionScreen pkg={pkg} frame={frame} backend={backend} docId={docId} />;
     case 'answer':
-      return <AnswerScreen pkg={pkg} frame={frame} />;
+      return <AnswerScreen pkg={pkg} frame={frame} backend={backend} docId={docId} />;
   }
 }
 
@@ -802,9 +859,9 @@ function sceneAttributes(scene: PreviewScene): Record<string, string> {
 
 /**
  * Full-screen game-like preview layer over the mounted editor (PV03 shell).
- * PV04 draws the package, round, board, theme and final screens; PV05 draws
- * question and answer text with placement and auto-fit; media stays a PV06
- * placeholder card.
+ * PV04 draws the package, round, board, theme and final screens, PV05 draws
+ * question and answer text with placement and auto-fit, and PV06 plays media
+ * through `media.get`: images/video on the stage, sound/HTML as cards.
  */
 export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: PreviewOverlayProps) {
   const { t } = useT();
@@ -830,6 +887,17 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      // A focused media button handles Space itself; advancing the step here
+      // would start the sound and move on at the same time.
+      if (
+        event.key === ' ' &&
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          '[data-testid="preview-media-play"], [data-testid="preview-background-play"]',
+        ) !== null
+      ) {
         return;
       }
       switch (event.key) {
