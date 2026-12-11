@@ -288,7 +288,9 @@ async function startServer(
   try {
     return await createServer(options);
   } catch (error) {
-    if (openPath === undefined) {
+    if (openPath === undefined || smokeRun) {
+      // A smoke run must never wait on a modal dialog: `fatal()` turns this
+      // into `SMOKE FAIL …` and exits.
       throw error;
     }
     dialog.showErrorBox('Siqraft', `Could not open ${openPath}\n\n${messageOf(error)}`);
