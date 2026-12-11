@@ -8,7 +8,7 @@ import type { ContentItem } from '@siqraft/core';
 
 import type { UiBackend } from '../backend/types.js';
 import { I18nProvider } from '../i18n/index.js';
-import { ContentMedia } from './ContentMedia.js';
+import { BackgroundMedia, ContentMedia } from './ContentMedia.js';
 
 function item(overrides: Partial<ContentItem> = {}): ContentItem {
   return {
@@ -113,6 +113,53 @@ describe('ContentMedia', () => {
 
     await userEvent.click(play);
     await waitFor(() => expect(player.getAttribute('data-playing')).toBe('false'));
+  });
+
+  it('does not autoplay background sound and starts it by button', async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: () => 'blob:preview-background',
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => undefined });
+
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    });
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event('pause'));
+    });
+
+    const backend = backendWith('AA==');
+    renderMedia(
+      <BackgroundMedia
+        items={[
+          item({
+            type: 'audio',
+            value: 'theme.mp3',
+            placement: 'background',
+          }),
+        ]}
+        backend={backend}
+        docId="doc-1"
+      />,
+    );
+
+    const background = await screen.findByTestId('preview-background-audio');
+    expect(background.textContent ?? '').toContain('Фон');
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-background-play').hasAttribute('disabled')).toBe(false),
+    );
+    expect(play).not.toHaveBeenCalled();
+    expect(background.getAttribute('data-playing')).toBe('false');
+
+    await userEvent.click(screen.getByTestId('preview-background-play'));
+    await waitFor(() => expect(background.getAttribute('data-playing')).toBe('true'));
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('renders HTML as a placeholder card without loading it', () => {

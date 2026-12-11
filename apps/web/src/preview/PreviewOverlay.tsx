@@ -714,6 +714,9 @@ function AnswerScreen({
       ? withoutDuplicateAnswerText(contentItemsUpTo(scene.steps, frame.stepIndex), right)
       : [];
   const groups = groupContent(items);
+  const visualMedia = groups.media.filter(isStageMedia);
+  const cardMedia = groups.media.filter((item) => !isStageMedia(item));
+  const hasVisual = visualMedia.length > 0;
   const hasExtras =
     groups.stageText !== '' ||
     groups.hostLines.length > 0 ||
@@ -723,7 +726,10 @@ function AnswerScreen({
   return (
     <div className={styles.questionScreen} data-testid="preview-answer-screen">
       <QuestionCaption theme={found?.theme ?? ''} price={found?.price ?? 0} />
-      <div className={styles.answerCard} data-testid="preview-answer">
+      <div
+        className={hasVisual ? `${styles.answerCard} ${styles.answerCardMedia}` : styles.answerCard}
+        data-testid="preview-answer"
+      >
         <div className={styles.answerLabel}>{t('previewAnswerLabel')}</div>
         {right.trim() === '' ? (
           <div className={styles.qEmpty}>{t('previewNoAnswer')}</div>
@@ -732,23 +738,45 @@ function AnswerScreen({
             text={right}
             maxFontSize={88}
             minFontSize={24}
-            className={styles.answerTextFit}
+            className={
+              hasVisual
+                ? `${styles.answerTextFit} ${styles.answerTextWithMedia}`
+                : styles.answerTextFit
+            }
             testId="preview-answer-text"
           />
         )}
         {hasExtras ? (
-          <div className={styles.answerExtra} data-testid="preview-answer-extra">
+          <div
+            className={
+              hasVisual ? `${styles.answerExtra} ${styles.answerExtraMedia}` : styles.answerExtra
+            }
+            data-testid="preview-answer-extra"
+          >
             {groups.stageText === '' ? null : (
               <FitText
                 text={groups.stageText}
                 maxFontSize={38}
-                className={styles.answerExtraText}
+                className={hasVisual ? styles.answerExtraTextCompact : styles.answerExtraText}
                 testId="preview-answer-content-text"
               />
             )}
-            {groups.media.length > 0 ? (
+            {visualMedia.length > 0 ? (
+              <div className={styles.answerMediaArea} data-testid="preview-answer-media">
+                {visualMedia.map((item, index) => (
+                  <div
+                    className={styles.stageMediaItem}
+                    key={`answer-${String(index)}-${item.type}-${item.value}`}
+                    data-media-type={item.type}
+                  >
+                    <ContentMedia item={item} backend={backend} docId={docId} variant="stage" />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {cardMedia.length > 0 ? (
               <MediaStrip
-                items={groups.media}
+                items={cardMedia}
                 backend={backend}
                 docId={docId}
                 stepKey={`answer-${String(scene.questionIndex)}-${String(frame.stepIndex)}`}

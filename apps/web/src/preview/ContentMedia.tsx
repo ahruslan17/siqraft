@@ -252,10 +252,12 @@ function LocalImage({
 function PlayButton({
   playing,
   disabled = false,
+  testId = 'preview-media-play',
   onClick,
 }: {
   readonly playing: boolean;
   readonly disabled?: boolean | undefined;
+  readonly testId?: string | undefined;
   readonly onClick: () => void;
 }) {
   const { t } = useT();
@@ -264,7 +266,7 @@ function PlayButton({
       type="button"
       className={playing ? `${styles.playButton} ${styles.playButtonActive}` : styles.playButton}
       aria-label={playing ? t('previewMediaPause') : t('previewMediaPlay')}
-      data-testid="preview-media-play"
+      data-testid={testId}
       data-playing={playing ? 'true' : 'false'}
       disabled={disabled}
       onClick={onClick}
@@ -495,27 +497,16 @@ function BackgroundAudioTrack({
   const load = useLocalMediaUrl(backend, docId, local?.category ?? 'Audio', local?.name ?? '');
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [blocked, setBlocked] = useState(false);
   const [broken, setBroken] = useState(false);
 
-  useEffect(() => {
-    if (load.status !== 'ready') {
-      return;
-    }
-    const audio = audioRef.current;
-    if (audio === null) {
-      return;
-    }
-    // The game starts background media with the content. Browsers may still
-    // block sound before a gesture, so the button below is the fallback.
-    void audio.play().then(
-      () => setBlocked(false),
-      () => setBlocked(true),
-    );
-    return () => {
-      audio.pause();
-    };
-  }, [load.status]);
+  // Background sound also waits for the owner: no autoplay anywhere in the
+  // preview. The track just keeps its URL while the following content shows.
+  useEffect(
+    () => () => {
+      audioRef.current?.pause();
+    },
+    [],
+  );
 
   if (source === null) {
     return null;
@@ -545,8 +536,7 @@ function BackgroundAudioTrack({
     if (playing) {
       audio.pause();
     } else {
-      setBlocked(false);
-      void audio.play().catch(() => setBlocked(true));
+      void audio.play().catch(() => setBroken(true));
     }
   };
 
@@ -568,26 +558,17 @@ function BackgroundAudioTrack({
         onError={() => setBroken(true)}
       />
       <Icon name="sound" size={13} />
-      <span>{t('previewBackgroundLabel')}</span>
+      <span className={styles.backgroundChip}>{t('previewBackgroundLabel')}</span>
       <span className={styles.backgroundName}>{name}</span>
       <span className={styles.backgroundState}>
-        {playing
-          ? t('previewBackgroundPlaying')
-          : blocked
-            ? t('previewBackgroundBlocked')
-            : t('previewMediaStopped')}
+        {playing ? t('previewBackgroundPlaying') : t('previewMediaStopped')}
       </span>
-      {playing ? null : (
-        <button
-          type="button"
-          className={styles.backgroundButton}
-          data-testid="preview-background-play"
-          disabled={load.status !== 'ready'}
-          onClick={toggle}
-        >
-          {t('previewBackgroundStart')}
-        </button>
-      )}
+      <PlayButton
+        playing={playing}
+        disabled={load.status !== 'ready'}
+        testId="preview-background-play"
+        onClick={toggle}
+      />
     </div>
   );
 }

@@ -157,7 +157,7 @@ test('video starts by button and renders in the content area', async ({ page }) 
   await screenshot(page, '04-video.png');
 });
 
-test('answer media is shown as a thumbnail card', async ({ page }) => {
+test('answer image is shown large under the answer text', async ({ page }) => {
   await prepare(page);
   await openPackage(page);
   await openQuestion(page, 'r1.t1.q7');
@@ -165,11 +165,36 @@ test('answer media is shown as a thumbnail card', async ({ page }) => {
   await advanceToStep(page, 'answer', 1);
 
   await expect(page.getByTestId('preview-answer-text')).toContainText('Санкт-Петербург');
-  await expect(page.getByTestId('preview-answer-extra')).toBeVisible();
+  const media = page.getByTestId('preview-answer-media');
+  await expect(media).toBeVisible();
   const image = page.getByTestId('preview-media-image');
   await expect(image).toBeVisible();
-  await expect(page.getByTestId('preview-media-tag')).toHaveCount(0);
+  await expect(page.getByTestId('preview-media-tag')).toContainText('answer-map.png');
+
+  const box = await media.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThan(300);
   await screenshot(page, '05-answer-image.png');
+});
+
+test('answer video is shown large under the answer text', async ({ page }) => {
+  await prepare(page);
+  await openPackage(page);
+  await openQuestion(page, 'r1.t1.q10');
+  await advanceToKind(page, 'answer');
+  await advanceToStep(page, 'answer', 1);
+
+  await expect(page.getByTestId('preview-answer-text')).toContainText('Санкт-Петербург');
+  const media = page.getByTestId('preview-answer-media');
+  await expect(media).toBeVisible();
+  const player = page.getByTestId('preview-media-video');
+  await expect(player).toBeVisible();
+  await expect(player).toHaveAttribute('data-playing', 'false');
+
+  await page.getByTestId('preview-media-play').click();
+  await expect(player).toHaveAttribute('data-playing', 'true');
+  const box = await media.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThan(300);
+  await screenshot(page, '08-answer-video.png');
 });
 
 test('a missing media file becomes a card, not a crash', async ({ page }) => {
@@ -221,10 +246,15 @@ test('background sound plays under the following content and stops with the scen
   const background = page.getByTestId('preview-background-audio');
   await expect(background).toBeVisible();
   await expect(background).toContainText('anthem.wav');
+  await expect(background).toContainText('Фон');
 
-  if ((await background.getAttribute('data-playing')) !== 'true') {
-    await page.getByTestId('preview-background-play').click();
-  }
+  // Owner decision: no autoplay anywhere, background sound waits for the key.
+  await expect(background).toHaveAttribute('data-playing', 'false');
+  const element = page.getByTestId('preview-background-audio-element');
+  expect(await element.evaluate((node) => (node as HTMLAudioElement).paused)).toBe(true);
+
+  await page.getByTestId('preview-background-play').focus();
+  await page.keyboard.press(' ');
   await expect(background).toHaveAttribute('data-playing', 'true');
 
   // The next step is the ask pause: background media keeps playing.

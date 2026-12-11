@@ -26,6 +26,7 @@ export const HTML_QUESTION = 'Какой город открывается в HT
 export const ANSWER_IMAGE_QUESTION = 'Назовите город, к которому ведёт карта.';
 export const BACKGROUND_QUESTION = 'Какой город сопровождает этот гимн?';
 export const EXTERNAL_QUESTION = 'Какой город скрыт за внешней ссылкой?';
+export const ANSWER_VIDEO_QUESTION = 'Какой город показан в ответе?';
 
 export const ANSWER_RIGHT = 'Санкт-Петербург';
 
@@ -213,6 +214,10 @@ export function mediaPreviewPackageBytes(): Uint8Array {
     { type: 'text', value: BACKGROUND_QUESTION, waitForFinish: false },
     { type: 'audio', value: AUDIO_FILE, placement: 'background' },
   ]);
+
+  const answerVideo = add(500, ANSWER_VIDEO_QUESTION);
+  setContent(answerVideo, [{ type: 'text', value: ANSWER_VIDEO_QUESTION }]);
+  setAnswerContent(answerVideo, [{ type: 'video', value: VIDEO_FILE }]);
 
   // `question.setContent` refuses a missing file, so the reference is created
   // while the entry exists and the bytes are removed from the written package.

@@ -573,8 +573,6 @@ export const ru = {
   previewMediaVideoNote: 'видео запускается по кнопке или клавише',
   previewBackgroundLabel: 'Фон',
   previewBackgroundPlaying: 'Фон играет',
-  previewBackgroundBlocked: 'нажмите, чтобы включить',
-  previewBackgroundStart: 'Включить фон',
 
   previewSpecialBadge: 'Спецвопрос · {type}',
   previewSpecialInGame: 'В игре:',

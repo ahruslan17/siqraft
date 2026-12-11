@@ -1061,11 +1061,6 @@
 }
 
 .playButton:disabled,
-.backgroundButton:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 .playButtonActive {
   border-color: rgba(55, 211, 153, 0.5);
   background: rgba(55, 211, 153, 0.14);
@@ -1237,18 +1232,19 @@
   white-space: nowrap;
 }
 
-.backgroundButton {
+.backgroundChip {
   flex: none;
-  padding: 5px 9px;
-  border: 1px solid rgba(244, 196, 94, 0.42);
+  padding: 3px 8px;
+  border: 1px solid rgba(244, 196, 94, 0.38);
   border-radius: 999px;
   background: var(--gold-soft);
   color: var(--gold);
-  font-family: var(--stage-mono);
   font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
+  letter-spacing: 0.12em;
+}
+
+.backgroundTrack .playButton {
+  margin-left: 0;
 }
 
 /* Answer card (mockup 05). */
@@ -1265,6 +1261,11 @@
   background:
     radial-gradient(760px 360px at 50% 20%, rgba(55, 211, 153, 0.17), transparent 66%),
     linear-gradient(180deg, rgba(55, 211, 153, 0.07), rgba(55, 211, 153, 0.02));
+}
+
+.answerCardMedia {
+  padding-top: clamp(16px, 2vw, 26px);
+  padding-bottom: clamp(16px, 2vw, 26px);
 }
 
 .answerLabel {
@@ -1297,6 +1298,13 @@
   justify-content: flex-start;
 }
 
+/* Answer media takes the free area, so the answer text block gives it room. */
+.answerTextWithMedia {
+  flex: 0 0 22%;
+  min-height: 72px;
+  max-height: 180px;
+}
+
 .answerExtra {
   flex: 1 1 auto;
   min-height: 0;
@@ -1309,6 +1317,17 @@
   overflow: hidden;
 }
 
+.answerExtraMedia {
+  flex: 1 1 0;
+}
+
+.answerMediaArea {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
 .answerExtraText {
   position: relative;
   flex: 1 1 auto;
@@ -1317,11 +1336,22 @@
   overflow: hidden;
 }
 
-.answerExtraText .fitText {
+.answerExtraTextCompact {
+  position: relative;
+  flex: 0 0 18%;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 110px;
+  overflow: hidden;
+}
+
+.answerExtraText .fitText,
+.answerExtraTextCompact .fitText {
   justify-content: flex-start;
 }
 
-.answerExtraText .fitText > span {
+.answerExtraText .fitText > span,
+.answerExtraTextCompact .fitText > span {
   color: rgba(255, 255, 255, 0.82);
   line-height: 1.35;
   letter-spacing: -0.01em;

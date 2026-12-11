@@ -575,8 +575,6 @@ export const en: Record<MessageKey, string> = {
   previewMediaVideoNote: 'video starts by button or key',
   previewBackgroundLabel: 'Background',
   previewBackgroundPlaying: 'Background playing',
-  previewBackgroundBlocked: 'press to start',
-  previewBackgroundStart: 'Play background',
 
   previewSpecialBadge: 'Special question · {type}',
   previewSpecialInGame: 'In the game:',
