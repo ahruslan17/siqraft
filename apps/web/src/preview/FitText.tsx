@@ -11,6 +11,8 @@ export interface FitTextProps {
   readonly className?: string | undefined;
   /** `preview-stage-text` for the question text, etc. */
   readonly testId?: string | undefined;
+  /** PV07: reports every overflow change so the warnings panel can react. */
+  readonly onOverflow?: ((overflow: boolean) => void) | undefined;
 }
 
 /**
@@ -25,11 +27,17 @@ export function FitText({
   minFontSize = MIN_FONT_SIZE,
   className,
   testId,
+  onOverflow,
 }: FitTextProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState(maxFontSize);
   const [overflow, setOverflow] = useState(false);
+  // The callback may be an inline closure; keep the effect independent of it.
+  const onOverflowRef = useRef(onOverflow);
+  onOverflowRef.current = onOverflow;
+  const overflowRef = useRef(false);
+  const reportedRef = useRef(false);
 
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -58,6 +66,13 @@ export function FitText({
       node.style.fontSize = `${result.size}px`;
       setSize(result.size);
       setOverflow(result.overflow);
+      // Always report the first measurement, so a stale warning from a
+      // previous visit to the same component is cleared by a `false`.
+      if (!reportedRef.current || overflowRef.current !== result.overflow) {
+        reportedRef.current = true;
+        overflowRef.current = result.overflow;
+        onOverflowRef.current?.(result.overflow);
+      }
     };
 
     fit();

@@ -353,6 +353,7 @@ export function App() {
           pkg={state.snapshot}
           backend={backend}
           docId={state.docId ?? ''}
+          issues={state.issues}
           startNodeId={
             previewStart === 'node'
               ? state.selectedId === null
@@ -360,6 +361,10 @@ export function App() {
                 : state.selectedId
               : undefined
           }
+          onGoToNode={(id) => {
+            setPreviewStart(null);
+            docStore.select(id);
+          }}
           onClose={() => setPreviewStart(null)}
         />
       ) : null}

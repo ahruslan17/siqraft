@@ -553,7 +553,7 @@ export const ru = {
   previewNoText: 'Текст вопроса не задан',
   previewAnswerLabel: 'Правильный ответ',
   previewNoAnswer: 'Правильный ответ не задан',
-  previewAnswerNextNote: 'экран ответа · затем answer-содержимое',
+  previewAnswerNextNote: 'экран ответа · затем медиа ответа',
   previewAnswerKeepsNote: 'текст ответа остаётся на экране',
   previewHost: 'Ведущий',
 
@@ -601,6 +601,21 @@ export const ru = {
   previewSpecialForAllTitle: 'Вопрос для всех',
   previewSpecialForAllDesc:
     'отвечают все игроки одновременно; засчитывается первый правильный ответ.',
+
+  // Preview (PV07): scene warnings and the jump back to the editor.
+  previewWarnings: 'Предупреждения',
+  previewWarningsToggle: 'Предупреждения сцены',
+  previewWarningsCollapse: 'Свернуть предупреждения',
+  previewWarningsNone: 'В этой сцене проблем не найдено.',
+  previewWarningsGoToNode: 'Перейти к узлу',
+  previewWarnNoRightAnswer: 'Правильного ответа нет: в игре ответ останется пустым.',
+  previewWarnMissingMedia: 'Файл «{name}» отсутствует в пакете — в игре будет заглушка.',
+  previewWarnUnsupportedType:
+    'Тип вопроса «{type}» не поддерживается: в игре вопрос будет пропущен.',
+  previewWarnFinalThemeUnplayable: 'Тема финала «{name}» не играется: пустое имя или нет вопросов.',
+  previewWarnTextOverflow:
+    'Текст не влезает на экран даже при минимальном кегле — в игре он будет мелким.',
+  previewWarnHtmlContent: 'HTML-контент не показывается в предпросмотре.',
 
   roundOne: 'раунд',
   roundFew: 'раунда',
