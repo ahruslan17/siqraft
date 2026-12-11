@@ -540,18 +540,53 @@ export const en: Record<MessageKey, string> = {
   previewLogo: 'logo: {name}',
   previewCommentTitle: 'Package comment',
   previewPlayed: 'Played cells: {n}',
-  previewStepOf: 'Step {n} of {total}',
-  previewStepContent: 'Content step',
-  previewStepAsk: 'Waiting for an answer',
-  previewStepBadge: 'Special question badge',
-  previewStepAnswerText: 'Correct answer text',
   previewAskHint: 'In the game this is a pause: the showman waits for an answer.',
   previewFinalThemes: 'Final themes: {n}',
   previewFinalNote:
     'In the game themes are removed and questions are staked. Here it is a read-only list.',
   previewEmpty: 'The preview is empty: the selected node has no playable questions.',
-  previewStubNote: 'Screen stub: full screens arrive in PV04–PV06.',
   previewCounter: '{n} / {total}',
+
+  // Preview (PV05): question and answer text with placement and auto-fit.
+  previewThemeLabel: 'Theme',
+  previewQuestionWaiting: 'Waiting for an answer',
+  previewQuestionShowAnswer: 'show answer',
+  previewTextFitNote: 'text fitted to width · no scrolling',
+  previewNoText: 'No question text',
+  previewAnswerLabel: 'Correct answer',
+  previewNoAnswer: 'No correct answer',
+  previewAnswerNextNote: 'answer screen · then answer content',
+  previewAnswerKeepsNote: 'the answer text stays on screen',
+  previewHost: 'Showman',
+  previewMediaPlaceholder: 'arrives in PV06',
+  previewBackgroundLabel: 'Background',
+  previewBackgroundNote: 'background items arrive in PV06',
+  previewSpecialBadge: 'Special question · {type}',
+  previewSpecialInGame: 'In the game:',
+  previewSpecialNote:
+    'The preview shows the badge and the question text. Bids, players and scores are not simulated.',
+  previewSpecialUnknownTitle: 'Special question',
+  previewSpecialUnknownDesc: 'unknown question type; the game will skip it.',
+  previewSpecialStakeTitle: 'Auction question',
+  previewSpecialStakeDesc:
+    'the showman opens an auction, players bid, and the highest bidder answers. Then the regular question is shown.',
+  previewSpecialStakeAllTitle: 'Stake question for all',
+  previewSpecialStakeAllDesc:
+    'every player stakes, and the price may be visible or hidden. Then the regular question is shown.',
+  previewSpecialSecretTitle: 'Secret question',
+  previewSpecialSecretDesc:
+    'the player does not see the theme or price: the showman announces a secret question, then the theme and price are chosen.',
+  previewSpecialSecretPublicPriceTitle: 'Secret with a known price',
+  previewSpecialSecretPublicPriceDesc:
+    'the theme is hidden and the price is announced before the answerer is chosen; then the question is shown.',
+  previewSpecialSecretNoQuestionTitle: 'Secret without a question',
+  previewSpecialSecretNoQuestionDesc:
+    'there is no question: the theme and price are chosen and the answer is accepted immediately.',
+  previewSpecialNoRiskTitle: 'Question for yourself',
+  previewSpecialNoRiskDesc:
+    'the answerer plays for themselves: the price is multiplied, but a wrong answer carries no penalty.',
+  previewSpecialForAllTitle: 'Question for all',
+  previewSpecialForAllDesc: 'all players answer at once; the first correct answer wins.',
 
   roundOne: 'round',
   roundFew: 'rounds',
