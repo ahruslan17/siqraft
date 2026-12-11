@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package name="Preview parity: final" version="5" id="66666666-6666-6666-6666-666666666666" date="06.06.2025" difficulty="4" language="en">
+  <info>
+    <comments>PV09 parity fixture: final round theme list, removal and the first-question rule.</comments>
+  </info>
+  <rounds>
+    <round name="Warm-up">
+      <themes>
+        <theme name="Warm-up theme">
+          <questions>
+            <question price="100">
+              <params>
+                <param name="question" type="content">
+                  <item>Warm-up question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Warm-up answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+      </themes>
+    </round>
+    <round name="Final" type="final">
+      <themes>
+        <theme name="Final one">
+          <questions>
+            <question price="0">
+              <params>
+                <param name="question" type="content">
+                  <item>First final question</item>
+                </param>
+              </params>
+              <right>
+                <answer>First final answer</answer>
+              </right>
+            </question>
+            <question price="0">
+              <params>
+                <param name="question" type="content">
+                  <item>Second final question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Second final answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+        <theme name="Final two">
+          <questions>
+            <question price="0">
+              <params>
+                <param name="question" type="content">
+                  <item>Other final question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Other final answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+        <theme name="">
+          <questions>
+            <question price="0">
+              <params>
+                <param name="question" type="content">
+                  <item>Unnamed final question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Unnamed final answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+        <theme name="Final empty">
+          <questions />
+        </theme>
+      </themes>
+    </round>
+  </rounds>
+</package>

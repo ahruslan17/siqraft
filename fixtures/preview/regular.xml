@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package name="Preview parity: regular" version="5" id="55555555-5555-5555-5555-555555555555" date="05.05.2025" difficulty="4" language="en">
+  <info>
+    <comments>PV09 parity fixture: regular round content, special types and edge cases.</comments>
+  </info>
+  <rounds>
+    <round name="Content round">
+      <themes>
+        <theme name="Content kinds">
+          <questions>
+            <question price="100">
+              <params>
+                <param name="question" type="content">
+                  <item>Text-only question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Fallback answer</answer>
+              </right>
+            </question>
+            <question price="200">
+              <params>
+                <param name="question" type="content">
+                  <item>Question text on screen</item>
+                  <item placement="replic" waitForFinish="False">Presenter prompt</item>
+                  <item type="image" isRef="True" waitForFinish="False">picture.png</item>
+                  <item type="audio" isRef="True" placement="background">sound.mp3</item>
+                  <item type="video" isRef="True" waitForFinish="False">clip.mp4</item>
+                  <item type="html" isRef="True">page.html</item>
+                </param>
+              </params>
+              <right>
+                <answer>All kinds</answer>
+              </right>
+            </question>
+            <question price="300">
+              <params>
+                <param name="question" type="content">
+                  <item>Question with answer content</item>
+                </param>
+                <param name="answer" type="content">
+                  <item>First answer line</item>
+                  <item type="image" isRef="True" waitForFinish="False">answer.png</item>
+                  <item type="image" isRef="True">answer-2.png</item>
+                </param>
+              </params>
+              <right>
+                <answer>Answer text</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+        <theme name="Special kinds">
+          <questions>
+            <question price="100" type="stake">
+              <params>
+                <param name="question" type="content">
+                  <item>Stake question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Stake answer</answer>
+              </right>
+            </question>
+            <question price="200" type="stakeAll">
+              <params>
+                <param name="question" type="content">
+                  <item>Stake all question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Stake all answer</answer>
+              </right>
+            </question>
+            <question price="300" type="secret">
+              <params>
+                <param name="theme">Secret theme</param>
+                <param name="price" type="numberSet">
+                  <numberSet minimum="100" maximum="500" step="100" />
+                </param>
+                <param name="selectionMode">exceptCurrent</param>
+                <param name="question" type="content">
+                  <item>Secret question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Secret answer</answer>
+              </right>
+            </question>
+            <question price="400" type="secretPublicPrice">
+              <params>
+                <param name="theme">Public price theme</param>
+                <param name="price" type="numberSet">
+                  <numberSet minimum="400" maximum="400" step="0" />
+                </param>
+                <param name="selectionMode">any</param>
+                <param name="question" type="content">
+                  <item>Secret public price question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Public price answer</answer>
+              </right>
+            </question>
+            <question price="500" type="secretNoQuestion">
+              <params>
+                <param name="price" type="numberSet">
+                  <numberSet minimum="500" maximum="500" step="0" />
+                </param>
+                <param name="selectionMode">current</param>
+              </params>
+              <right>
+                <answer />
+              </right>
+            </question>
+            <question price="600" type="noRisk">
+              <params>
+                <param name="question" type="content">
+                  <item>No risk question</item>
+                </param>
+              </params>
+              <right>
+                <answer>No risk answer</answer>
+              </right>
+            </question>
+            <question price="700" type="forAll">
+              <params>
+                <param name="question" type="content">
+                  <item>For all question</item>
+                </param>
+                <param name="completionMode">firstCorrect</param>
+              </params>
+              <right>
+                <answer>For all answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+        <theme name="Edge kinds">
+          <questions>
+            <question price="-1">
+              <params>
+                <param name="question" type="content">
+                  <item>Empty cell</item>
+                </param>
+              </params>
+              <right>
+                <answer>Never played</answer>
+              </right>
+            </question>
+            <question price="100" type="custom">
+              <params>
+                <param name="question" type="content">
+                  <item>Unsupported question type</item>
+                </param>
+              </params>
+              <right>
+                <answer>Unsupported answer</answer>
+              </right>
+            </question>
+            <question price="200">
+              <params>
+                <param name="question" type="content">
+                  <item>Last regular question</item>
+                </param>
+              </params>
+              <right>
+                <answer>Last answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+        <theme name="Empty theme">
+          <questions />
+        </theme>
+      </themes>
+    </round>
+  </rounds>
+</package>
