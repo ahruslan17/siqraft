@@ -1,0 +1,9 @@
+<Project>
+  <!-- Keep build output inside the already ignored tools/oracle/bin and
+       tools/oracle/obj, so the repository-wide prettier check does not see
+       generated JSON files from the test project. -->
+  <PropertyGroup>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../bin/tests/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../obj/tests/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

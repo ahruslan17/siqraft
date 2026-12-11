@@ -162,6 +162,45 @@ sealed class NoopQuestionHandler : IQuestionEnginePlayHandler {
 может вызвать `GameEngine.MoveToAnswer()` после `OnAskAnswer`
 (`GameEngine.cs:513-516`).
 
+### 3.1. Трасса шагов (`oracle play --trace`)
+
+`tools/oracle` пишет не только отчёт, но и трассу колбэков движка:
+
+```
+oracle play <file.siq> --trace [--rules simple|classic|all]
+```
+
+Формат — `{"ok":...,"traces":[{"rules":"...","ok":...,"steps":[...]}]}`.
+Порядок шагов — порядок `MoveNext` и колбэков `ISIEnginePlayHandler` /
+`IQuestionEnginePlayHandler`.
+
+Шаги: `package`, `gameThemes`, `roundStart`, `roundThemes`, `table`,
+`questionSelected`, `questionType`, `content` (с `phase` `question`/`answer`),
+`ask`, `rightAnswerShown`, `themeList`, `themeDeleted`, `roundEnd`, `roundSkip`,
+`unsupportedQuestion`, `gameEnd`, `error`, `stepLimitHit`. Поля — в
+`tools/oracle/README.md`.
+
+Особенности:
+
+- обработчик выбирает минимальную доступную клетку (сначала тема, затем
+  вопрос), поэтому трасса идёт как предпросмотр — тема за темой; перебор
+  `HashSet` в `SelectByPlayerStrategy` на порядок не влияет;
+- для трассы включён `ShowRight = true` (в отчёте `play` — `false`): видны
+  `rightAnswerShown` и пачки `answer`; без параметра `answer` движок
+  подставляет первый правильный ответ текстом;
+- `gameThemes`, `roundThemes` и `table` есть только в classic
+  (`ShowGameThemes`, `SelectByPlayerStrategy`); в simple движок их не вызывает;
+- пачки `content` режутся по `waitForFinish`, как в TS-предпросмотре
+  (`packages/core/src/preview/scenes.ts`);
+- финал: движок удаляет темы до одной и играет первый вопрос первой играбельной
+  темы. Предпросмотр проходит первый вопрос каждой играбельной темы (PV02:
+  вычёркивание не симулируется). `themeList` перечисляет все играбельные темы,
+  `questionSelected` — только выбранную; это документированное расхождение;
+- `secretNoQuestion` не даёт `rightAnswerShown`: скрипт заканчивается `Accept`.
+
+Тесты: `tools/oracle/Oracle.Tests` (xunit) на `fixtures/examples/example.siq` и
+`fixtures/si/test.siq`; запуск — `tools/oracle/test.sh`.
+
 ## 4. Ограничения игры поверх формата
 
 **Форматы и размеры медиа.** Для пакетов с контролем качества объявлены

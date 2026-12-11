@@ -8,7 +8,7 @@
 ```
 oracle dump <file.siq>              # канонический дамп в stdout, docs/format/dump.md
 oracle check <file.siq>             # JSON {ok, errors[]}; exit 0 — ok, 1 — ошибки
-oracle play <file.siq> [--rules simple|classic|all]
+oracle play <file.siq> [--rules simple|classic|all] [--trace]
                                     # прогон движком SIGame, JSON; exit 0 — ok, 1 — ошибки
 oracle reemit <in.siq> <out.siq>    # загрузить SIDocument и сохранить в новый файл
 oracle content-xml <file.siq>       # сырые байты content.xml из архива
@@ -67,6 +67,93 @@ oracle content-xml <file.siq>       # сырые байты content.xml из а�
 Если у вопроса нет скрипта и его тип не поддерживается, он попадает в
 `unsupported` и всё равно играется скриптом по умолчанию для раунда — чтобы
 проверить остаток пакета, медиа и финал. Такой прогон остаётся `ok: false`.
+
+## play --trace
+
+`--trace` заменяет отчёт трассой шагов движка:
+
+```json
+{"ok":true,"traces":[{"rules":"classic","ok":true,"steps":[
+{"kind":"package","name":"Пример пакета","rounds":3},
+{"kind":"roundStart","roundIndex":0,"name":"Разминка","type":"standart","strategy":"SelectByPlayer"},
+{"kind":"questionSelected","roundIndex":0,"themeIndex":0,"questionIndex":0},
+{"kind":"questionType","questionType":"simple","isDefault":true},
+{"kind":"content","phase":"question","last":true,
+ "items":[{"type":"text","placement":"screen","value":"Столица Франции?"}]},
+{"kind":"ask","mode":"button","duration":0},
+{"kind":"rightAnswerShown","text":"Париж"},
+{"kind":"content","phase":"answer","last":true,
+ "items":[{"type":"text","placement":"screen","value":"Париж"}]}
+]}]}
+```
+
+Правило `--rules` то же, что у отчёта (`all` по умолчанию). Порядок шагов —
+порядок `MoveNext` и колбэков `ISIEnginePlayHandler` /
+`IQuestionEnginePlayHandler`.
+
+Обработчик трассы выбирает минимальную доступную клетку (сначала меньший
+индекс темы, затем вопроса). Поэтому вопросы идут как в предпросмотре — тема за
+темой, вопрос за вопросом, — и порядок не зависит от перебора `HashSet` в
+`SelectByPlayerStrategy`. Для трассы включён `ShowRight = true` (в отчёте
+`play` — `false`): видны текст правильного ответа и пачки `answer`. Без
+`answer` движок подставляет первый правильный ответ текстом.
+
+Шаги (`kind`):
+
+- `package` — `name`, `rounds`;
+- `gameThemes` — `themes` (только classic, `ShowGameThemes`);
+- `roundStart` — `roundIndex`, `name`, `type`, `strategy`;
+- `roundThemes` — `roundIndex`, `themes[{themeIndex, name}]` (табло classic);
+- `table` — `roundIndex`, `available[{themeIndex, questionIndex}]` — доступные
+  клетки перед выбором (только classic);
+- `themeList` — `roundIndex`, `themes[{themeIndex, name}]`, `willPlayAllThemes`,
+  `isFirstPlay` (финальный раунд);
+- `themeDeleted` — `roundIndex`, `themeIndex` (финал, если тем больше одной);
+- `questionSelected` — `roundIndex`, `themeIndex`, `questionIndex`;
+- `questionType` — `questionType`, `isDefault`;
+- `content` — `phase` (`question`/`answer`), `last`,
+  `items[{type, placement, value}]`; одна пачка на каждый `waitForFinish`, как
+  в `ShowContent`;
+- `ask` — `mode`, `duration`;
+- `rightAnswerShown` — `text` (первый правильный ответ или подпись варианта);
+- `roundSkip` — `roundIndex`, `strategy` (раунд пропущен: нет играбельных вопросов);
+- `roundEnd` — `roundIndex`, `reason` (`Completed`/`Timeout`/`Manual`);
+- `gameEnd` — конец пакета;
+- `unsupportedQuestion` — `roundIndex`, `themeIndex`, `questionIndex`
+  (движок не поддерживает тип вопроса);
+- `error`, `stepLimitHit` — сбой прогона; тогда `ok: false` и код выхода 1.
+
+В simple-трассе нет `gameThemes`, `roundThemes` и `table`: движок
+`SequentialStrategy` их не вызывает. Для сравнения с предпросмотром берите
+`--rules classic`.
+
+Финал: движок удаляет темы, пока не останется одна, и играет первый вопрос
+первой играбельной темы. Предпросмотр показывает список всех играбельных тем и
+проходит первый вопрос каждой из них (PV02: вычёркивание не симулируется).
+Поэтому `themeList` перечисляет все играбельные темы, а `questionSelected`
+финала — только одну. Это документированное расхождение, а не ошибка.
+
+`rightAnswerShown` для `secretNoQuestion` не появляется: скрипт заканчивается
+`Accept` без показа ответа.
+
+## Тесты
+
+`tools/oracle/Oracle.Tests` — xunit-проект на фикстурах
+`fixtures/examples/example.siq` и `fixtures/si/test.siq`. Проверяет порядок
+шагов, детерминизм, поля пачек содержимого, финальный раунд и неизменность
+отчёта `play`.
+
+```bash
+tools/oracle/test.sh
+```
+
+Скрипт берёт клон SI из `SI_REPO` (по умолчанию `$HOME/.cache/siqraft/SI-r2`).
+Вручную:
+
+```bash
+dotnet test tools/oracle/Oracle.Tests \
+  -c Release -p:SiRepoPath="$HOME/.cache/siqraft/SI-r2"
+```
 
 ## .NET SDK
 

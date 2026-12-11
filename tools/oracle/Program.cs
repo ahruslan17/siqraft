@@ -80,6 +80,7 @@ internal static class Program
     {
         string? file = null;
         var rules = "all";
+        var trace = false;
 
         for (var index = 1; index < args.Length; index++)
         {
@@ -91,6 +92,12 @@ internal static class Program
                 }
 
                 rules = args[++index];
+                continue;
+            }
+
+            if (args[index] == "--trace")
+            {
+                trace = true;
                 continue;
             }
 
@@ -117,6 +124,23 @@ internal static class Program
         if (ruleSets == null)
         {
             return UsageError($"play: unknown rules '{rules}', expected simple, classic or all");
+        }
+
+        if (trace)
+        {
+            var traces = ruleSets
+                .Select(ruleSet => TraceRunner.Run(file, ruleSet.Name, ruleSet.Rules))
+                .ToArray();
+
+            var tracesOk = traces.All(item => item.Ok);
+
+            var traceJson = JsonSerializer.Serialize(new TraceReport(tracesOk, traces), JsonOptions);
+            using var traceOutput = Console.OpenStandardOutput();
+            using var traceWriter = new StreamWriter(traceOutput);
+            traceWriter.WriteLine(traceJson);
+            traceWriter.Flush();
+
+            return tracesOk ? 0 : 1;
         }
 
         var results = ruleSets
@@ -200,7 +224,7 @@ internal static class Program
         usage:
           oracle dump <file.siq>
           oracle check <file.siq>
-          oracle play <file.siq> [--rules simple|classic|all]
+          oracle play <file.siq> [--rules simple|classic|all] [--trace]
           oracle reemit <in.siq> <out.siq>
           oracle content-xml <file.siq>
         """);
@@ -217,4 +241,6 @@ internal static class Program
     private sealed record CheckErrorDto(string Code, string Path, string Value);
 
     private sealed record PlayReport(bool Ok, PlayResult[] Results);
+
+    private sealed record TraceReport(bool Ok, TraceResult[] Traces);
 }
