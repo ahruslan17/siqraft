@@ -62,7 +62,11 @@ if [ -z "$opencode_version" ]; then
   exit 1
 fi
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/siqraft-mac-smoke.XXXXXX")
+# Keep the temp root short: the app's data dir is
+# `$HOME/Library/Application Support/siqraft`, and macOS allows unix socket
+# paths of only ~104 bytes. The runner's TMPDIR (`/var/folders/<id>/T`) is long
+# enough that the bridge socket path overflows and `bridge.start()` fails.
+tmp=$(mktemp -d /private/tmp/macsmoke.XXXXXX)
 pid=""
 cleanup() {
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
@@ -148,8 +152,14 @@ echo "PASS opencode: $oc_output"
 step "packaged smoke run (--smoke)"
 out="$tmp/verdict.txt"
 log="$tmp/app.log"
-SIQRAFT_SMOKE_OUT="$out" HOME="$tmp/home" TMPDIR="$tmp/scratch" \
-  "$binary" --user-data-dir="$tmp/user-data" --smoke "$siq" >"$log" 2>&1 &
+# HOME stays the real one: `safeStorage` on macOS talks to the login keychain,
+# and pointing HOME at an empty tree makes the app block during startup (seen
+# on the GitHub runners). The app data directory is then the runner/user one;
+# on CI that is a fresh VM, and `--user-data-dir` still isolates the Chromium
+# profile. TMPDIR points into the short temp root; `--disable-gpu` avoids the
+# GPU process failing on the headless Intel runner.
+SIQRAFT_SMOKE_OUT="$out" TMPDIR="$tmp/scratch" \
+  "$binary" --user-data-dir="$tmp/user-data" --disable-gpu --smoke "$siq" >"$log" 2>&1 &
 pid=$!
 
 deadline=$(($(date +%s) + TIMEOUT_SECONDS))
@@ -173,8 +183,25 @@ for ((;;)); do
   sleep 1
 done
 
+# Print what the app has logged so far: this is the only diagnostic when the
+# smoke run never reaches a verdict.
+echo "mac-smoke: app log (before stop):"
+cat "$log" || true
+
+# A wedged main process leaves no log lines at all; a short `sample` shows where
+# it is stuck. Diagnostic only: a runner without permission to sample must not
+# change the verdict.
+if [ "$ok" -eq 0 ] && command -v sample >/dev/null 2>&1; then
+  echo "mac-smoke: process sample (diagnostic):"
+  sample "$pid" 1 -file "$tmp/sample.txt" >/dev/null 2>&1 || true
+  if [ -f "$tmp/sample.txt" ]; then
+    sed -n '1,80p' "$tmp/sample.txt"
+  fi
+fi
+
 # The app is a GUI process that exits after the verdict; give it a moment, then
-# stop it. A verdict followed by a forced exit is a pass (same as win-smoke).
+# stop it. SIGKILL is deliberate: a wedged Electron main process can ignore
+# SIGTERM, and an unbounded `wait` would then block the CI step forever.
 if kill -0 "$pid" 2>/dev/null; then
   for _ in 1 2 3 4 5; do
     kill -0 "$pid" 2>/dev/null || break
@@ -183,10 +210,19 @@ if kill -0 "$pid" 2>/dev/null; then
 fi
 forced=0
 if kill -0 "$pid" 2>/dev/null; then
-  kill "$pid" 2>/dev/null || true
   forced=1
+  kill -KILL "$pid" 2>/dev/null || true
 fi
 status=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 1
+done
+if kill -0 "$pid" 2>/dev/null; then
+  echo "mac-smoke: FAIL: cannot stop app process $pid" >&2
+  pid=""
+  exit 1
+fi
 wait "$pid" 2>/dev/null || status=$?
 pid=""
 
@@ -194,8 +230,6 @@ if [ -f "$out" ]; then
   echo "mac-smoke: verdict file:"
   cat "$out"
 fi
-echo "mac-smoke: app log:"
-cat "$log" || true
 
 if [ "$ok" -eq 0 ] && grep -qE '^SMOKE OK http://127\.0\.0\.1:[0-9]+' "$log"; then
   ok=1

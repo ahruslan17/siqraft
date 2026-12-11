@@ -106,7 +106,15 @@ jobs:
       # `pack:app` needs before packaging.
       - name: Check (macOS)
         if: runner.os == 'macOS'
-        run: npm run check
+        # The image's default TMPDIR (`/var/folders/<id>/T`) plus the tests'
+        # own temp directory names pushes the agent-bridge unix socket path
+        # past macOS's 104-byte `sun_path` limit, so `bridge.start()` cannot
+        # create/chmod the socket. `/private/tmp` is short, present on the
+        # image, and already resolved (the CLI reports real paths, so plain
+        # `/tmp` would compare unequal). The product path itself is unchanged;
+        # a proper fix (shortening the socket path for long data dirs) is
+        # outside MAC02 and needs its own ticket.
+        run: TMPDIR=/private/tmp npm run check
       - name: Format check (macOS)
         if: runner.os == 'macOS'
         run: npm run fmt:check
@@ -149,53 +157,6 @@ jobs:
         run: npm run dist:mac --workspace @siqraft/desktop -- --dir --x64
       - name: Packaged smoke (macOS x64)
         run: bash scripts/mac-smoke.sh dist/mac/Siqraft.app fixtures/si/test.siq
-
-  # MAC02 (temporary): builds the full dmg+zip set for both architectures once
-  # and uploads it, together with the signing details and a smoke log, so the
-  # ticket can be verified without a Mac. Removed before delivery.
-  mac-full:
-    name: mac-full
-    runs-on: macos-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - name: Build dmg and zip for arm64 and x64
-        run: |
-          npm run typecheck
-          npm run dist:mac --workspace @siqraft/desktop -- --arm64 --x64
-      - name: Inspect packages
-        run: |
-          mkdir -p inspection
-          ls -lh dist
-          for arch in arm64 x64; do
-            if [ "$arch" = x64 ]; then dir=dist/mac; else dir="dist/mac-$arch"; fi
-            app="$dir/Siqraft.app"
-            codesign -dv --verbose=4 "$app" > "inspection/codesign-$arch.txt" 2>&1
-            codesign --verify --deep --strict --verbose=2 "$app" >> "inspection/codesign-$arch.txt" 2>&1
-            codesign -dv --verbose=4 "$app/Contents/Resources/opencode/opencode" >> "inspection/codesign-$arch.txt" 2>&1
-            find "$app/Contents/Resources" -maxdepth 2 -print | sed "s|$app/||" | sort > "inspection/resources-$arch.txt"
-          done
-          shasum -a 256 dist/*.dmg dist/*.zip | tee inspection/sha256.txt
-          cat inspection/codesign-arm64.txt
-          cat inspection/codesign-x64.txt
-          cat inspection/resources-arm64.txt
-          cat inspection/resources-x64.txt
-      - name: Smoke the arm64 package
-        run: bash scripts/mac-smoke.sh dist/mac-arm64/Siqraft.app fixtures/si/test.siq 2>&1 | tee inspection/smoke-arm64.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mac-full
-          path: |
-            dist/*.dmg
-            dist/*.zip
-            inspection/*
 
   oracle:
     name: oracle
