@@ -18,9 +18,16 @@ export interface PreviewNavigation {
   readonly index: number;
 }
 
+export interface QuestionLocation {
+  readonly roundIndex: number;
+  readonly themeIndex: number;
+  readonly questionIndex: number;
+}
+
 export type PreviewNavigationAction =
   | { readonly type: 'next' }
   | { readonly type: 'prev' }
+  | ({ readonly type: 'gotoQuestion' } & QuestionLocation)
   | { readonly type: 'reset'; readonly scenes: readonly PreviewScene[] };
 
 export function sceneStepCount(scene: PreviewScene): number {
@@ -47,8 +54,31 @@ export function initPreviewNavigation(scenes: readonly PreviewScene[]): PreviewN
 }
 
 /**
- * Pure navigation reducer: `next` and `prev` clamp at the ends, `reset` rebuilds
- * the frames when the snapshot changes while the overlay is open.
+ * Index of the first frame of the question screen at `location`, or `null` when
+ * the walk does not contain it. The board uses this to jump from a cell.
+ */
+export function questionFrameIndex(
+  frames: readonly PreviewFrame[],
+  location: QuestionLocation,
+): number | null {
+  for (const [index, frame] of frames.entries()) {
+    const scene = frame.scene;
+    if (
+      scene.kind === 'question' &&
+      scene.roundIndex === location.roundIndex &&
+      scene.themeIndex === location.themeIndex &&
+      scene.questionIndex === location.questionIndex
+    ) {
+      return index;
+    }
+  }
+  return null;
+}
+
+/**
+ * Pure navigation reducer: `next` and `prev` clamp at the ends, `gotoQuestion`
+ * jumps to a question opened from the round table, and `reset` rebuilds the
+ * frames when the snapshot changes while the overlay is open.
  */
 export function previewNavigationReducer(
   state: PreviewNavigation,
@@ -61,6 +91,11 @@ export function previewNavigationReducer(
   const last = state.frames.length - 1;
   if (last < 0) {
     return state;
+  }
+
+  if (action.type === 'gotoQuestion') {
+    const index = questionFrameIndex(state.frames, action);
+    return index === null || index === state.index ? state : { ...state, index };
   }
 
   const index =

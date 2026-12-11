@@ -8,6 +8,7 @@ import {
   currentFrame,
   initPreviewNavigation,
   previewNavigationReducer,
+  questionFrameIndex,
   sceneStepCount,
 } from './navigation.js';
 
@@ -95,6 +96,47 @@ describe('previewNavigationReducer', () => {
     }
     expect(currentFrame(last)).toMatchObject({ sceneIndex: 2, stepIndex: 0 });
     expect(previewNavigationReducer(last, { type: 'next' })).toBe(last);
+  });
+
+  it('jumps to the first frame of a question opened from the board', () => {
+    const scenes = [packageScene(), tableScene(), questionScene(2), tableScene()];
+    let state = initPreviewNavigation(scenes);
+
+    state = previewNavigationReducer(state, {
+      type: 'gotoQuestion',
+      roundIndex: 0,
+      themeIndex: 0,
+      questionIndex: 0,
+    });
+
+    expect(currentFrame(state)).toMatchObject({
+      sceneIndex: 2,
+      stepIndex: 0,
+      scene: {
+        kind: 'question',
+        roundIndex: 0,
+        themeIndex: 0,
+        questionIndex: 0,
+      },
+    });
+  });
+
+  it('ignores a jump to a question the walk does not contain', () => {
+    const state = initPreviewNavigation([packageScene(), tableScene()]);
+    const next = previewNavigationReducer(state, {
+      type: 'gotoQuestion',
+      roundIndex: 0,
+      themeIndex: 4,
+      questionIndex: 2,
+    });
+    expect(next).toBe(state);
+  });
+
+  it('finds no frame for an absent question', () => {
+    const frames = buildFrames([packageScene(), tableScene()]);
+    expect(
+      questionFrameIndex(frames, { roundIndex: 0, themeIndex: 0, questionIndex: 0 }),
+    ).toBeNull();
   });
 
   it('keeps an empty preview stable', () => {
