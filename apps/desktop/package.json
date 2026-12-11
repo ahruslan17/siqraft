@@ -14,7 +14,8 @@
     "fetch:opencode": "node scripts/fetch-opencode.mjs",
     "pack:app": "node scripts/pack.mjs",
     "dist:linux": "npm run fetch:opencode && npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --linux",
-    "dist:win": "npm run fetch:opencode && npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --win"
+    "dist:win": "npm run fetch:opencode && npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --win",
+    "dist:mac": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --mac"
   },
   "dependencies": {
     "@siqraft/server": "0.2.5"

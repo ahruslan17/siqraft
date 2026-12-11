@@ -1,11 +1,15 @@
 /**
- * Renders the icon set from `design/icon.svg` (P02, W02).
+ * Renders the icon set from `design/icon.svg` (P02, W02, MAC02).
  *
- * electron-builder wants one PNG per size for Linux targets and a multi-size
- * `.ico` for Windows. The renderer understands the small SVG subset that
- * `design/icon.svg` uses — `<rect>` with `rx`, `<circle>` and `<polygon>` with a
- * solid `fill` — so the build has no image dependency and still keeps a single
- * vector source of truth.
+ * electron-builder wants one PNG per size for Linux targets, a multi-size
+ * `.ico` for Windows and an `.icns` for macOS. The renderer understands the
+ * small SVG subset that `design/icon.svg` uses — `<rect>` with `rx`, `<circle>`
+ * and `<polygon>` with a solid `fill` — so the build has no image dependency
+ * and still keeps a single vector source of truth.
+ *
+ * MAC02: `.icns` is assembled here instead of with Apple's `iconutil`, because
+ * the build and CI run on Linux as well. Modern macOS reads PNG payloads inside
+ * the `ic07`–`ic14` entries, so no TIFF/JPEG encoding is needed.
  */
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -29,6 +33,23 @@ const FAVICONS = [
 
 /** Sizes embedded into the Windows `.ico`; Windows needs a 256 px image. */
 const ICO_SIZES = [16, 32, 48, 64, 128, 256];
+
+/**
+ * MAC02: `.icns` entries. The numeric suffixes are the ICNS element types:
+ * `ic07` 128 px, `ic08` 256, `ic09` 512, `ic10` 1024, then the @2x pair for
+ * 16, 32, 128 and 256 px. Every payload is a PNG, which macOS has accepted in
+ * these elements since 10.7.
+ */
+const ICNS_ENTRIES = [
+  { type: 'ic07', size: 128 },
+  { type: 'ic08', size: 256 },
+  { type: 'ic09', size: 512 },
+  { type: 'ic10', size: 1024 },
+  { type: 'ic11', size: 32 },
+  { type: 'ic12', size: 64 },
+  { type: 'ic13', size: 256 },
+  { type: 'ic14', size: 512 },
+];
 
 const CORNER_SEGMENTS = 32;
 const CIRCLE_SEGMENTS = 180;
@@ -332,6 +353,22 @@ function encodeIco(images) {
   return Buffer.concat([header, ...entries, ...images.map((image) => image.png)]);
 }
 
+/** Builds a macOS `.icns` container from PNG payloads. */
+function encodeIcns(entries) {
+  const body = Buffer.concat(
+    entries.map(({ type, png }) => {
+      const header = Buffer.alloc(8);
+      header.write(type, 0, 'ascii');
+      header.writeUInt32BE(png.length + 8, 4);
+      return Buffer.concat([header, png]);
+    }),
+  );
+  const header = Buffer.alloc(8);
+  header.write('icns', 0, 'ascii');
+  header.writeUInt32BE(body.length + 8, 4);
+  return Buffer.concat([header, body]);
+}
+
 const svg = readFileSync(SVG_PATH, 'utf8');
 const root = /<svg\b([^>]*)>/i.exec(svg);
 const sourceSize = numberAttribute(parseAttributes(root?.[1] ?? ''), 'height');
@@ -350,6 +387,20 @@ for (const size of SIZES) {
 const ico = join(OUT_DIR, 'icon.ico');
 writeFileSync(ico, encodeIco(ICO_SIZES.map((size) => ({ size, png: images.get(size) }))));
 process.stdout.write(`icons: ${ico}\n`);
+
+// MAC02: macOS bundle icon. 1024 px is only needed here, so it is rendered
+// on demand instead of joining the Linux hicolor set.
+const icns = join(OUT_DIR, 'icon.icns');
+writeFileSync(
+  icns,
+  encodeIcns(
+    ICNS_ENTRIES.map(({ type, size }) => ({
+      type,
+      png: images.get(size) ?? encodePng(render(shapes, size, sourceSize), size),
+    })),
+  ),
+);
+process.stdout.write(`icons: ${icns}\n`);
 
 // X13: the web UI is served both by `siqraft serve` and inside the desktop
 // window, so it gets the same vector source plus the PNG sizes browsers want.

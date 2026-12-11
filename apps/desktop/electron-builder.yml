@@ -115,3 +115,37 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Siqraft
   artifactName: Siqraft-Setup-${version}.${ext}
+
+mac:
+  # MAC02: unsigned distribution. There is no Developer ID and no notarization,
+  # so the whole bundle is ad-hoc signed (`codesign -s -`); without it an arm64
+  # build is rejected as damaged. `hardenedRuntime` stays off: ad-hoc signing
+  # with the hardened runtime needs library-validation entitlements and buys
+  # nothing without a trusted certificate.
+  target:
+    - dmg
+    - zip
+  executableName: Siqraft
+  category: public.app-category.productivity
+  # Rendered from design/icon.svg by scripts/icons.mjs (PNG payloads in ICNS).
+  icon: icons/icon.icns
+  identity: '-'
+  hardenedRuntime: false
+  # MAC.md naming for the zip; `dmg.artifactName` below drops the `-mac`
+  # suffix for the disk image (electron-builder would otherwise reuse this
+  # platform-level pattern for both targets).
+  artifactName: Siqraft-${version}-${arch}-mac.${ext}
+  extraResources:
+    # POSIX wrapper for `siqraft mcp --live`; see apps/desktop/src/packaging.ts
+    # and the explanation in build/mac/siqraft.
+    - from: build/mac/siqraft
+      to: bin/siqraft
+    # H01/MAC02: the pinned OpenCode binary for the target architecture is
+    # staged by scripts/fetch-opencode.mjs; `scripts/dist.mjs --mac` runs it for
+    # every requested arch before electron-builder starts.
+    - from: build/opencode/darwin-${arch}/opencode
+      to: opencode/opencode
+
+dmg:
+  # MAC.md naming: Siqraft-<version>-<arch>.dmg.
+  artifactName: Siqraft-${version}-${arch}.${ext}

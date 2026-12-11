@@ -11,13 +11,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # MAC02: the macOS packages are ad-hoc signed on purpose (`mac.identity: '-'`
+  # in electron-builder.yml). Auto-discovery would look for a Developer ID in
+  # the runner keychain; turning it off keeps the build deterministic.
+  CSC_IDENTITY_AUTO_DISCOVERY: false
+
 jobs:
   check:
     name: check (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # MAC02: macos-latest is arm64 (Apple Silicon).
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -42,37 +49,37 @@ jobs:
       # windows-latest does not ship GNU make, so run the same npm scripts
       # that the Makefile targets call.
       - name: Check (Linux)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: make check
       - name: Format check (Linux)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: make fmt-check
       # A09: the full-flow web e2e runs `tools/oracle check/play` on the saved
       # package, so the Linux job needs .NET and the pinned SI source the same
       # way the oracle job does.
       - name: Setup .NET (Linux e2e)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - name: Read pinned SI SHA from Makefile
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         id: si
         run: echo "sha=$(sed -n 's/^SI_SHA ?= //p' Makefile)" >> "$GITHUB_OUTPUT"
       - name: Cache SI source (Linux e2e)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         uses: actions/cache@v4
         with:
           path: ~/.cache/siqraft
           key: siqraft-si-${{ steps.si.outputs.sha }}
       - name: Build oracle (Linux e2e)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: make fixtures-external oracle
       - name: Install Playwright Chromium (Linux e2e)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
       - name: Web e2e (Linux)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: make e2e-web
       - name: Check (Windows)
         if: runner.os == 'Windows'
@@ -94,6 +101,101 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: pwsh -File scripts/win-smoke.ps1 -Exe dist/win-unpacked/Siqraft.exe -Siq fixtures/si/test.siq
+      # MAC02: same npm scripts as Windows (the macOS image has no GNU make
+      # either). `npm run check` builds every workspace through `tsc -b`, which
+      # `pack:app` needs before packaging.
+      - name: Check (macOS)
+        if: runner.os == 'macOS'
+        run: npm run check
+      - name: Format check (macOS)
+        if: runner.os == 'macOS'
+        run: npm run fmt:check
+      # MAC02: unpacked arm64 bundle; the architecture defaults to the runner
+      # (macos-latest is arm64), so the output is dist/mac-arm64.
+      - name: Package (macOS arm64, unpacked)
+        if: runner.os == 'macOS'
+        run: npm run dist:mac --workspace @siqraft/desktop -- --dir
+      - name: Packaged smoke (macOS arm64)
+        if: runner.os == 'macOS'
+        run: bash scripts/mac-smoke.sh dist/mac-arm64/Siqraft.app fixtures/si/test.siq
+
+  # MAC02: Intel (x86_64) package. macos-15-intel is the last GitHub-hosted
+  # Intel image; the job skips `check` to keep the extra runner time at the
+  # packaging + smoke cost only.
+  mac-intel:
+    name: mac-intel
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Cache OpenCode binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/siqraft/opencode
+          key: siqraft-opencode-${{ runner.os }}-${{ hashFiles('apps/desktop/opencode.lock.json') }}
+      - name: Fetch OpenCode binary (x64)
+        run: npm run fetch:opencode -w @siqraft/desktop -- --arch x64
+      # `pack:app` needs the dist output of every workspace; `typecheck` is the
+      # same `tsc -b` that `npm run check` starts with, without lint/tests.
+      - name: Build workspaces
+        run: npm run typecheck
+      - name: Package (macOS x64, unpacked)
+        run: npm run dist:mac --workspace @siqraft/desktop -- --dir --x64
+      - name: Packaged smoke (macOS x64)
+        run: bash scripts/mac-smoke.sh dist/mac/Siqraft.app fixtures/si/test.siq
+
+  # MAC02 (temporary): builds the full dmg+zip set for both architectures once
+  # and uploads it, together with the signing details and a smoke log, so the
+  # ticket can be verified without a Mac. Removed before delivery.
+  mac-full:
+    name: mac-full
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build dmg and zip for arm64 and x64
+        run: |
+          npm run typecheck
+          npm run dist:mac --workspace @siqraft/desktop -- --arm64 --x64
+      - name: Inspect packages
+        run: |
+          mkdir -p inspection
+          ls -lh dist
+          for arch in arm64 x64; do
+            if [ "$arch" = x64 ]; then dir=dist/mac; else dir="dist/mac-$arch"; fi
+            app="$dir/Siqraft.app"
+            codesign -dv --verbose=4 "$app" > "inspection/codesign-$arch.txt" 2>&1
+            codesign --verify --deep --strict --verbose=2 "$app" >> "inspection/codesign-$arch.txt" 2>&1
+            codesign -dv --verbose=4 "$app/Contents/Resources/opencode/opencode" >> "inspection/codesign-$arch.txt" 2>&1
+            find "$app/Contents/Resources" -maxdepth 2 -print | sed "s|$app/||" | sort > "inspection/resources-$arch.txt"
+          done
+          shasum -a 256 dist/*.dmg dist/*.zip | tee inspection/sha256.txt
+          cat inspection/codesign-arm64.txt
+          cat inspection/codesign-x64.txt
+          cat inspection/resources-arm64.txt
+          cat inspection/resources-x64.txt
+      - name: Smoke the arm64 package
+        run: bash scripts/mac-smoke.sh dist/mac-arm64/Siqraft.app fixtures/si/test.siq 2>&1 | tee inspection/smoke-arm64.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-full
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            inspection/*
 
   oracle:
     name: oracle
