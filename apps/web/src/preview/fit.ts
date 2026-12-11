@@ -8,6 +8,18 @@
 /** Smallest size the preview still considers readable. PV07 warns below it. */
 export const MIN_FONT_SIZE = 18;
 
+/** Sub-pixel rounding tolerance for box measurements. */
+const CLAMP_TOLERANCE = 1;
+
+/**
+ * PV07: a line-clamped box (the text+image stage heading) reports its full
+ * content height through `scrollHeight`; anything above the visible
+ * `clientHeight` means the author's text is cut off.
+ */
+export function isClamped(scrollHeight: number, clientHeight: number): boolean {
+  return scrollHeight > clientHeight + CLAMP_TOLERANCE;
+}
+
 export interface TextMeasure {
   (fontSize: number): { readonly width: number; readonly height: number };
 }

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties, Dispatch } from 'react';
 import { buildPreviewScenes } from '@siqraft/core';
 import type { ContentItem, Issue, PreviewScene } from '@siqraft/core';
@@ -18,6 +26,7 @@ import {
 } from './content.js';
 import { BackgroundMedia, ContentMedia } from './ContentMedia.js';
 import { FitText } from './FitText.js';
+import { isClamped } from './fit.js';
 import styles from './PreviewOverlay.module.css';
 import {
   counterPosition,
@@ -535,6 +544,52 @@ function QuestionCaption({ theme, price }: { readonly theme: string; readonly pr
   );
 }
 
+/**
+ * PV07: the text+image layout clamps the question heading to two lines. The
+ * ellipsis silently hides part of the question, so the same overflow warning
+ * as `FitText` is reported when `scrollHeight` exceeds the visible box.
+ */
+function ClampedHeading({
+  text,
+  reportOverflow,
+}: {
+  readonly text: string;
+  readonly reportOverflow: OverflowReporter;
+}) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const reportedRef = useRef(false);
+  const overflowRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (node === null) {
+      return;
+    }
+
+    const measure = (): void => {
+      const overflow = isClamped(node.scrollHeight, node.clientHeight);
+      if (!reportedRef.current || overflowRef.current !== overflow) {
+        reportedRef.current = true;
+        overflowRef.current = overflow;
+        reportOverflow('question-heading', overflow);
+      }
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, [text, reportOverflow]);
+
+  return (
+    <h2 ref={ref} className={styles.qName} data-testid="preview-stage-heading">
+      {text}
+    </h2>
+  );
+}
+
 function StageBody({
   groups,
   emptyText,
@@ -558,9 +613,7 @@ function StageBody({
       {stageItems.length > 0 ? (
         <>
           {groups.stageText === '' ? null : (
-            <h2 className={styles.qName} data-testid="preview-stage-heading">
-              {groups.stageText}
-            </h2>
+            <ClampedHeading text={groups.stageText} reportOverflow={reportOverflow} />
           )}
           <div className={styles.qMediaArea} data-testid="preview-stage-media">
             {stageItems.map((item, index) => (

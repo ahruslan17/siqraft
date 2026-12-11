@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fitFontSize, MIN_FONT_SIZE } from './fit.js';
+import { fitFontSize, isClamped, MIN_FONT_SIZE } from './fit.js';
 
 /** Fake metrics: width scales with the size, height with the wrapped lines. */
 function measureFor(text: string, charsPerLineAtMax = 40) {
@@ -60,5 +60,16 @@ describe('fitFontSize', () => {
       maxFontSize: 20,
     });
     expect(result).toEqual({ size: 20, overflow: false });
+  });
+});
+
+describe('isClamped', () => {
+  it('reports content taller than the visible box', () => {
+    expect(isClamped(120, 76)).toBe(true);
+    expect(isClamped(76, 76)).toBe(false);
+  });
+
+  it('ignores sub-pixel rounding', () => {
+    expect(isClamped(76.5, 76)).toBe(false);
   });
 });

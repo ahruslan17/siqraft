@@ -70,9 +70,13 @@ test('collapsed badge, expanded list and go-to-node on one question', async ({ p
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('preview-scene')).toHaveAttribute('data-step-index', '1');
 
+  // The text+image layout clamps the heading; the hidden text must be reported.
+  const heading = page.getByTestId('preview-stage-heading');
+  expect(await heading.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+
   const toggle = page.getByTestId('preview-warnings-toggle');
-  // Four scene checks plus the validator's value-limit finding.
-  await expect(toggle).toHaveAttribute('data-count', '5');
+  // Five scene checks plus the validator's value-limit finding.
+  await expect(toggle).toHaveAttribute('data-count', '6');
   const count = Number(await toggle.getAttribute('data-count'));
   await expect(page.getByTestId('preview-warnings-count')).toHaveText(String(count));
   await expect(toggle).toHaveAttribute('data-tone', 'warning');
@@ -87,6 +91,7 @@ test('collapsed badge, expanded list and go-to-node on one question', async ({ p
   await expect(panel).toContainText('Файл «missing.png» отсутствует');
   await expect(panel).toContainText('Тип вопроса «mystery» не поддерживается');
   await expect(panel).toContainText('HTML-контент не показывается');
+  await expect(panel).toContainText('Текст не влезает на экран');
   await expect(panel).toContainText('Превышен лимит');
 
   // The docked panel must not sit on top of the question stage.
