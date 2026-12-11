@@ -295,6 +295,40 @@ describe('previewNodeIssues', () => {
     ]);
   });
 
+  it('keeps the empty answer content finding on the answer scene', () => {
+    const pkg = toPackageJson(
+      packageWith([
+        round('r1', 'Раунд', [
+          theme('t1', 'Тема', [
+            question('q1', {
+              params: [
+                {
+                  name: 'question',
+                  isRef: false,
+                  kind: 'content',
+                  items: [content()],
+                },
+                { name: 'answer', isRef: false, kind: 'content', items: [] },
+              ],
+            }),
+          ]),
+        ]),
+      ]),
+    );
+    const scene = sceneOf(buildPreviewScenes(pkg, { startNodeId: 'q1' }), 'answer');
+    const issue = {
+      code: 'answer.emptyContent',
+      severity: 'warning' as const,
+      path: 'r1.t1.q1',
+      nodeId: 'q1',
+      params: {},
+    };
+
+    expect(previewNodeIssues(pkg, scene, [issue], previewSceneWarnings(pkg, scene))).toEqual([
+      issue,
+    ]);
+  });
+
   it('ignores issues without a node and scenes without a node', () => {
     const pkg = toPackageJson(warningPackage());
     const scene = sceneOf(buildPreviewScenes(pkg, { startNodeId: 'q1' }), 'question');

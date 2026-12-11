@@ -553,6 +553,7 @@ export const ru = {
   previewNoText: 'Текст вопроса не задан',
   previewAnswerLabel: 'Правильный ответ',
   previewNoAnswer: 'Правильный ответ не задан',
+  previewAnswerEmptyContent: 'В игре правильный ответ не будет показан: параметр «answer» пуст.',
   previewAnswerNextNote: 'экран ответа · затем медиа ответа',
   previewAnswerKeepsNote: 'текст ответа остаётся на экране',
   previewHost: 'Ведущий',

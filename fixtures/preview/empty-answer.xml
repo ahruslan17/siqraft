@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package name="Preview parity: empty answer" version="5" id="66666666-6666-6666-6666-666666666666" date="06.06.2026" difficulty="4" language="en">
+  <info>
+    <comments>PV10 parity fixture: an empty answer content param and a dropped self-closing one.</comments>
+  </info>
+  <rounds>
+    <round name="Answer round">
+      <themes>
+        <theme name="Empty answers">
+          <questions>
+            <question price="100">
+              <params>
+                <param name="question" type="content">
+                  <item>Question with an empty answer content param</item>
+                </param>
+                <param name="answer" type="content"></param>
+              </params>
+              <right>
+                <answer>Hidden right answer</answer>
+              </right>
+            </question>
+            <question price="200">
+              <params>
+                <param name="question" type="content">
+                  <item>Question with a self-closing answer param</item>
+                </param>
+                <param name="answer" type="content"/>
+              </params>
+              <right>
+                <answer>Fallback right answer</answer>
+              </right>
+            </question>
+          </questions>
+        </theme>
+      </themes>
+    </round>
+  </rounds>
+</package>

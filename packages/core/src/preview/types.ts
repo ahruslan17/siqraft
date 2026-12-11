@@ -50,6 +50,11 @@ export interface PreviewAnswerScene {
   readonly roundIndex: number;
   readonly themeIndex: number;
   readonly questionIndex: number;
+  /**
+   * Answer steps in engine order. Empty when the question has an `answer`
+   * content param with no items: the game shows no right answer at all (PV10),
+   * and the UI draws a note instead of an empty answer card.
+   */
   readonly steps: readonly PreviewAnswerStep[];
 }
 
@@ -112,7 +117,8 @@ export interface PreviewAnswerTextStep {
 
 /**
  * `answer` content batches, shown after the right-answer text. Falls back to a
- * single text item with the first right answer when the param is missing.
+ * single text item with the first right answer when the param is missing. An
+ * existing but empty content param yields no steps at all (PV10).
  */
 export type PreviewAnswerStep = PreviewAnswerTextStep | PreviewContentStep;
 

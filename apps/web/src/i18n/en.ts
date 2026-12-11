@@ -555,6 +555,8 @@ export const en: Record<MessageKey, string> = {
   previewNoText: 'No question text',
   previewAnswerLabel: 'Correct answer',
   previewNoAnswer: 'No correct answer',
+  previewAnswerEmptyContent:
+    'The game will not show the correct answer: the "answer" parameter is empty.',
   previewAnswerNextNote: 'answer screen · then answer media',
   previewAnswerKeepsNote: 'the answer text stays on screen',
   previewHost: 'Showman',

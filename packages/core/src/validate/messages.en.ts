@@ -23,6 +23,7 @@ export const messagesEn: Record<ValidationCode, string> = {
   'question.nonPositivePrice': 'Question price {price} may produce an unexpected stake range.',
   'question.noRightAnswer': 'All right answers are empty.',
   'answer.selectTooFewOptions': 'Select answer type needs at least two options; found {count}.',
+  'answer.emptyContent': 'Answer parameter is empty: the game will not show the correct answer.',
   'theme.empty': 'Theme has no questions.',
   'theme.duplicatePrice': 'Price {price} occurs more than once in the theme ({count}).',
   'limits.exceeded': 'Limit "{kind}" is exceeded: {actual} with a maximum of {limit}.',

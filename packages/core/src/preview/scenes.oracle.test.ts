@@ -6,6 +6,7 @@ import type { ContentItem, PackageInput, Question } from '../model/types.js';
 import { readPackage } from '../xml/index.js';
 import { buildPreviewScenes } from './scenes.js';
 import type {
+  PreviewAnswerScene,
   PreviewAnswerStep,
   PreviewContentStep,
   PreviewFinalTheme,
@@ -115,6 +116,8 @@ interface Expectation {
   unsupported: QuestionKey[];
   /** Questions where the engine shows no answer step but the preview has a screen. */
   withoutAnswer: QuestionKey[];
+  /** Questions with an existing but empty `answer` content param (PV10). */
+  emptyAnswer: QuestionKey[];
 }
 
 /**
@@ -224,9 +227,10 @@ function finalThemeIndices(pkg: PackageInput, roundIndex: number): number[] {
  *   right answer and no answer content; the preview keeps an answer screen
  *   (recorded in `withoutAnswer`).
  * - `answer` param present but empty: the engine resolves the ref, emits no
- *   answer step and never calls `OnRightAnswer`, while PV02 falls back to the
- *   first right answer. The fixtures cover the missing-param fallback only; an
- *   empty-param fixture fails here until that difference is decided.
+ *   answer step and never calls `OnRightAnswer`; the preview produces no answer
+ *   steps either and records the question in `emptyAnswer` (PV10). A missing
+ *   param, including a self-closing foreign `<param>`, keeps the `right[0]`
+ *   fallback on both sides.
  * - final round: the engine removes themes until one is left and plays one
  *   question; the preview lists every playable theme and walks the first
  *   question of each. `mapTrace` keeps only the engine question; the extra
@@ -244,6 +248,7 @@ function mapTrace(pkg: PackageInput, steps: readonly TraceStep[]): Expectation {
     questions: [],
     unsupported: [],
     withoutAnswer: [],
+    emptyAnswer: [],
   };
 
   interface PendingQuestion extends QuestionKey {
@@ -297,11 +302,25 @@ function mapTrace(pkg: PackageInput, steps: readonly TraceStep[]): Expectation {
           ];
 
     if (answer === null) {
-      expectation.withoutAnswer.push({
-        roundIndex: pending.roundIndex,
-        themeIndex: pending.themeIndex,
-        questionIndex: pending.questionIndex,
-      });
+      if (question.type === 'secretNoQuestion') {
+        expectation.withoutAnswer.push({
+          roundIndex: pending.roundIndex,
+          themeIndex: pending.themeIndex,
+          questionIndex: pending.questionIndex,
+        });
+      } else {
+        const param = question.params.find((item) => item.name === 'answer');
+        if (param?.kind !== 'content' || param.items.length > 0) {
+          throw new Error(
+            `engine shows no answer at ${keyId(pending)} without an empty answer param`,
+          );
+        }
+        expectation.emptyAnswer.push({
+          roundIndex: pending.roundIndex,
+          themeIndex: pending.themeIndex,
+          questionIndex: pending.questionIndex,
+        });
+      }
     }
 
     expectation.questions.push({
@@ -575,6 +594,7 @@ function expectParity(pkg: PackageInput, trace: Trace, scenes: readonly PreviewS
 
   const expectedKeys = new Set(expectation.questions.map((question) => keyId(question)));
   const unsupportedKeys = new Set(expectation.unsupported.map((key) => keyId(key)));
+  const emptyAnswerKeys = new Set(expectation.emptyAnswer.map((key) => keyId(key)));
   const actual = previewQuestions(scenes);
   const kept: PreviewQuestion[] = [];
   const previewOnly: PreviewQuestion[] = [];
@@ -613,9 +633,15 @@ function expectParity(pkg: PackageInput, trace: Trace, scenes: readonly PreviewS
     expect(question.steps).toEqual(expected.steps);
 
     if (expected.answer === null) {
-      // The engine's `secretNoQuestion` script ends with `Accept`.
-      expect(questionAt(pkg, question.key).type).toBe('secretNoQuestion');
-      expect(question.answer).toEqual(PREVIEW_ONLY_ANSWER);
+      if (emptyAnswerKeys.has(keyId(question.key))) {
+        // PV10: an empty `answer` content param shows nothing, so the preview
+        // answer screen has no steps and the UI draws its note.
+        expect(question.answer).toEqual([]);
+      } else {
+        // The engine's `secretNoQuestion` script ends with `Accept`.
+        expect(questionAt(pkg, question.key).type).toBe('secretNoQuestion');
+        expect(question.answer).toEqual(PREVIEW_ONLY_ANSWER);
+      }
     } else {
       expect(question.answer).toEqual(expected.answer);
     }
@@ -739,6 +765,46 @@ describe.skipIf(reason !== undefined)(
         const finalRound = pkg.rounds.findIndex((round) => round.type === 'final');
         expect(finalRound).toBeGreaterThanOrEqual(0);
         expect(finalThemeIndices(pkg, finalRound).length).toBeGreaterThan(1);
+      },
+    );
+
+    it(
+      'empty answer param: no answer steps, a missing param keeps the fallback',
+      { timeout: 300_000 },
+      () => {
+        const { pkg, trace, scenes } = runParity('empty-answer');
+
+        expect(trace.steps.filter((step) => step.kind === 'questionSelected')).toHaveLength(2);
+        expect(
+          trace.steps.filter((step) => step.kind === 'rightAnswerShown').map((step) => step.text),
+        ).toEqual(['Fallback right answer']);
+
+        const emptyQuestion = questionAt(pkg, {
+          roundIndex: 0,
+          themeIndex: 0,
+          questionIndex: 0,
+        });
+        expect(emptyQuestion.params.find((param) => param.name === 'answer')).toMatchObject({
+          kind: 'content',
+          items: [],
+        });
+
+        // The self-closing param is dropped on read, so both the engine and the
+        // preview fall back to the first right answer.
+        const fallbackQuestion = questionAt(pkg, {
+          roundIndex: 0,
+          themeIndex: 0,
+          questionIndex: 1,
+        });
+        expect(fallbackQuestion.params.some((param) => param.name === 'answer')).toBe(false);
+
+        const answers = scenes.filter(
+          (scene): scene is PreviewAnswerScene => scene.kind === 'answer',
+        );
+        expect(answers.map((answer) => answer.steps.map((step) => step.kind))).toEqual([
+          [],
+          ['answerText', 'content'],
+        ]);
       },
     );
   },

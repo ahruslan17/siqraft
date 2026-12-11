@@ -84,6 +84,11 @@ export const RULES = [
     description: 'Select answer type requires at least two options.',
   },
   {
+    code: 'answer.emptyContent',
+    severity: 'warning',
+    description: 'Answer content param exists but is empty, so the game shows no right answer.',
+  },
+  {
     code: 'theme.empty',
     severity: 'warning',
     description: 'Normal-round theme has no questions.',

@@ -362,14 +362,23 @@ function questionSteps(question: Question): readonly PreviewQuestionStep[] {
 
 function answerSteps(question: Question): readonly PreviewAnswerStep[] {
   const right = question.right[0] ?? '';
-  const answerContent = paramContent(question, 'answer');
+  const answerParam = question.params.find((item) => item.name === 'answer');
 
   // OnRightAnswer shows the correct answer text; ShowContent(answer) follows.
   // A missing `answer` param falls back to a single text item with the first
   // right answer (QuestionEngine.cs:378-460).
-  const items = answerContent.length > 0 ? answerContent : [rightAnswerItem(right)];
+  //
+  // An existing content param with no items is a different case (PV10): the
+  // engine resolves the ref, finds an empty sequence and shows nothing at all,
+  // so there is no right answer and no answer content. Siqraft's own operations
+  // drop an emptied param, so this only comes from foreign packages.
+  if (answerParam?.kind === 'content') {
+    return answerParam.items.length === 0
+      ? []
+      : [{ kind: 'answerText', text: right }, ...contentSteps(answerParam.items)];
+  }
 
-  return [{ kind: 'answerText', text: right }, ...contentSteps(items)];
+  return [{ kind: 'answerText', text: right }, ...contentSteps([rightAnswerItem(right)])];
 }
 
 function rightAnswerItem(value: string): ContentItem {

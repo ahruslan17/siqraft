@@ -236,6 +236,14 @@ const positiveCases: readonly PositiveCase[] = [
     },
   },
   {
+    name: 'answer.emptyContent',
+    code: 'answer.emptyContent',
+    severity: 'warning',
+    mutate: (pkg) => {
+      firstQuestion(pkg).params.push({ name: 'answer', isRef: false, kind: 'content', items: [] });
+    },
+  },
+  {
     name: 'theme.empty',
     code: 'theme.empty',
     severity: 'warning',
@@ -381,6 +389,18 @@ describe('validate', () => {
       'question.emptySlot',
       'question.unsupportedType',
     ]);
+  });
+
+  it('reports an empty answer content param with the question node id', () => {
+    const pkg = clonePackage();
+    const question = firstQuestion(pkg);
+    question.params.push({ name: 'answer', isRef: false, kind: 'content', items: [] });
+
+    const issue = validate(pkg).find((candidate) => candidate.code === 'answer.emptyContent');
+
+    expect(issue?.severity).toBe('warning');
+    expect(issue?.nodeId).toBe(question.id);
+    expect(issue?.path).toBe('r1.t1.q1');
   });
 
   it('keeps RULES and both message tables in sync', () => {

@@ -21,6 +21,7 @@ export const messagesRu: Record<ValidationCode, string> = {
   'question.nonPositivePrice': 'Цена вопроса {price}: движок может неверно посчитать ставки.',
   'question.noRightAnswer': 'Все верные ответы пустые.',
   'answer.selectTooFewOptions': 'Для ответа с выбором нужно минимум два варианта, найдено {count}.',
+  'answer.emptyContent': 'Параметр ответа пуст: в игре правильный ответ не будет показан.',
   'theme.empty': 'Тема без вопросов.',
   'theme.duplicatePrice': 'Цена {price} встречается в теме несколько раз ({count}).',
   'limits.exceeded': 'Превышен лимит «{kind}»: {actual} при максимуме {limit}.',
