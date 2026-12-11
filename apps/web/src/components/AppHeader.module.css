@@ -103,6 +103,51 @@
   margin-right: 3px;
 }
 
+.previewGroup {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.previewMore {
+  width: 24px;
+}
+
+.previewMore svg {
+  transform: rotate(90deg);
+}
+
+.previewMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.previewMenuItem {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 7px 9px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.previewMenuItem:hover {
+  background: var(--panel-2);
+}
+
 .historyActive {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));

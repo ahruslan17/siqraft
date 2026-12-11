@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { PackageJson } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
@@ -7,6 +8,9 @@ import type { DocState } from '../store/store.js';
 import { autosaveTextView, formatClock, type AutosaveTone } from './autosave-format.js';
 import { Icon } from './Icon.js';
 import styles from './AppHeader.module.css';
+
+/** PV03: the split button starts from the selected node or from the package top. */
+export type PreviewStart = 'node' | 'start';
 
 export interface AppHeaderProps {
   readonly doc: DocState | null;
@@ -21,6 +25,7 @@ export interface AppHeaderProps {
   readonly onRedo: () => void;
   readonly onToggleHistory: () => void;
   readonly onValidate: () => void;
+  readonly onPreview: (start: PreviewStart) => void;
   readonly onToggleTheme: () => void;
   readonly mediaActive: boolean;
   readonly onMedia: () => void;
@@ -70,6 +75,7 @@ export function AppHeader({
   onRedo,
   onToggleHistory,
   onValidate,
+  onPreview,
   onToggleTheme,
   mediaActive,
   onMedia,
@@ -77,6 +83,8 @@ export function AppHeader({
   onSettings,
 }: AppHeaderProps) {
   const { t, lang, count, issueText, setLang } = useT();
+  const [previewMenu, setPreviewMenu] = useState(false);
+  const previewMenuRef = useRef<HTMLDivElement>(null);
   const pkg = doc?.snapshot ?? null;
   const themeIcon = themeMode === 'dark' ? 'sun' : themeMode === 'light' ? 'moon' : 'monitor';
   const themeTitle = t('themeSwitch', { mode: t(THEME_MODES[themeMode]) });
@@ -88,6 +96,34 @@ export function AppHeader({
           t,
           formatTime: (date) => formatClock(date, lang),
         });
+
+  useEffect(() => {
+    if (!previewMenu) {
+      return;
+    }
+    const close = (event: Event): void => {
+      if (previewMenuRef.current?.contains(event.target as Node) === true) {
+        return;
+      }
+      setPreviewMenu(false);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setPreviewMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [previewMenu]);
+
+  const startPreview = (start: PreviewStart): void => {
+    setPreviewMenu(false);
+    onPreview(start);
+  };
 
   return (
     <header className={styles.head}>
@@ -196,6 +232,54 @@ export function AppHeader({
             {t('media')}
           </button>
         ) : null}
+        <div className={styles.previewGroup} ref={previewMenuRef}>
+          <button
+            type="button"
+            className={ui.btn}
+            onClick={() => onPreview('node')}
+            disabled={pkg === null}
+            title={t('previewFromNode')}
+            data-testid="preview-button"
+          >
+            <Icon name="layers" size={13} />
+            {t('preview')}
+          </button>
+          <button
+            type="button"
+            className={`${ui.iconBtnBordered} ${styles.previewMore}`}
+            onClick={() => setPreviewMenu((open) => !open)}
+            disabled={pkg === null}
+            title={t('previewStartMenu')}
+            aria-label={t('previewStartMenu')}
+            aria-haspopup="menu"
+            aria-expanded={previewMenu}
+            data-testid="preview-menu-button"
+          >
+            <Icon name="chevron" size={13} />
+          </button>
+          {previewMenu ? (
+            <div className={styles.previewMenu} role="menu" aria-label={t('previewStartMenu')}>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.previewMenuItem}
+                onClick={() => startPreview('node')}
+                data-testid="preview-from-node"
+              >
+                {t('previewFromNode')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.previewMenuItem}
+                onClick={() => startPreview('start')}
+                data-testid="preview-from-start"
+              >
+                {t('previewFromStart')}
+              </button>
+            </div>
+          ) : null}
+        </div>
         {pkg !== null ? (
           <button
             type="button"
