@@ -74,7 +74,7 @@ internal static class Player
     /// Such questions are played with the round default script so that the rest of the
     /// package is still exercised; they make the run fail anyway.
     /// </summary>
-    private static List<string> PrepareUnsupportedQuestions(SIDocument document, GameRules rules)
+    internal static List<string> PrepareUnsupportedQuestions(SIDocument document, GameRules rules)
     {
         var unsupported = new List<string>();
         var package = document.Package;
@@ -119,7 +119,7 @@ internal static class Player
         return unsupported;
     }
 
-    private static int CountQuestions(SIDocument document)
+    internal static int CountQuestions(SIDocument document)
     {
         var total = 0;
 
