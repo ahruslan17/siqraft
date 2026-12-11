@@ -9,7 +9,7 @@
  */
 
 /** What to do with a `.siq` path that arrived from an OS event. */
-export type OpenFileAction = 'open' | 'queue';
+export type OpenFileAction = 'open' | 'queue' | 'createWindow';
 
 export interface OpenFileState {
   /** `app.isReady()`; nothing can be delivered before the app is ready. */
@@ -18,17 +18,26 @@ export interface OpenFileState {
   readonly hasWindow: boolean;
   /** The window's main frame is still loading, so the renderer is not ready. */
   readonly loadingMainFrame: boolean;
+  /**
+   * The server is running, so `createWindow` can point a new window at it.
+   * On macOS it stays alive after the last window was closed.
+   */
+  readonly hasServer: boolean;
 }
 
 /**
- * A path is queued until the app is ready, a window exists and its main frame
- * finished loading; `open-file` can arrive in any of those states.
+ * A path is queued until the app is ready and a window can take it. When the
+ * app is alive without windows (macOS after closing the last one), a Finder
+ * open must recreate the window instead of parking the path forever.
  */
 export function openFileAction(state: OpenFileState): OpenFileAction {
-  if (!state.ready || !state.hasWindow || state.loadingMainFrame) {
+  if (!state.ready) {
     return 'queue';
   }
-  return 'open';
+  if (state.hasWindow) {
+    return state.loadingMainFrame ? 'queue' : 'open';
+  }
+  return state.hasServer ? 'createWindow' : 'queue';
 }
 
 export interface WindowAllClosedState {

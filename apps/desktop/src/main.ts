@@ -74,6 +74,8 @@ let saveBeforeClose = false;
 let prompting = false;
 let windowShown = false;
 let quitRequested = false;
+let quitShutdownStarted = false;
+let creatingWindow = false;
 let shutdownPromise: Promise<void> | null = null;
 let closeFlush: Promise<boolean> | null = null;
 const pendingOpenPaths: string[] = [];
@@ -168,30 +170,33 @@ if (!hasSingleInstanceLock) {
     });
   });
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
     quitRequested = true;
-    if (window === null) {
-      // `window-all-closed` will not follow a quit without windows (macOS keeps
-      // the app alive after the last window), so close and flush the server here.
-      void closeServer();
+    if (window !== null) {
+      // X21 safety net: the close handler already awaits this flush; quitting
+      // by another route still starts writing the last operations right away.
+      void server?.flush().catch((error: unknown) => {
+        console.error('Could not flush pending document writes:', error);
+      });
       return;
     }
-    // X21 safety net: the close handler already awaits this flush; quitting by
-    // another route still starts writing the last operations right away.
-    void server?.flush().catch((error: unknown) => {
-      console.error('Could not flush pending document writes:', error);
+    if (quitShutdownStarted) {
+      // The server is closed; let this quit proceed.
+      return;
+    }
+    // `window-all-closed` does not fire for a quit without windows (macOS can
+    // stay alive after the last window), so await the server flush/close here
+    // before the process exits.
+    event.preventDefault();
+    quitShutdownStarted = true;
+    void closeServer().finally(() => {
+      app.quit();
     });
   });
 
   app.on('activate', () => {
-    const running = server;
-    if (
-      activateAction({ hasWindow: window !== null, hasServer: running !== null }) === 'create' &&
-      running !== null
-    ) {
-      void createWindow(running.url).then((created) => {
-        window = created;
-      });
+    if (activateAction({ hasWindow: window !== null, hasServer: server !== null }) === 'create') {
+      showWindow();
     }
   });
 
@@ -597,12 +602,40 @@ function openFileInWindow(path: string): void {
     ready: app.isReady(),
     hasWindow: current !== null,
     loadingMainFrame: current?.webContents.isLoadingMainFrame() ?? false,
+    hasServer: server !== null,
   });
+  if (action === 'createWindow') {
+    // Queue before creating: the new window flushes the pending paths once its
+    // main frame finished loading.
+    pendingOpenPaths.push(path);
+    showWindow();
+    return;
+  }
   if (action === 'queue' || current === null) {
     pendingOpenPaths.push(path);
     return;
   }
   current.webContents.send(IPC.openFile, path);
+}
+
+/**
+ * Recreates the window after the last one was closed (macOS `activate`, or a
+ * Finder file open while the app is alive without windows). One creation at a
+ * time so a burst of `open-file` events does not spawn several windows.
+ */
+function showWindow(): void {
+  const running = server;
+  if (running === null || window !== null || creatingWindow) {
+    return;
+  }
+  creatingWindow = true;
+  void createWindow(running.url)
+    .then((created) => {
+      window = created;
+    })
+    .finally(() => {
+      creatingWindow = false;
+    });
 }
 
 function flushPendingPaths(): void {
