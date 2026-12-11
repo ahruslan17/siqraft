@@ -72,6 +72,38 @@ reset automatically when the app version changes; `--disable-hardware-accelerati
 turns it on (and persists it) and `--enable-hardware-acceleration` turns
 hardware rendering back on.
 
+## Install on macOS (Apple Silicon and Intel)
+
+Two `.dmg` files are built: `Siqraft-<version>-arm64.dmg` for Apple Silicon and
+`Siqraft-<version>-x64.dmg` for Intel. Check the Apple menu → About This Mac (Apple chip
+or Intel processor) or run `uname -m` (`arm64` or `x86_64`). On itch.io the same builds
+are distributed as `.zip` archives containing the `.app`.
+
+1. Open the `.dmg` and drag Siqraft into `Applications` (for a `.zip`, unpack it and move
+   `Siqraft.app` there).
+2. Launch Siqraft from `Applications`.
+
+The app is **not signed by Apple**: there is no Developer ID and no notarization, only an
+ad-hoc signature (without it an arm64 build does not start at all). Gatekeeper therefore
+warns on the first launch that the developer cannot be verified, or reports that the app
+is damaged. Dismiss the dialog, open “System Settings → Privacy & Security” and click
+“Open Anyway”; macOS asks for confirmation once more.
+
+As an alternative, remove the quarantine flag and launch the app normally:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Siqraft.app
+open /Applications/Siqraft.app
+```
+
+On the first launch (and again after an update, because the ad-hoc signature changes)
+macOS asks for keychain access: “Siqraft wants to use your confidential information stored
+in ‘Siqraft Safe Storage’”. Enter your login password and click “Always Allow”; the model
+key is stored in that keychain item.
+
+Build the package on macOS with `npm run dist:mac` — for the host architecture (arm64 on
+Apple Silicon, x64 on Intel).
+
 ## Headless
 
 The MCP server speaks stdio and keeps the `.siq` in memory until `save`:

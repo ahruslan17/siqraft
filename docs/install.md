@@ -174,8 +174,44 @@ node apps/desktop/scripts/dist.mjs --win --dir   # dist/win-unpacked/Siqraft.exe
 `npm run icons`, `npm run pack:app` в `apps/desktop`). Если wine нет на хосте,
 полный `.exe` собирается в CI на Windows-раннере (W03).
 
+## Установка на macOS (Apple Silicon и Intel)
+
+Для macOS собираются два `.dmg`: `Siqraft-<версия>-arm64.dmg` для Apple Silicon и
+`Siqraft-<версия>-x64.dmg` для Intel. Архитектуру видно в меню Apple → «Об этом Mac»
+(чип Apple или процессор Intel) или по `uname -m` (`arm64` или `x86_64`). На itch.io те же
+сборки лежат в виде `.zip` с `.app` внутри.
+
+1. Откройте `.dmg` и перетащите Siqraft в `Applications` (для `.zip` — распакуйте и
+   перенесите `Siqraft.app` туда же).
+2. Запустите Siqraft из `Applications`.
+
+Приложение **не подписано Apple**: нет ни Developer ID, ни нотаризации, только ad-hoc
+подпись (без неё arm64-сборка не запускается вообще). Поэтому Gatekeeper при первом
+запуске предупреждает, что разработчик не подтверждён, или сообщает, что приложение
+«повреждено». Закройте предупреждение, затем откройте «Системные настройки →
+Конфиденциальность и безопасность» и нажмите «Всё равно открыть»; macOS попросит
+подтвердить запуск ещё раз.
+
+Альтернатива — снять quarantine-флаг и запустить приложение обычным способом:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Siqraft.app
+open /Applications/Siqraft.app
+```
+
+При первом запуске (а после обновления — снова, потому что ad-hoc подпись меняется)
+macOS спросит доступ к связке ключей: «Siqraft хочет использовать конфиденциальную
+информацию, хранящуюся в „Siqraft Safe Storage“». Введите пароль пользователя и нажмите
+«Всегда разрешать»: в этом элементе связки ключей хранится ключ модели.
+
+Сборка пакета на macOS: `npm run dist:mac` — под архитектуру хоста (arm64 на Apple
+Silicon, x64 на Intel).
+
 ## Публикация на itch.io
 
 - Для заливки нужны секрет `BUTLER_API_KEY` и переменная `ITCH_TARGET` (`<user>/<game>`).
-- Тег `vX.Y.Z` сам заливает каналы `linux`, `linux-deb` и `windows` на itch в конце релиза.
+- Тег `vX.Y.Z` сам заливает каналы `linux`, `linux-deb`, `windows`, `mac` (arm64) и
+  `mac-intel` (x64) на itch в конце релиза. В каналы macOS идёт `.zip` с `.app`, `.dmg`
+  остаётся только в GitHub-релизе.
 - Перезалить опубликованный релиз: Actions → «Publish to itch» → Run workflow, в поле `tag` — тег релиза.
+  Если в релизе нет macOS-файлов (версии ≤ 0.2.5), каналы `mac` и `mac-intel` пропускаются.
