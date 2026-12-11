@@ -32,6 +32,16 @@
    размеры, `codesign -dv` вывод из лога, список файлов внутри `.app/Contents/Resources`.
    После проверки удалить ветку из origin.
 
+## Заметки из MAC01 (в main)
+- `packagedCli` darwin ждёт обёртку в `Siqraft.app/Contents/Resources/bin/siqraft` (`/bin/sh`), которая
+  ищет `../MacOS/Siqraft` и `app.asar/…` относительно себя. Создать `apps/desktop/build/mac/siqraft`
+  (по образцу `build/linux/siqraft`, `ELECTRON_RUN_AS_NODE`), подключить в `mac.extraResources` вместе с
+  `build/opencode/darwin-${arch}/opencode` → `opencode/opencode`; smoke должен проверить, что
+  `Contents/Resources/bin/siqraft --version` работает из собранного `.app`.
+- `fetch-opencode.mjs --arch <x64|arm64>` уже есть — для x64-сборки на arm-раннере или наоборот.
+- Встроенный `opencode` — чужой Mach-O; после ad-hoc подписи `.app` проверить, что он запускается
+  (`opencode --version` из Resources).
+
 ## Приёмка
 - ci.yml на ветке зелёный на всех ОС (id run'а в отчёте); smoke-логи macOS arm64 и x64 в `Artifacts/MAC02/`.
 - `make fmt-check`, `VITEST_MAX_WORKERS=4 make check`, `npm run dist:linux` локально — как раньше.
@@ -39,5 +49,5 @@
 
 ## Ограничения
 - Scope: `apps/desktop/electron-builder.yml`, `apps/desktop/scripts/**`, `apps/desktop/package.json`,
-  корневой `package.json`, `scripts/mac-smoke.sh`, `.github/workflows/ci.yml`.
+  корневой `package.json`, `scripts/mac-smoke.sh`, `.github/workflows/ci.yml`, `apps/desktop/build/mac/**`.
 - Хост: `VITEST_MAX_WORKERS=4`; не трогать процессы и данные владельца.
