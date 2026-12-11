@@ -24,6 +24,7 @@ import {
   shouldRestartOnX11Platform,
   writeGraphicsState,
 } from './graphics.js';
+import { activateAction, openFileAction, shouldQuitOnWindowAllClosed } from './lifecycle.js';
 import { buildMenuTemplate, menuLabels, type DesktopMenuCommand } from './menu.js';
 import { isAllowedNavigation, isExternalBrowserUrl } from './navigation.js';
 import { opencodeBinaryPath, packagedCli, windowIconPath } from './packaging.js';
@@ -72,6 +73,9 @@ let closeConfirmed = false;
 let saveBeforeClose = false;
 let prompting = false;
 let windowShown = false;
+let quitRequested = false;
+let quitShutdownStarted = false;
+let creatingWindow = false;
 let shutdownPromise: Promise<void> | null = null;
 let closeFlush: Promise<boolean> | null = null;
 const pendingOpenPaths: string[] = [];
@@ -147,25 +151,52 @@ if (!hasSingleInstanceLock) {
     }
   });
 
+  // macOS: Finder/Dock deliver `.siq` files through this event instead of
+  // argv. It can fire before `ready` and before the window exists, so
+  // `openFileInWindow` queues the path until the renderer is ready.
+  app.on('open-file', (event, path) => {
+    event.preventDefault();
+    openFileInWindow(path);
+  });
+
   app.on('window-all-closed', () => {
+    // macOS keeps the process (and its server) alive after the last window
+    // closes; Cmd+Q reaches this path with `quitRequested` set.
+    if (!shouldQuitOnWindowAllClosed({ platform: process.platform, quitRequested })) {
+      return;
+    }
     void closeServer().finally(() => {
       app.quit();
     });
   });
 
-  app.on('before-quit', () => {
-    // X21 safety net: the close handler already awaits this flush; quitting by
-    // another route still starts writing the last operations right away.
-    void server?.flush().catch((error: unknown) => {
-      console.error('Could not flush pending document writes:', error);
+  app.on('before-quit', (event) => {
+    quitRequested = true;
+    if (window !== null) {
+      // X21 safety net: the close handler already awaits this flush; quitting
+      // by another route still starts writing the last operations right away.
+      void server?.flush().catch((error: unknown) => {
+        console.error('Could not flush pending document writes:', error);
+      });
+      return;
+    }
+    if (quitShutdownStarted) {
+      // The server is closed; let this quit proceed.
+      return;
+    }
+    // `window-all-closed` does not fire for a quit without windows (macOS can
+    // stay alive after the last window), so await the server flush/close here
+    // before the process exits.
+    event.preventDefault();
+    quitShutdownStarted = true;
+    void closeServer().finally(() => {
+      app.quit();
     });
   });
 
   app.on('activate', () => {
-    if (window === null && server !== null) {
-      void createWindow(server.url).then((created) => {
-        window = created;
-      });
+    if (activateAction({ hasWindow: window !== null, hasServer: server !== null }) === 'create') {
+      showWindow();
     }
   });
 
@@ -215,7 +246,7 @@ function restartOnX11(): void {
 async function start(): Promise<void> {
   registerIpc();
   Menu.setApplicationMenu(
-    Menu.buildFromTemplate(buildMenuTemplate(app.getLocale(), sendMenuCommand)),
+    Menu.buildFromTemplate(buildMenuTemplate(app.getLocale(), sendMenuCommand, process.platform)),
   );
   const dataDir = defaultDataDir();
   // `start()` runs from `app.whenReady()`: `safeStorage` reports its Linux
@@ -478,6 +509,7 @@ function registerIpc(): void {
       return;
     }
     saveBeforeClose = false;
+    quitRequested = false;
   });
 
   ipcMain.handle(IPC.aboutInfo, () => aboutInfo());
@@ -550,7 +582,11 @@ async function promptUnsaved(target: BrowserWindow): Promise<void> {
     if (result.response === 1) {
       closeConfirmed = true;
       target.close();
+      return;
     }
+    // Cancel aborts the close; on macOS it also aborts a Cmd+Q, so a later
+    // window close must not quit the app.
+    quitRequested = false;
   } finally {
     prompting = false;
   }
@@ -562,14 +598,44 @@ function sendMenuCommand(command: DesktopMenuCommand): void {
 
 function openFileInWindow(path: string): void {
   const current = window;
-  if (current === null) {
+  const action = openFileAction({
+    ready: app.isReady(),
+    hasWindow: current !== null,
+    loadingMainFrame: current?.webContents.isLoadingMainFrame() ?? false,
+    hasServer: server !== null,
+  });
+  if (action === 'createWindow') {
+    // Queue before creating: the new window flushes the pending paths once its
+    // main frame finished loading.
+    pendingOpenPaths.push(path);
+    showWindow();
     return;
   }
-  if (current.webContents.isLoadingMainFrame()) {
+  if (action === 'queue' || current === null) {
     pendingOpenPaths.push(path);
     return;
   }
   current.webContents.send(IPC.openFile, path);
+}
+
+/**
+ * Recreates the window after the last one was closed (macOS `activate`, or a
+ * Finder file open while the app is alive without windows). One creation at a
+ * time so a burst of `open-file` events does not spawn several windows.
+ */
+function showWindow(): void {
+  const running = server;
+  if (running === null || window !== null || creatingWindow) {
+    return;
+  }
+  creatingWindow = true;
+  void createWindow(running.url)
+    .then((created) => {
+      window = created;
+    })
+    .finally(() => {
+      creatingWindow = false;
+    });
 }
 
 function flushPendingPaths(): void {

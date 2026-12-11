@@ -91,6 +91,11 @@ function windowsCommandShell(env: NodeJS.ProcessEnv): string {
  * `/bin/sh` and no prefix arguments are needed. Windows ships `siqraft.cmd`,
  * which the command shell (`ComSpec`, falling back to `cmd.exe`) runs only
  * after `/c`.
+ *
+ * macOS keeps the same POSIX wrapper at `<app>.app/Contents/Resources/bin/siqraft`
+ * and runs it through `/bin/sh`; `process.resourcesPath` already points at
+ * `<app>.app/Contents/Resources`, so the wrapper resolves its siblings
+ * `app.asar/…` and `../MacOS/Siqraft` (the Electron binary) relative to itself.
  */
 export function packagedCli(
   resourcesPath: string,
@@ -102,6 +107,13 @@ export function packagedCli(
       cliMain: join(resourcesPath, 'bin', 'siqraft.cmd'),
       nodeCommand: windowsCommandShell(env),
       cliArgs: ['/c'],
+    };
+  }
+  if (platform === 'darwin') {
+    return {
+      cliMain: join(resourcesPath, 'bin', 'siqraft'),
+      nodeCommand: '/bin/sh',
+      cliArgs: [],
     };
   }
   return {

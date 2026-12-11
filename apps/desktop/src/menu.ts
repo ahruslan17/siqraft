@@ -114,14 +114,23 @@ export function menuLabels(locale: string): MenuLabels {
 /**
  * Application menu. File, document undo/redo and Help → About are sent to the
  * renderer; the remaining entries are standard Electron roles.
+ *
+ * macOS gets the conventional application menu first (`role: 'appMenu'` fills
+ * About/Hide/Quit and localizes them). The Edit menu is the same on every
+ * platform: document undo/redo stay renderer commands with their accelerators,
+ * while cut/copy/paste/delete/selectAll use native roles so text fields keep
+ * the system editing shortcuts.
  */
 export function buildMenuTemplate(
   locale: string,
   send: (command: DesktopMenuCommand) => void,
+  platform: NodeJS.Platform = process.platform,
 ): MenuItemConstructorOptions[] {
   const labels = menuLabels(locale);
+  const isMac = platform === 'darwin';
 
   return [
+    ...(isMac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
     {
       label: labels.file,
       submenu: [

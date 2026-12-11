@@ -12,6 +12,11 @@
  * Both digests are checked on every run: a tampered or stale cache entry fails
  * the build instead of silently shipping a different binary. The vendor file is
  * copied byte for byte, so the Windows Authenticode signature stays valid.
+ *
+ * `--arch <x64|arm64>` (default: `process.arch`) selects the pinned
+ * architecture. The macOS packages strip the architecture from the release
+ * asset name (`opencode-darwin-<arch>.zip`), and MAC02 may need to stage the
+ * other architecture when a runner builds both bundles.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -38,6 +43,33 @@ const APP_ROOT = resolve(HERE, '..');
 const LOCK_FILE = join(APP_ROOT, 'opencode.lock.json');
 const DEFAULT_CACHE_ROOT = join(homedir(), '.cache', 'siqraft', 'opencode');
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+const ARCHES = new Set(['x64', 'arm64']);
+
+/**
+ * `--arch <x64|arm64>` or `--arch=<x64|arm64>`; defaults to the host
+ * architecture. Only the pinned architectures are accepted, so a typo fails
+ * loudly instead of looking for a lock entry that will never exist.
+ */
+function parseArch(argv) {
+  let arch = process.arch;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    if (argument === '--arch') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw new Error('--arch requires a value (x64 or arm64)');
+      }
+      arch = value;
+      index += 1;
+    } else if (argument.startsWith('--arch=')) {
+      arch = argument.slice('--arch='.length);
+    }
+  }
+  if (!ARCHES.has(arch)) {
+    throw new Error(`unsupported --arch "${arch}"; expected x64 or arm64`);
+  }
+  return arch;
+}
 
 function sha256(path) {
   return new Promise((resolveHash, reject) => {
@@ -119,7 +151,7 @@ function extract(archive, destination) {
 
 async function main() {
   const lock = JSON.parse(readFileSync(LOCK_FILE, 'utf8'));
-  const platformKey = `${process.platform}-${process.arch}`;
+  const platformKey = `${process.platform}-${parseArch(process.argv.slice(2))}`;
   const entry = lock.platforms?.[platformKey];
   if (entry === undefined) {
     throw new Error(

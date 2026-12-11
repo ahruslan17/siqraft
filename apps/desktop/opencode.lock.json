@@ -13,6 +13,18 @@
       "archiveSha256": "a7419f73dc9c4ec0f12ab13573d13d425346a9ea04dcb6abadda99d9eaf2bfad",
       "binary": "opencode.exe",
       "binarySha256": "2359c8c132539db61f2c33d3d72a0d9310f1e12b8e9d36afc8bb46a923a56f47"
+    },
+    "darwin-arm64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-darwin-arm64.zip",
+      "archiveSha256": "95a6c89aa5e6a73ba96ce74ac991c2a9069e15dee55b06abc3ef0b8c8bcc952e",
+      "binary": "opencode",
+      "binarySha256": "d70e06a81dd8649f8b7fec89a3064d1f4690b05f356b10df7f0beec3ce6a250f"
+    },
+    "darwin-x64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-darwin-x64.zip",
+      "archiveSha256": "ecf2329ac511fa2f70931035a0e978c599d0c5691bcc6151275af1899c727129",
+      "binary": "opencode",
+      "binarySha256": "997009516d1e4c6c8b3a3900ad8b4d912e6f46e80a258c6a34a64db7d43ab619"
     }
   }
 }
