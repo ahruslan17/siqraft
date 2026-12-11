@@ -6,7 +6,7 @@ import { AboutDialog } from './about/AboutDialog.js';
 import { createBackend } from './backend/index.js';
 import type { UiBackend } from './backend/types.js';
 import { ChatStore } from './chat/chat-store.js';
-import { AppHeader } from './components/AppHeader.js';
+import { AppHeader, type PreviewStart } from './components/AppHeader.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import { EmptyState } from './components/EmptyState.js';
 import { Icon } from './components/Icon.js';
@@ -21,6 +21,7 @@ import { ValidationPanel } from './issues/ValidationPanel.js';
 import { connectDesktop, fileNameOf, getDesktopApi } from './lib/desktop.js';
 import { addRecent, listRecent, type RecentPack } from './lib/recent.js';
 import { MediaPanel } from './media/MediaPanel.js';
+import { PreviewOverlay } from './preview/PreviewOverlay.js';
 import { SaveDialogs } from './save/SaveDialogs.js';
 import { useSaveFlow } from './save/useSaveFlow.js';
 import { SettingsDialog } from './settings/SettingsDialog.js';
@@ -41,6 +42,7 @@ export function App() {
   const [checkOpen, setCheckOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [previewStart, setPreviewStart] = useState<PreviewStart | null>(null);
   const [view, setView] = useState<'editor' | 'media'>('editor');
   const [recents, setRecents] = useState<readonly RecentPack[]>(listRecent);
   const state = useDocState();
@@ -223,6 +225,7 @@ export function App() {
           onRedo={redo}
           onToggleHistory={toggleHistory}
           onValidate={handleValidate}
+          onPreview={setPreviewStart}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
           mediaActive={view === 'media'}
           onMedia={toggleMedia}
@@ -344,6 +347,20 @@ export function App() {
         />
         <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       </div>
+
+      {previewStart !== null && state.snapshot !== null ? (
+        <PreviewOverlay
+          pkg={state.snapshot}
+          startNodeId={
+            previewStart === 'node'
+              ? state.selectedId === null
+                ? undefined
+                : state.selectedId
+              : undefined
+          }
+          onClose={() => setPreviewStart(null)}
+        />
+      ) : null}
     </div>
   );
 }
