@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, rm } from 'node:fs/promises';
+import { chmod, rm, rmdir } from 'node:fs/promises';
 import { createServer, type Server, type Socket } from 'node:net';
-import { dirname } from 'node:path';
 
 import {
   MEDIA_CATEGORIES,
@@ -42,7 +41,7 @@ import {
 } from '@siqraft/mcp';
 
 import type { DocHandle, DocumentService, HistoryResult } from '../documents/index.js';
-import { bridgeEndpoint } from './endpoint.js';
+import { bridgeEndpoint, prepareEndpointDirectory } from './endpoint.js';
 
 /** One token binding: which agent session owns which document and turn group. */
 interface SessionBinding {
@@ -54,7 +53,11 @@ interface SessionBinding {
 }
 
 export interface AgentBridgeOptions {
-  /** Application data directory; the socket lives in `<dataDir>/run`. */
+  /**
+   * Application data directory; the socket lives in `<dataDir>/run`, or in a
+   * short fallback under the system temp directory when that path is too long
+   * for the OS `sun_path` limit.
+   */
   readonly dataDir: string;
   readonly documents: DocumentService;
 }
@@ -81,6 +84,22 @@ function errorBody(error: unknown): BridgeErrorBody {
   }
 
   return { code: 'internal', message: String(error) };
+}
+
+/**
+ * Drops the shared fallback directory once its socket is gone. Another bridge
+ * of the same user may still keep a socket there, and a missing directory is
+ * fine, so both outcomes are expected; anything else is worth a log line.
+ */
+async function removeSharedSocketDirectory(dir: string): Promise<void> {
+  try {
+    await rmdir(dir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOTEMPTY' && code !== 'ENOENT') {
+      console.error(`Could not remove the bridge socket directory ${dir}:`, error);
+    }
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -199,6 +218,7 @@ export class AgentBridge {
   private server: Server | undefined;
   private endpointValue: string | undefined;
   private endpointNamedPipe = false;
+  private endpointDir: string | undefined;
   private confirm: BridgeConfirm | undefined;
 
   constructor(options: AgentBridgeOptions) {
@@ -222,9 +242,7 @@ export class AgentBridge {
     }
 
     const endpoint = bridgeEndpoint(this.dataDir);
-    if (!endpoint.namedPipe) {
-      await mkdir(dirname(endpoint.path), { recursive: true });
-    }
+    await prepareEndpointDirectory(endpoint);
 
     const server = createServer((socket) => {
       this.accept(socket);
@@ -250,6 +268,7 @@ export class AgentBridge {
     this.server = server;
     this.endpointValue = endpoint.path;
     this.endpointNamedPipe = endpoint.namedPipe;
+    this.endpointDir = endpoint.sharedDir === true ? endpoint.dir : undefined;
     return endpoint.path;
   }
 
@@ -274,8 +293,13 @@ export class AgentBridge {
     this.endpointValue = undefined;
     const namedPipe = this.endpointNamedPipe;
     this.endpointNamedPipe = false;
+    const endpointDir = this.endpointDir;
+    this.endpointDir = undefined;
     if (endpoint !== undefined && !namedPipe) {
       await rm(endpoint, { force: true });
+    }
+    if (endpointDir !== undefined) {
+      await removeSharedSocketDirectory(endpointDir);
     }
     this.bindings.clear();
   }
