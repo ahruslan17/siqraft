@@ -14,9 +14,10 @@
  * copied byte for byte, so the Windows Authenticode signature stays valid.
  *
  * `--arch <x64|arm64>` (default: `process.arch`) selects the pinned
- * architecture. The macOS packages strip the architecture from the release
- * asset name (`opencode-darwin-<arch>.zip`), and MAC02 may need to stage the
- * other architecture when a runner builds both bundles.
+ * architecture, and `--platform <darwin|linux|win32>` (default:
+ * `process.platform`) selects the OS. The macOS packages strip the
+ * architecture from the release asset name (`opencode-darwin-<arch>.zip`), and
+ * MAC02 stages the other architecture when a runner builds both bundles.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -44,6 +45,7 @@ const LOCK_FILE = join(APP_ROOT, 'opencode.lock.json');
 const DEFAULT_CACHE_ROOT = join(homedir(), '.cache', 'siqraft', 'opencode');
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 const ARCHES = new Set(['x64', 'arm64']);
+const PLATFORMS = new Set(['darwin', 'linux', 'win32']);
 
 /**
  * `--arch <x64|arm64>` or `--arch=<x64|arm64>`; defaults to the host
@@ -69,6 +71,32 @@ function parseArch(argv) {
     throw new Error(`unsupported --arch "${arch}"; expected x64 or arm64`);
   }
   return arch;
+}
+
+/**
+ * `--platform <darwin|linux|win32>` or `--platform=<…>`; defaults to the host
+ * platform. `scripts/dist.mjs --mac` passes `darwin` explicitly, which also
+ * lets a Linux checkout validate the macOS staging layout.
+ */
+function parsePlatform(argv) {
+  let platform = process.platform;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    if (argument === '--platform') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw new Error('--platform requires a value (darwin, linux or win32)');
+      }
+      platform = value;
+      index += 1;
+    } else if (argument.startsWith('--platform=')) {
+      platform = argument.slice('--platform='.length);
+    }
+  }
+  if (!PLATFORMS.has(platform)) {
+    throw new Error(`unsupported --platform "${platform}"; expected darwin, linux or win32`);
+  }
+  return platform;
 }
 
 function sha256(path) {
@@ -151,7 +179,7 @@ function extract(archive, destination) {
 
 async function main() {
   const lock = JSON.parse(readFileSync(LOCK_FILE, 'utf8'));
-  const platformKey = `${process.platform}-${parseArch(process.argv.slice(2))}`;
+  const platformKey = `${parsePlatform(process.argv.slice(2))}-${parseArch(process.argv.slice(2))}`;
   const entry = lock.platforms?.[platformKey];
   if (entry === undefined) {
     throw new Error(
