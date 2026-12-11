@@ -6,7 +6,7 @@ import { capture } from './test-utils/artifacts.js';
 /**
  * PV03: the preview shell over the mounted editor. The package opens from a
  * question tree node, the layer walks scene and step frames with the keyboard
- * and Esc returns to the same selected node. Screens are stubs until PV04–PV06;
+ * and Esc returns to the same selected node. Later PV tickets fill in the screens;
  * review shots are written only with `SIQRAFT_SHOTS=1` (X06).
  */
 

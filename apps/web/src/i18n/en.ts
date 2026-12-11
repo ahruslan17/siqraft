@@ -558,9 +558,26 @@ export const en: Record<MessageKey, string> = {
   previewAnswerNextNote: 'answer screen · then answer content',
   previewAnswerKeepsNote: 'the answer text stays on screen',
   previewHost: 'Showman',
-  previewMediaPlaceholder: 'arrives in PV06',
+
+  // Preview (PV06): media through media.get, playback and placeholders.
+  previewMediaMissing: 'File missing',
+  previewMediaFailed: 'Could not open the file',
+  previewMediaLoading: 'Loading…',
+  previewMediaPlay: 'Play',
+  previewMediaPause: 'Pause',
+  previewMediaPlaying: 'Playing',
+  previewMediaStopped: 'Stopped',
+  previewMediaExternal: 'external link',
+  previewMediaOpenLink: 'open',
+  previewMediaHtmlNotice: 'HTML is not played in the preview',
+  previewMediaImageNote: 'image fitted whole · proportions kept',
+  previewMediaAudioNote: 'sound starts by button or key',
+  previewMediaVideoNote: 'video starts by button or key',
   previewBackgroundLabel: 'Background',
-  previewBackgroundNote: 'background items arrive in PV06',
+  previewBackgroundPlaying: 'Background playing',
+  previewBackgroundBlocked: 'press to start',
+  previewBackgroundStart: 'Play background',
+
   previewSpecialBadge: 'Special question · {type}',
   previewSpecialInGame: 'In the game:',
   previewSpecialNote:

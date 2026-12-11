@@ -206,25 +206,22 @@ test('replic text becomes a host caption, not stage text', async ({ page }) => {
   await expect(hostLines).toContainText('Ведущий напоминает');
 });
 
-test('media and background items stay placeholders for PV06', async ({ page }) => {
+test('media and background items are rendered as media, not stubs', async ({ page }) => {
   await prepare(page);
   await openPackage(page);
 
   await openQuestion(page, 'r1.t3.q3');
-  const media = page.locator('[data-testid="preview-media-placeholder"]');
-  await expect(media).toHaveCount(1);
-  await expect(media).toHaveAttribute('data-media-type', 'image');
-  await expect(media).toContainText('map.png');
-  await expect(media).toContainText('PV06');
+  const media = page.getByTestId('preview-media-image');
+  await expect(media).toBeVisible();
+  await expect(page.getByTestId('preview-media-tag')).toContainText('map.png');
 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('preview-overlay')).toBeHidden();
 
   await openQuestion(page, 'r1.t3.q4');
-  const background = page.getByTestId('preview-background-note');
+  const background = page.getByTestId('preview-background-audio');
   await expect(background).toBeVisible();
   await expect(background).toContainText('theme.mp3');
-  await expect(background).toContainText('PV06');
 });
 
 test('special question badge shows the localized type and in-game description', async ({
