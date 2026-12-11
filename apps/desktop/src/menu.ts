@@ -114,14 +114,60 @@ export function menuLabels(locale: string): MenuLabels {
 /**
  * Application menu. File, document undo/redo and Help → About are sent to the
  * renderer; the remaining entries are standard Electron roles.
+ *
+ * macOS gets the conventional application menu first (`role: 'appMenu'` fills
+ * About/Hide/Quit and localizes them). Its Edit menu uses native roles for
+ * undo/redo, because a custom accelerator would keep Cmd+Z away from the
+ * focused input field. Linux and Windows keep the renderer-driven undo/redo.
  */
 export function buildMenuTemplate(
   locale: string,
   send: (command: DesktopMenuCommand) => void,
+  platform: NodeJS.Platform = process.platform,
 ): MenuItemConstructorOptions[] {
   const labels = menuLabels(locale);
+  const isMac = platform === 'darwin';
+
+  const editMenu: MenuItemConstructorOptions = isMac
+    ? {
+        label: labels.edit,
+        submenu: [
+          { label: labels.editUndo, role: 'undo' },
+          { label: labels.editRedo, role: 'redo' },
+          { type: 'separator' },
+          { label: labels.editCut, role: 'cut' },
+          { label: labels.editCopy, role: 'copy' },
+          { label: labels.editPaste, role: 'paste' },
+          { label: labels.editDelete, role: 'delete' },
+          { type: 'separator' },
+          { label: labels.editSelectAll, role: 'selectAll' },
+        ],
+      }
+    : {
+        label: labels.edit,
+        submenu: [
+          {
+            label: labels.editUndo,
+            accelerator: 'CmdOrCtrl+Z',
+            click: () => send('edit.undo'),
+          },
+          {
+            label: labels.editRedo,
+            accelerator: 'CmdOrCtrl+Shift+Z',
+            click: () => send('edit.redo'),
+          },
+          { type: 'separator' },
+          { label: labels.editCut, role: 'cut' },
+          { label: labels.editCopy, role: 'copy' },
+          { label: labels.editPaste, role: 'paste' },
+          { label: labels.editDelete, role: 'delete' },
+          { type: 'separator' },
+          { label: labels.editSelectAll, role: 'selectAll' },
+        ],
+      };
 
   return [
+    ...(isMac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
     {
       label: labels.file,
       submenu: [
@@ -150,28 +196,7 @@ export function buildMenuTemplate(
         { label: labels.fileExit, role: 'quit' },
       ],
     },
-    {
-      label: labels.edit,
-      submenu: [
-        {
-          label: labels.editUndo,
-          accelerator: 'CmdOrCtrl+Z',
-          click: () => send('edit.undo'),
-        },
-        {
-          label: labels.editRedo,
-          accelerator: 'CmdOrCtrl+Shift+Z',
-          click: () => send('edit.redo'),
-        },
-        { type: 'separator' },
-        { label: labels.editCut, role: 'cut' },
-        { label: labels.editCopy, role: 'copy' },
-        { label: labels.editPaste, role: 'paste' },
-        { label: labels.editDelete, role: 'delete' },
-        { type: 'separator' },
-        { label: labels.editSelectAll, role: 'selectAll' },
-      ],
-    },
+    editMenu,
     {
       label: labels.view,
       submenu: [

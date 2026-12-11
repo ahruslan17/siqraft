@@ -15,8 +15,12 @@ describe('packagedCli', () => {
     });
   });
 
-  it('uses a POSIX shell on macOS AppImages and other POSIX systems', () => {
-    expect(packagedCli('/tmp/.mount/resources', 'darwin')?.nodeCommand).toBe('/bin/sh');
+  it('points AgentManager at the wrapper inside the macOS app bundle', () => {
+    expect(packagedCli('/Applications/Siqraft.app/Contents/Resources', 'darwin')).toEqual({
+      cliMain: join('/Applications/Siqraft.app/Contents/Resources', 'bin', 'siqraft'),
+      nodeCommand: '/bin/sh',
+      cliArgs: [],
+    });
   });
 
   it('runs the Windows .cmd shim through the command shell named by ComSpec', () => {
@@ -76,6 +80,29 @@ describe('opencodeBinaryPath', () => {
         appRoot: '/repo/apps/desktop',
       }),
     ).toBe(join('/repo/apps/desktop', 'build', 'opencode', 'linux-x64', 'opencode'));
+  });
+
+  it('uses the darwin architecture in the staging directory', () => {
+    expect(
+      opencodeBinaryPath({
+        resourcesPath: '/unused',
+        platform: 'darwin',
+        arch: 'arm64',
+        isPackaged: false,
+        appRoot: '/repo/apps/desktop',
+      }),
+    ).toBe(join('/repo/apps/desktop', 'build', 'opencode', 'darwin-arm64', 'opencode'));
+  });
+
+  it('points at the extraResource on packaged macOS', () => {
+    expect(
+      opencodeBinaryPath({
+        resourcesPath: '/Applications/Siqraft.app/Contents/Resources',
+        platform: 'darwin',
+        arch: 'arm64',
+        isPackaged: true,
+      }),
+    ).toBe(join('/Applications/Siqraft.app/Contents/Resources', 'opencode', 'opencode'));
   });
 
   it('defaults the dev app root to the directory above the compiled module', () => {
