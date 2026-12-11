@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useReducer, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties, Dispatch } from 'react';
 import { buildPreviewScenes } from '@siqraft/core';
-import type { ContentItem, PreviewScene } from '@siqraft/core';
+import type { ContentItem, Issue, PreviewScene } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
 
 import type { UiBackend } from '../backend/types.js';
@@ -18,6 +26,7 @@ import {
 } from './content.js';
 import { BackgroundMedia, ContentMedia } from './ContentMedia.js';
 import { FitText } from './FitText.js';
+import { isClamped } from './fit.js';
 import styles from './PreviewOverlay.module.css';
 import {
   counterPosition,
@@ -27,14 +36,23 @@ import {
   type PreviewFrame,
   type PreviewNavigationAction,
 } from './navigation.js';
+import { WarningsPanel } from './WarningsPanel.js';
+import { previewNodeIssues, previewSceneWarnings } from './warnings.js';
+
+/** Callback for the PV07 text-overflow check, fed by `FitText`. */
+export type OverflowReporter = (key: string, overflow: boolean) => void;
 
 export interface PreviewOverlayProps {
   readonly pkg: PackageJson;
   /** Backend and document id used to load the package logo through `media.get`. */
   readonly backend: UiBackend;
   readonly docId: string;
+  /** Last `doc.issues` snapshot; the warnings panel shows those of the node. */
+  readonly issues: readonly Issue[];
   /** Tree node the preview starts from; omitted starts from the package screen. */
   readonly startNodeId?: string | undefined;
+  /** PV07: closes the preview and selects the warning's node in the editor. */
+  readonly onGoToNode: (nodeId: string) => void;
   readonly onClose: () => void;
 }
 
@@ -526,18 +544,66 @@ function QuestionCaption({ theme, price }: { readonly theme: string; readonly pr
   );
 }
 
+/**
+ * PV07: the text+image layout clamps the question heading to two lines. The
+ * ellipsis silently hides part of the question, so the same overflow warning
+ * as `FitText` is reported when `scrollHeight` exceeds the visible box.
+ */
+function ClampedHeading({
+  text,
+  reportOverflow,
+}: {
+  readonly text: string;
+  readonly reportOverflow: OverflowReporter;
+}) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const reportedRef = useRef(false);
+  const overflowRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (node === null) {
+      return;
+    }
+
+    const measure = (): void => {
+      const overflow = isClamped(node.scrollHeight, node.clientHeight);
+      if (!reportedRef.current || overflowRef.current !== overflow) {
+        reportedRef.current = true;
+        overflowRef.current = overflow;
+        reportOverflow('question-heading', overflow);
+      }
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, [text, reportOverflow]);
+
+  return (
+    <h2 ref={ref} className={styles.qName} data-testid="preview-stage-heading">
+      {text}
+    </h2>
+  );
+}
+
 function StageBody({
   groups,
   emptyText,
   backend,
   docId,
   stepKey,
+  reportOverflow,
 }: {
   readonly groups: ContentGroups;
   readonly emptyText: string;
   readonly backend: UiBackend;
   readonly docId: string;
   readonly stepKey: string;
+  readonly reportOverflow: OverflowReporter;
 }) {
   const stageItems = groups.media.filter(isStageMedia);
   const cardItems = groups.media.filter((item) => !isStageMedia(item));
@@ -547,9 +613,7 @@ function StageBody({
       {stageItems.length > 0 ? (
         <>
           {groups.stageText === '' ? null : (
-            <h2 className={styles.qName} data-testid="preview-stage-heading">
-              {groups.stageText}
-            </h2>
+            <ClampedHeading text={groups.stageText} reportOverflow={reportOverflow} />
           )}
           <div className={styles.qMediaArea} data-testid="preview-stage-media">
             {stageItems.map((item, index) => (
@@ -568,7 +632,14 @@ function StageBody({
           {groups.stageText === '' ? (
             <div className={styles.qEmpty}>{emptyText}</div>
           ) : (
-            <FitText text={groups.stageText} maxFontSize={64} testId="preview-stage-text" />
+            <FitText
+              text={groups.stageText}
+              maxFontSize={64}
+              testId="preview-stage-text"
+              onOverflow={(overflow) => {
+                reportOverflow('question-stage', overflow);
+              }}
+            />
           )}
         </div>
       )}
@@ -631,11 +702,13 @@ function QuestionScreen({
   frame,
   backend,
   docId,
+  reportOverflow,
 }: {
   readonly pkg: PackageJson;
   readonly frame: PreviewFrame;
   readonly backend: UiBackend;
   readonly docId: string;
+  readonly reportOverflow: OverflowReporter;
 }) {
   const { t } = useT();
   const scene = frame.scene;
@@ -674,6 +747,7 @@ function QuestionScreen({
         backend={backend}
         docId={docId}
         stepKey={stepKey}
+        reportOverflow={reportOverflow}
       />
       <div className={styles.qFoot} data-testid="preview-question-foot">
         <span className={styles.qFootLeft}>
@@ -693,11 +767,13 @@ function AnswerScreen({
   frame,
   backend,
   docId,
+  reportOverflow,
 }: {
   readonly pkg: PackageJson;
   readonly frame: PreviewFrame;
   readonly backend: UiBackend;
   readonly docId: string;
+  readonly reportOverflow: OverflowReporter;
 }) {
   const { t } = useT();
   const scene = frame.scene;
@@ -744,6 +820,9 @@ function AnswerScreen({
                 : styles.answerTextFit
             }
             testId="preview-answer-text"
+            onOverflow={(overflow) => {
+              reportOverflow('answer-text', overflow);
+            }}
           />
         )}
         {hasExtras ? (
@@ -759,6 +838,9 @@ function AnswerScreen({
                 maxFontSize={38}
                 className={hasVisual ? styles.answerExtraTextCompact : styles.answerExtraText}
                 testId="preview-answer-content-text"
+                onOverflow={(overflow) => {
+                  reportOverflow('answer-extra-text', overflow);
+                }}
               />
             )}
             {visualMedia.length > 0 ? (
@@ -805,12 +887,14 @@ function SceneBody({
   backend,
   docId,
   dispatch,
+  reportOverflow,
 }: {
   readonly pkg: PackageJson;
   readonly frame: PreviewFrame;
   readonly backend: UiBackend;
   readonly docId: string;
   readonly dispatch: Dispatch<PreviewNavigationAction>;
+  readonly reportOverflow: OverflowReporter;
 }) {
   const scene = frame.scene;
 
@@ -826,9 +910,25 @@ function SceneBody({
     case 'final':
       return <FinalScreen pkg={pkg} scene={scene} />;
     case 'question':
-      return <QuestionScreen pkg={pkg} frame={frame} backend={backend} docId={docId} />;
+      return (
+        <QuestionScreen
+          pkg={pkg}
+          frame={frame}
+          backend={backend}
+          docId={docId}
+          reportOverflow={reportOverflow}
+        />
+      );
     case 'answer':
-      return <AnswerScreen pkg={pkg} frame={frame} backend={backend} docId={docId} />;
+      return (
+        <AnswerScreen
+          pkg={pkg}
+          frame={frame}
+          backend={backend}
+          docId={docId}
+          reportOverflow={reportOverflow}
+        />
+      );
   }
 }
 
@@ -863,7 +963,15 @@ function sceneAttributes(scene: PreviewScene): Record<string, string> {
  * question and answer text with placement and auto-fit, and PV06 plays media
  * through `media.get`: images/video on the stage, sound/HTML as cards.
  */
-export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: PreviewOverlayProps) {
+export function PreviewOverlay({
+  pkg,
+  backend,
+  docId,
+  issues,
+  startNodeId,
+  onGoToNode,
+  onClose,
+}: PreviewOverlayProps) {
   const { t } = useT();
   const scenes = useMemo(
     () => buildPreviewScenes(pkg, startNodeId === undefined ? {} : { startNodeId }),
@@ -873,6 +981,41 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
   const rootRef = useRef<HTMLDivElement>(null);
   const frame = currentFrame(nav);
   const position = counterPosition(nav);
+
+  const [warningsOpen, setWarningsOpen] = useState(false);
+  const frameKey =
+    frame === null ? 'none' : `${String(frame.sceneIndex)}:${String(frame.stepIndex)}`;
+  const frameKeyRef = useRef(frameKey);
+  frameKeyRef.current = frameKey;
+  // The check is per frame: `FitText` reports for the frame it is mounted in,
+  // and a report from a previous frame never keeps a warning.
+  const [overflowState, setOverflowState] = useState<{
+    readonly frame: string;
+    readonly keys: ReadonlySet<string>;
+  }>(() => ({ frame: frameKey, keys: new Set() }));
+  const reportOverflow = useCallback<OverflowReporter>((key, overflow) => {
+    const frameAtReport = frameKeyRef.current;
+    setOverflowState((current) => {
+      const keys = current.frame === frameAtReport ? new Set(current.keys) : new Set<string>();
+      if (overflow) {
+        keys.add(key);
+      } else {
+        keys.delete(key);
+      }
+      return { frame: frameAtReport, keys };
+    });
+  }, []);
+  const textOverflow = overflowState.frame === frameKey && overflowState.keys.size > 0;
+
+  const sceneWarnings = useMemo(
+    () => (frame === null ? [] : previewSceneWarnings(pkg, frame.scene, { textOverflow })),
+    [pkg, frame, textOverflow],
+  );
+  const nodeIssues = useMemo(
+    () => (frame === null ? [] : previewNodeIssues(pkg, frame.scene, issues, sceneWarnings)),
+    [pkg, frame, issues, sceneWarnings],
+  );
+  const warningCount = sceneWarnings.length + nodeIssues.length;
 
   // The editor stays mounted behind the layer. Move focus into it so keys do
   // not reach an editor field and Space does not scroll the hidden page.
@@ -889,14 +1032,12 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
       if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
-      // A focused media button handles Space itself; advancing the step here
-      // would start the sound and move on at the same time.
+      // A focused button (media play, warning, close) handles Space itself;
+      // advancing the step here would act twice.
       if (
         event.key === ' ' &&
         event.target instanceof HTMLElement &&
-        event.target.closest(
-          '[data-testid="preview-media-play"], [data-testid="preview-background-play"]',
-        ) !== null
+        event.target.closest('button') !== null
       ) {
         return;
       }
@@ -947,6 +1088,25 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
           <span className={styles.packName}>
             {pkg.name.trim() === '' ? t('untitledPack') : pkg.name}
           </span>
+          <button
+            type="button"
+            className={styles.warningsToggle}
+            aria-expanded={warningsOpen}
+            aria-controls="preview-warnings-panel"
+            title={t('previewWarningsToggle')}
+            aria-label={t('previewWarningsToggle')}
+            data-testid="preview-warnings-toggle"
+            data-count={warningCount}
+            data-tone={warningCount === 0 ? 'none' : 'warning'}
+            onClick={() => {
+              setWarningsOpen((open) => !open);
+            }}
+          >
+            <Icon name="alertCircle" size={13} />
+            <span className={styles.warningsBadge} data-testid="preview-warnings-count">
+              {warningCount}
+            </span>
+          </button>
           <span className={styles.esc}>
             <span className={styles.kbd}>Esc</span>
             {t('previewEscHint')}
@@ -964,27 +1124,40 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
       </div>
 
       <div className={styles.inner} data-testid="preview-inner">
-        {frame === null ? (
-          <div className={styles.empty} data-testid="preview-scene" data-kind="empty">
-            {t('previewEmpty')}
-          </div>
-        ) : (
-          <div
-            className={styles.scene}
-            data-testid="preview-scene"
-            data-kind={frame.scene.kind}
-            data-step-index={String(frame.stepIndex)}
-            {...sceneAttributes(frame.scene)}
-          >
-            <SceneBody
-              pkg={pkg}
-              frame={frame}
-              backend={backend}
-              docId={docId}
-              dispatch={dispatch}
-            />
-          </div>
-        )}
+        <div className={styles.stageArea}>
+          {frame === null ? (
+            <div className={styles.empty} data-testid="preview-scene" data-kind="empty">
+              {t('previewEmpty')}
+            </div>
+          ) : (
+            <div
+              className={styles.scene}
+              data-testid="preview-scene"
+              data-kind={frame.scene.kind}
+              data-step-index={String(frame.stepIndex)}
+              {...sceneAttributes(frame.scene)}
+            >
+              <SceneBody
+                pkg={pkg}
+                frame={frame}
+                backend={backend}
+                docId={docId}
+                dispatch={dispatch}
+                reportOverflow={reportOverflow}
+              />
+            </div>
+          )}
+        </div>
+        {warningsOpen ? (
+          <WarningsPanel
+            warnings={sceneWarnings}
+            issues={nodeIssues}
+            onGoToNode={onGoToNode}
+            onClose={() => {
+              setWarningsOpen(false);
+            }}
+          />
+        ) : null}
       </div>
 
       <div className={styles.hints}>

@@ -555,7 +555,7 @@ export const en: Record<MessageKey, string> = {
   previewNoText: 'No question text',
   previewAnswerLabel: 'Correct answer',
   previewNoAnswer: 'No correct answer',
-  previewAnswerNextNote: 'answer screen · then answer content',
+  previewAnswerNextNote: 'answer screen · then answer media',
   previewAnswerKeepsNote: 'the answer text stays on screen',
   previewHost: 'Showman',
 
@@ -602,6 +602,23 @@ export const en: Record<MessageKey, string> = {
     'the answerer plays for themselves: the price is multiplied, but a wrong answer carries no penalty.',
   previewSpecialForAllTitle: 'Question for all',
   previewSpecialForAllDesc: 'all players answer at once; the first correct answer wins.',
+
+  // Preview (PV07): scene warnings and the jump back to the editor.
+  previewWarnings: 'Warnings',
+  previewWarningsToggle: 'Scene warnings',
+  previewWarningsCollapse: 'Collapse warnings',
+  previewWarningsNone: 'No problems found in this scene.',
+  previewWarningsGoToNode: 'Go to node',
+  previewWarnNoRightAnswer: 'There is no correct answer: the game will show an empty answer.',
+  previewWarnMissingMedia:
+    'File "{name}" is missing from the package — the game shows a placeholder.',
+  previewWarnUnsupportedType:
+    'Question type "{type}" is not supported: the game will skip this question.',
+  previewWarnFinalThemeUnplayable:
+    'Final theme "{name}" cannot be played: the name is empty or it has no questions.',
+  previewWarnTextOverflow:
+    'The text does not fit even at the minimum font size — it will look tiny in the game.',
+  previewWarnHtmlContent: 'HTML content is not shown in the preview.',
 
   roundOne: 'round',
   roundFew: 'rounds',
