@@ -1,7 +1,8 @@
-import type { ContentItem, PackageInput, Param, Question, Round } from '../model/types.js';
+import type { ContentItem, PackageInput, Param, Question, Round, Theme } from '../model/types.js';
 import type {
   PreviewAnswerStep,
   PreviewContentStep,
+  PreviewFinalTheme,
   PreviewOptions,
   PreviewQuestionStep,
   PreviewScene,
@@ -37,6 +38,10 @@ const PACKAGE_START: StartLocation = {
  * fresh table before every question so already played cells are empty. A theme
  * start begins at the round table with preceding cells played; a question start
  * opens that question immediately (research §3.1, owner decision).
+ *
+ * Special questions get a badge step before their usual content. The final
+ * round swaps the table for a read-only theme list and then walks the first
+ * question of each playable theme; stakes and theme removal are not simulated.
  */
 export function buildPreviewScenes(
   pkg: PackageInput,
@@ -44,11 +49,6 @@ export function buildPreviewScenes(
 ): readonly PreviewScene[] {
   const start = resolveStart(pkg, options.startNodeId);
   if (start === null) {
-    return [];
-  }
-
-  const startRound = pkg.rounds[start.roundIndex];
-  if (start.kind !== 'package' && (startRound === undefined || isFinalRound(startRound))) {
     return [];
   }
 
@@ -64,71 +64,115 @@ export function buildPreviewScenes(
 
   for (let roundIndex = start.roundIndex; roundIndex < pkg.rounds.length; roundIndex += 1) {
     const round = pkg.rounds[roundIndex];
-    if (round === undefined || isFinalRound(round)) {
-      // PV02 adds the final theme list and its question walk.
+    if (round === undefined) {
       continue;
     }
 
-    const isStartRound = roundIndex === start.roundIndex;
-    const showRoundSplash = !isStartRound || start.kind === 'package' || start.kind === 'round';
-    if (showRoundSplash) {
-      scenes.push({ kind: 'round', roundIndex, name: round.name });
-    }
-
-    const walk = walkQuestions(round);
-    const position = isStartRound ? startPosition(walk, start) : 0;
-    const played = new Set<string>();
-    for (let index = 0; index < position; index += 1) {
-      const item = walk[index];
-      if (item !== undefined) {
-        played.add(item.question.id);
-      }
-    }
-
-    // A question start opens that question immediately. The owner selected it
-    // in the tree, so the board only returns before the following question.
-    const skipInitialTable = isStartRound && start.kind === 'question';
-    if (!skipInitialTable) {
-      scenes.push({ kind: 'table', roundIndex, played: new Set(played) });
-    }
-
-    for (let index = position; index < walk.length; index += 1) {
-      const item = walk[index];
-      if (item === undefined) {
-        continue;
-      }
-
-      // The first table is emitted above; later questions return to the board.
-      if (index > position) {
-        scenes.push({ kind: 'table', roundIndex, played: new Set(played) });
-      }
-
-      scenes.push({
-        kind: 'theme',
-        roundIndex,
-        themeIndex: item.themeIndex,
-        name: item.themeName,
-      });
-      scenes.push({
-        kind: 'question',
-        roundIndex,
-        themeIndex: item.themeIndex,
-        questionIndex: item.questionIndex,
-        steps: questionSteps(item.question),
-      });
-      scenes.push({
-        kind: 'answer',
-        roundIndex,
-        themeIndex: item.themeIndex,
-        questionIndex: item.questionIndex,
-        steps: answerSteps(item.question),
-      });
-
-      played.add(item.question.id);
+    const roundStart = roundIndex === start.roundIndex ? start : null;
+    if (isFinalRound(round)) {
+      walkFinalRound(round, roundIndex, roundStart, scenes);
+    } else {
+      walkRegularRound(round, roundIndex, roundStart, scenes);
     }
   }
 
   return scenes;
+}
+
+function walkRegularRound(
+  round: Round,
+  roundIndex: number,
+  start: StartLocation | null,
+  scenes: PreviewScene[],
+): void {
+  const showRoundSplash = start === null || start.kind === 'package' || start.kind === 'round';
+  if (showRoundSplash) {
+    scenes.push({ kind: 'round', roundIndex, name: round.name });
+  }
+
+  const walk = walkQuestions(round);
+  const position = start === null ? 0 : startPosition(walk, start);
+  const played = new Set<string>();
+  for (let index = 0; index < position; index += 1) {
+    const item = walk[index];
+    if (item !== undefined) {
+      played.add(item.question.id);
+    }
+  }
+
+  // A question start opens that question immediately. The owner selected it
+  // in the tree, so the board only returns before the following question.
+  const skipInitialTable = start !== null && start.kind === 'question';
+  if (!skipInitialTable) {
+    scenes.push({ kind: 'table', roundIndex, played: new Set(played) });
+  }
+
+  for (let index = position; index < walk.length; index += 1) {
+    const item = walk[index];
+    if (item === undefined) {
+      continue;
+    }
+
+    // The first table is emitted above; later questions return to the board.
+    if (index > position) {
+      scenes.push({ kind: 'table', roundIndex, played: new Set(played) });
+    }
+
+    pushQuestionScenes(scenes, roundIndex, item);
+    played.add(item.question.id);
+  }
+}
+
+function walkFinalRound(
+  round: Round,
+  roundIndex: number,
+  start: StartLocation | null,
+  scenes: PreviewScene[],
+): void {
+  const themes = finalThemes(round);
+
+  // The game skips a final round without a single playable theme. A question
+  // start still opens the selected question, since the owner asked for it.
+  if (themes.length === 0 && start?.kind !== 'question') {
+    return;
+  }
+
+  const showRoundSplash = start === null || start.kind === 'package' || start.kind === 'round';
+  if (showRoundSplash) {
+    scenes.push({ kind: 'round', roundIndex, name: round.name });
+  }
+
+  // A question start opens that question immediately, without the theme list.
+  if (start?.kind !== 'question') {
+    scenes.push({ kind: 'final', roundIndex, name: round.name, themes });
+  }
+
+  for (const item of finalWalkQuestions(round, start)) {
+    pushQuestionScenes(scenes, roundIndex, item);
+  }
+}
+
+function pushQuestionScenes(scenes: PreviewScene[], roundIndex: number, item: WalkQuestion): void {
+  scenes.push({
+    kind: 'theme',
+    roundIndex,
+    themeIndex: item.themeIndex,
+    name: item.themeName,
+  });
+  scenes.push({
+    kind: 'question',
+    roundIndex,
+    themeIndex: item.themeIndex,
+    questionIndex: item.questionIndex,
+    steps: questionSteps(item.question),
+  });
+  scenes.push({
+    kind: 'answer',
+    roundIndex,
+    themeIndex: item.themeIndex,
+    questionIndex: item.questionIndex,
+    steps: answerSteps(item.question),
+  });
 }
 
 /** PKG node id, then round, theme and question ids in file order. */
@@ -161,22 +205,13 @@ function isFinalRound(round: Round): boolean {
   return round.type === 'final';
 }
 
-/**
- * PV01 plays the default question type only. Special types have extra steps
- * (stakes, secret answerers, `secretNoQuestion`) and are PV02's job, so they are
- * left out of the walk for now rather than shown with the wrong flow.
- */
-function isRegularQuestion(question: Question): boolean {
-  return question.type === '';
-}
-
 /** Questions that can be selected on the board, in the preview walk order. */
 function walkQuestions(round: Round): readonly WalkQuestion[] {
   const result: WalkQuestion[] = [];
   for (const [themeIndex, theme] of round.themes.entries()) {
     for (const [questionIndex, question] of theme.questions.entries()) {
       // `price === -1` is an empty cell: shown on the board but never played.
-      if (question.price !== -1 && isRegularQuestion(question)) {
+      if (question.price !== -1) {
         result.push({ themeIndex, questionIndex, themeName: theme.name, question });
       }
     }
@@ -198,6 +233,73 @@ function startPosition(walk: readonly WalkQuestion[], start: StartLocation): num
   });
 
   return index === -1 ? walk.length : index;
+}
+
+/**
+ * Playable final themes: the game drops themes with an empty name or without
+ * questions before showing the theme list.
+ */
+function finalThemes(round: Round): readonly PreviewFinalTheme[] {
+  const themes: PreviewFinalTheme[] = [];
+  for (const [themeIndex, theme] of round.themes.entries()) {
+    if (isPlayableFinalTheme(theme)) {
+      themes.push({ themeIndex, name: theme.name });
+    }
+  }
+  return themes;
+}
+
+function isPlayableFinalTheme(theme: Theme): boolean {
+  return theme.name !== '' && theme.questions.length > 0;
+}
+
+/**
+ * Final questions per game rules: the first question of a theme is played, the
+ * rest are skipped unless `PlayAllQuestionsInFinalRound` is on. The preview has
+ * no removal simulation, so it walks that first question for every playable
+ * theme; a question start keeps the selected question and continues with the
+ * later themes.
+ */
+function finalWalkQuestions(round: Round, start: StartLocation | null): readonly WalkQuestion[] {
+  const result: WalkQuestion[] = [];
+
+  if (start?.kind === 'question') {
+    const theme = round.themes[start.themeIndex];
+    const question = theme?.questions[start.questionIndex];
+    if (theme !== undefined && question !== undefined) {
+      result.push({
+        themeIndex: start.themeIndex,
+        questionIndex: start.questionIndex,
+        themeName: theme.name,
+        question,
+      });
+    }
+  }
+
+  const firstThemeIndex =
+    start?.kind === 'theme' || start?.kind === 'question' ? start.themeIndex : 0;
+  const alreadyAdded =
+    start?.kind === 'question'
+      ? { themeIndex: start.themeIndex, questionIndex: start.questionIndex }
+      : null;
+
+  for (const [themeIndex, theme] of round.themes.entries()) {
+    if (themeIndex < firstThemeIndex || !isPlayableFinalTheme(theme)) {
+      continue;
+    }
+
+    const question = theme.questions[0];
+    if (question === undefined) {
+      continue;
+    }
+    if (alreadyAdded !== null && themeIndex === alreadyAdded.themeIndex) {
+      continue;
+    }
+
+    result.push({ themeIndex, questionIndex: 0, themeName: theme.name, question });
+  }
+
+  return result;
 }
 
 function paramContent(question: Question, name: string): readonly ContentItem[] {
@@ -229,12 +331,54 @@ function contentSteps(items: readonly ContentItem[]): readonly PreviewContentSte
   }));
 }
 
+/**
+ * Badge data only: the type id and the question's non-content params. The UI
+ * localizes the short in-game description from this, core keeps no i18n text.
+ */
+function badgeParams(question: Question): readonly Param[] {
+  return question.params.filter((param) => param.kind !== 'content');
+}
+
 function questionSteps(question: Question): readonly PreviewQuestionStep[] {
-  return [...contentSteps(paramContent(question, 'question')), { kind: 'ask' }];
+  const steps: PreviewQuestionStep[] = [];
+
+  if (question.type !== '') {
+    steps.push({
+      kind: 'badge',
+      questionType: question.type,
+      params: badgeParams(question),
+    });
+  }
+
+  // The `secretNoQuestion` script has no content and no ask step: the theme and
+  // price are chosen, then the answer is accepted immediately.
+  if (question.type === 'secretNoQuestion') {
+    return steps;
+  }
+
+  steps.push(...contentSteps(paramContent(question, 'question')), { kind: 'ask' });
+  return steps;
 }
 
 function answerSteps(question: Question): readonly PreviewAnswerStep[] {
-  // OnRightAnswer shows the correct answer text. PV02 appends the `answer`
-  // content batches (with the `right` fallback) after this step.
-  return [{ kind: 'answerText', text: question.right[0] ?? '' }];
+  const right = question.right[0] ?? '';
+  const answerContent = paramContent(question, 'answer');
+
+  // OnRightAnswer shows the correct answer text; ShowContent(answer) follows.
+  // A missing `answer` param falls back to a single text item with the first
+  // right answer (QuestionEngine.cs:378-460).
+  const items = answerContent.length > 0 ? answerContent : [rightAnswerItem(right)];
+
+  return [{ kind: 'answerText', text: right }, ...contentSteps(items)];
+}
+
+function rightAnswerItem(value: string): ContentItem {
+  return {
+    type: 'text',
+    value,
+    isRef: false,
+    placement: 'screen',
+    durationMs: 0,
+    waitForFinish: true,
+  };
 }
