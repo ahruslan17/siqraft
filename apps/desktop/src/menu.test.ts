@@ -1,30 +1,35 @@
 import { describe, expect, it } from 'vitest';
+import type { MenuItemConstructorOptions } from 'electron';
 
 import { buildMenuTemplate, menuLabels } from './menu.js';
 
-function submenuRoles(
-  template: ReturnType<typeof buildMenuTemplate>,
-  index: number,
-): (string | undefined)[] {
-  const submenu = template[index]?.submenu;
-  if (!Array.isArray(submenu)) {
-    return [];
-  }
-  return submenu.map((item) => (item.type === 'separator' ? 'separator' : (item.role ?? 'click')));
+type Template = MenuItemConstructorOptions[];
+
+function submenu(template: Template, index: number): MenuItemConstructorOptions[] | undefined {
+  const value = template[index]?.submenu;
+  return Array.isArray(value) ? value : undefined;
+}
+
+function submenuRoles(template: Template, index: number): (string | undefined)[] {
+  return (submenu(template, index) ?? []).map((item) =>
+    item.type === 'separator' ? 'separator' : (item.role ?? 'click'),
+  );
 }
 
 /** Comparable shape of a submenu: labels, roles and accelerators, not closures. */
-function submenuShape(template: ReturnType<typeof buildMenuTemplate>, index: number): unknown[] {
-  const submenu = template[index]?.submenu;
-  if (!Array.isArray(submenu)) {
-    return [];
-  }
-  return submenu.map((item) => ({
+function submenuShape(template: Template, index: number): unknown[] {
+  return (submenu(template, index) ?? []).map((item) => ({
     label: item.label,
     role: item.role,
     accelerator: item.accelerator,
     type: item.type,
   }));
+}
+
+function invokeItemClick(template: Template, menuIndex: number, itemIndex: number): void {
+  const click = submenu(template, menuIndex)?.[itemIndex]?.click as unknown as
+    (() => void) | undefined;
+  click?.();
 }
 
 describe('menuLabels', () => {
@@ -52,14 +57,11 @@ describe('buildMenuTemplate', () => {
     ]);
   });
 
-  it('keeps the renderer-driven undo/redo on Linux and Windows', () => {
-    for (const platform of ['linux', 'win32'] as const) {
+  it('keeps the renderer-driven undo/redo with accelerators on every platform', () => {
+    for (const platform of ['linux', 'win32', 'darwin'] as const) {
+      const offset = platform === 'darwin' ? 1 : 0;
       const template = buildMenuTemplate('en-US', () => {}, platform);
-      expect(
-        template.map((item) => item.label),
-        platform,
-      ).toEqual(['File', 'Edit', 'View', 'Help']);
-      expect(submenuRoles(template, 1), platform).toEqual([
+      expect(submenuRoles(template, offset + 1), platform).toEqual([
         'click',
         'click',
         'separator',
@@ -70,40 +72,28 @@ describe('buildMenuTemplate', () => {
         'separator',
         'selectAll',
       ]);
+      const edit = submenu(template, offset + 1) ?? [];
+      expect(edit[0]?.accelerator, platform).toBe('CmdOrCtrl+Z');
+      expect(edit[1]?.accelerator, platform).toBe('CmdOrCtrl+Shift+Z');
     }
   });
 
-  it('starts the macOS menu with the application menu', () => {
-    const template = buildMenuTemplate('en-US', () => {}, 'darwin');
-    expect(template[0]?.role).toBe('appMenu');
-    expect(template.map((item) => item.label)).toEqual([undefined, 'File', 'Edit', 'View', 'Help']);
+  it('sends document undo/redo commands on macOS as well', () => {
+    const sent: string[] = [];
+    const template = buildMenuTemplate('en-US', (command) => sent.push(command), 'darwin');
+    invokeItemClick(template, 2, 0);
+    invokeItemClick(template, 2, 1);
+    expect(sent).toEqual(['edit.undo', 'edit.redo']);
   });
 
-  it('uses native editing roles in the macOS Edit menu', () => {
-    const template = buildMenuTemplate('ru-RU', () => {}, 'darwin');
-    expect(submenuRoles(template, 2)).toEqual([
-      'undo',
-      'redo',
-      'separator',
-      'cut',
-      'copy',
-      'paste',
-      'delete',
-      'separator',
-      'selectAll',
-    ]);
-    // Roles still carry the localized labels.
-    const edit = template[2]?.submenu;
-    expect(Array.isArray(edit) && edit[0]?.label).toBe('Отменить');
-  });
-
-  it('keeps the File, View and Help menus identical on every platform', () => {
+  it('prepends the application menu on macOS and keeps the rest identical', () => {
     const linux = buildMenuTemplate('en-US', () => {}, 'linux');
     const darwin = buildMenuTemplate('en-US', () => {}, 'darwin');
-    // macOS prepends the application menu.
-    const darwinOffset = 1;
-    expect(submenuShape(darwin, darwinOffset)).toEqual(submenuShape(linux, 0));
-    expect(submenuShape(darwin, darwinOffset + 2)).toEqual(submenuShape(linux, 2));
-    expect(submenuShape(darwin, darwinOffset + 3)).toEqual(submenuShape(linux, 3));
+
+    expect(darwin[0]?.role).toBe('appMenu');
+    expect(darwin.slice(1).map((item) => item.label)).toEqual(linux.map((item) => item.label));
+    for (let index = 0; index < linux.length; index += 1) {
+      expect(submenuShape(darwin, index + 1)).toEqual(submenuShape(linux, index));
+    }
   });
 });
