@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
 /** A single idle interval after which an edited field is committed. */
 const IDLE_MS = 500;
+
+/** Width changes smaller than this are layout noise, not a panel resize. */
+const RESIZE_EPSILON_PX = 0.5;
 
 export interface CommitFieldProps {
   readonly value: string;
@@ -14,6 +17,8 @@ export interface CommitFieldProps {
   readonly testId?: string | undefined;
   readonly placeholder?: string | undefined;
   readonly multiline?: boolean | undefined;
+  /** Grows a multiline field to fit its text, with a scrollbar past the CSS max-height. */
+  readonly autoGrow?: boolean | undefined;
   readonly rows?: number | undefined;
   readonly type?: 'text' | 'number' | undefined;
   readonly min?: number | undefined;
@@ -35,6 +40,7 @@ export function CommitField({
   testId,
   placeholder,
   multiline = false,
+  autoGrow = false,
   rows = 2,
   type = 'text',
   min,
@@ -45,6 +51,7 @@ export function CommitField({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(value);
   const committed = useRef(value);
+  const textarea = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     // CIFIX-0.2.4: the first edit of an opened package adds the credit block,
@@ -67,6 +74,51 @@ export function CommitField({
     },
     [],
   );
+
+  /**
+   * Sizes the textarea to its content. CSS `min-height`/`max-height` clamp the
+   * result; the vertical scrollbar appears only when the text exceeds the max.
+   */
+  const grow = useCallback((): void => {
+    const element = textarea.current;
+    if (element === null) {
+      return;
+    }
+    element.style.height = 'auto';
+    // Border-box height must include the border; `scrollHeight` does not.
+    const style = getComputedStyle(element);
+    const borders =
+      (Number.parseFloat(style.borderTopWidth) || 0) +
+      (Number.parseFloat(style.borderBottomWidth) || 0);
+    element.style.height = `${element.scrollHeight + borders}px`;
+    element.style.overflowY = element.scrollHeight > element.clientHeight + 1 ? 'auto' : 'hidden';
+  }, []);
+
+  useEffect(() => {
+    if (autoGrow) {
+      grow();
+    }
+  }, [autoGrow, draft, grow]);
+
+  // A narrower panel rewraps the text, so scrollHeight changes without input.
+  useEffect(() => {
+    const element = textarea.current;
+    const target = element?.parentElement ?? null;
+    if (!autoGrow || target === null || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    let width = target.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const next = target.getBoundingClientRect().width;
+      if (Math.abs(next - width) < RESIZE_EPSILON_PX) {
+        return;
+      }
+      width = next;
+      grow();
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [autoGrow, grow]);
 
   const clearTimer = (): void => {
     if (timer.current !== null) {
@@ -118,6 +170,7 @@ export function CommitField({
     return (
       <textarea
         {...shared}
+        ref={autoGrow ? textarea : undefined}
         className={inputClassName ?? className}
         rows={rows}
         onChange={(event) => change(event.target.value)}
