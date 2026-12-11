@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { CSSProperties, Dispatch } from 'react';
 import { buildPreviewScenes } from '@siqraft/core';
-import type { ContentItem, Param, PreviewScene } from '@siqraft/core';
+import type { ContentItem, PreviewScene } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
 
 import type { UiBackend } from '../backend/types.js';
-import { Icon } from '../components/Icon.js';
+import { Icon, type IconName } from '../components/Icon.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { MediaPreview } from '../media/MediaPreview.js';
+import {
+  contentItemsUpTo,
+  groupContent,
+  withoutDuplicateAnswerText,
+  type ContentGroups,
+} from './content.js';
+import { FitText } from './FitText.js';
 import styles from './PreviewOverlay.module.css';
 import {
   counterPosition,
@@ -160,32 +167,80 @@ function PackLogo({
   );
 }
 
-function ContentList({ items }: { readonly items: readonly ContentItem[] }) {
+const MEDIA_ICON: Record<string, IconName> = {
+  image: 'image',
+  audio: 'sound',
+  sound: 'sound',
+  video: 'video',
+  html: 'globe',
+  text: 'text',
+};
+
+function mediaIcon(type: string): IconName {
+  return MEDIA_ICON[type] ?? 'paperclip';
+}
+
+function MediaPlaceholder({ item }: { readonly item: ContentItem }) {
   const { t } = useT();
   return (
-    <ul className={styles.items}>
-      {items.map((item, index) => (
-        <li key={`${item.type}-${String(index)}`} className={styles.item}>
-          <span className={styles.itemType}>{t(contentLabel(item.type))}</span>
-          <span className={styles.itemValue}>{item.value}</span>
-        </li>
-      ))}
-    </ul>
+    <div
+      className={styles.mediaCard}
+      data-testid="preview-media-placeholder"
+      data-media-type={item.type}
+    >
+      <span className={styles.mediaIcon}>
+        <Icon name={mediaIcon(item.type)} size={17} />
+      </span>
+      <span className={styles.mediaBody}>
+        <b>{t(contentLabel(item.type))}</b>
+        <span className={styles.mediaName}>{item.value}</span>
+      </span>
+      <span className={styles.mediaPhase}>{t('previewMediaPlaceholder')}</span>
+    </div>
   );
 }
 
-function ParamList({ params }: { readonly params: readonly Param[] }) {
-  if (params.length === 0) {
-    return null;
-  }
+function HostLines({ lines }: { readonly lines: readonly string[] }) {
+  const { t } = useT();
   return (
-    <ul className={styles.items}>
-      {params.map((param, index) => (
-        <li key={`${param.name}-${String(index)}`} className={styles.item}>
-          <span className={styles.itemType}>{param.name}</span>
-        </li>
+    <div className={styles.hostStrip} data-testid="preview-host-lines">
+      {lines.map((line, index) => (
+        <div
+          className={styles.hostLine}
+          key={`${String(index)}-${line}`}
+          data-testid="preview-host-line"
+        >
+          <span className={styles.hostLabel}>
+            <Icon name="chat" size={12} />
+            {t('previewHost')}
+          </span>
+          <span className={styles.hostText}>{line}</span>
+        </div>
       ))}
-    </ul>
+    </div>
+  );
+}
+
+function BackgroundNote({ items }: { readonly items: readonly ContentItem[] }) {
+  const { t } = useT();
+  return (
+    <div className={styles.backgroundNote} data-testid="preview-background-note">
+      <span className={styles.backgroundLabel}>{t('previewBackgroundLabel')}</span>
+      <span className={styles.backgroundItems}>
+        {items.map((item) => `${t(contentLabel(item.type))} · ${item.value}`).join(' · ')}
+      </span>
+      <span className={styles.backgroundPhase}>{t('previewBackgroundNote')}</span>
+    </div>
+  );
+}
+
+function MediaStrip({ items }: { readonly items: readonly ContentItem[] }) {
+  return (
+    <div className={styles.mediaStrip}>
+      {items.map((item, index) => (
+        <MediaPlaceholder key={`${item.type}-${String(index)}-${item.value}`} item={item} />
+      ))}
+    </div>
   );
 }
 
@@ -476,51 +531,214 @@ function FinalScreen({
   );
 }
 
-function QuestionStub({ pkg, frame }: { readonly pkg: PackageJson; readonly frame: PreviewFrame }) {
+const SPECIAL_TITLE: Record<string, MessageKey> = {
+  stake: 'previewSpecialStakeTitle',
+  stakeAll: 'previewSpecialStakeAllTitle',
+  secret: 'previewSpecialSecretTitle',
+  secretPublicPrice: 'previewSpecialSecretPublicPriceTitle',
+  secretNoQuestion: 'previewSpecialSecretNoQuestionTitle',
+  noRisk: 'previewSpecialNoRiskTitle',
+  forAll: 'previewSpecialForAllTitle',
+};
+
+const SPECIAL_DESC: Record<string, MessageKey> = {
+  stake: 'previewSpecialStakeDesc',
+  stakeAll: 'previewSpecialStakeAllDesc',
+  secret: 'previewSpecialSecretDesc',
+  secretPublicPrice: 'previewSpecialSecretPublicPriceDesc',
+  secretNoQuestion: 'previewSpecialSecretNoQuestionDesc',
+  noRisk: 'previewSpecialNoRiskDesc',
+  forAll: 'previewSpecialForAllDesc',
+};
+
+function QuestionCaption({ theme, price }: { readonly theme: string; readonly price: number }) {
+  const { t } = useT();
+  return (
+    <div className={styles.qCaption} data-testid="preview-caption">
+      <div className={styles.qTheme}>
+        <span>{t('previewThemeLabel')}</span>
+        <b>{theme}</b>
+      </div>
+      <div className={styles.qPrice}>{price}</div>
+    </div>
+  );
+}
+
+function StageBody({
+  groups,
+  emptyText,
+}: {
+  readonly groups: ContentGroups;
+  readonly emptyText: string;
+}) {
+  return (
+    <div className={styles.qBody} data-testid="preview-question-body">
+      <div className={styles.qStage}>
+        {groups.stageText === '' ? (
+          <div className={styles.qEmpty}>{emptyText}</div>
+        ) : (
+          <FitText text={groups.stageText} maxFontSize={64} testId="preview-stage-text" />
+        )}
+      </div>
+      {groups.media.length > 0 ? <MediaStrip items={groups.media} /> : null}
+      {groups.hostLines.length > 0 ? <HostLines lines={groups.hostLines} /> : null}
+      {groups.background.length > 0 ? <BackgroundNote items={groups.background} /> : null}
+    </div>
+  );
+}
+
+function SpecialScreen({
+  pkg,
+  scene,
+  step,
+}: {
+  readonly pkg: PackageJson;
+  readonly scene: Extract<PreviewScene, { kind: 'question' }>;
+  readonly step: Extract<PreviewScene, { kind: 'question' }>['steps'][number];
+}) {
+  const { t } = useT();
+  if (step.kind !== 'badge') {
+    return null;
+  }
+  const round = pkg.rounds[scene.roundIndex];
+  const titleKey = SPECIAL_TITLE[step.questionType] ?? 'previewSpecialUnknownTitle';
+  const descKey = SPECIAL_DESC[step.questionType] ?? 'previewSpecialUnknownDesc';
+
+  return (
+    <div className={styles.specialScreen} data-testid="preview-special">
+      <div className={styles.themeList}>
+        {round?.themes.map((theme, themeIndex) => (
+          <div
+            key={theme.id}
+            className={themeIndex === scene.themeIndex ? styles.themeItemActive : styles.themeItem}
+          >
+            <span className={styles.themeItemName}>{theme.name}</span>
+          </div>
+        ))}
+      </div>
+      <div className={styles.specialMain}>
+        <span className={styles.specialBadge}>
+          {t('previewSpecialBadge', { type: step.questionType })}
+        </span>
+        <h1 className={styles.specialTitle} data-testid="preview-special-title">
+          {t(titleKey)}
+        </h1>
+        <div className={styles.specialDesc}>
+          <b>{t('previewSpecialInGame')}</b> {t(descKey)}
+        </div>
+        <div className={styles.specialNote}>{t('previewSpecialNote')}</div>
+      </div>
+    </div>
+  );
+}
+
+function QuestionScreen({
+  pkg,
+  frame,
+}: {
+  readonly pkg: PackageJson;
+  readonly frame: PreviewFrame;
+}) {
   const { t } = useT();
   const scene = frame.scene;
-  if (scene.kind !== 'question' && scene.kind !== 'answer') {
+  if (scene.kind !== 'question') {
     return null;
   }
 
-  const found = questionAt(pkg, scene.roundIndex, scene.themeIndex, scene.questionIndex);
-  const steps = scene.steps.length;
   const step = scene.steps[frame.stepIndex];
+  if (step?.kind === 'badge') {
+    return <SpecialScreen pkg={pkg} scene={scene} step={step} />;
+  }
+
+  const found = questionAt(pkg, scene.roundIndex, scene.themeIndex, scene.questionIndex);
+  const groups = groupContent(contentItemsUpTo(scene.steps, frame.stepIndex));
+  const waiting = step?.kind === 'ask';
 
   return (
-    <>
-      <div className={styles.caption} data-testid="preview-caption">
-        <span>{found === null ? '' : found.theme}</span>
-        <span className={styles.captionPrice}>{found === null ? '' : found.price}</span>
+    <div
+      className={styles.questionScreen}
+      data-testid="preview-question-screen"
+      data-waiting={waiting ? 'true' : 'false'}
+    >
+      <QuestionCaption theme={found?.theme ?? ''} price={found?.price ?? 0} />
+      <StageBody groups={groups} emptyText={t('previewNoText')} />
+      <div className={styles.qFoot} data-testid="preview-question-foot">
+        <span className={styles.qFootLeft}>
+          <span className={styles.kbd}>→</span>
+          <span className={styles.accent}>
+            {waiting ? t('previewQuestionWaiting') : t('previewQuestionShowAnswer')}
+          </span>
+        </span>
+        <span className={styles.qFootRight}>
+          {waiting ? t('previewAskHint') : t('previewTextFitNote')}
+        </span>
       </div>
-      <div className={styles.stepTag}>
-        {t('previewStepOf', { n: frame.stepIndex + 1, total: Math.max(steps, 1) })}
+    </div>
+  );
+}
+
+function AnswerScreen({ pkg, frame }: { readonly pkg: PackageJson; readonly frame: PreviewFrame }) {
+  const { t } = useT();
+  const scene = frame.scene;
+  if (scene.kind !== 'answer') {
+    return null;
+  }
+
+  const step = scene.steps[frame.stepIndex];
+  const first = scene.steps[0];
+  const right = first?.kind === 'answerText' ? first.text : '';
+  const found = questionAt(pkg, scene.roundIndex, scene.themeIndex, scene.questionIndex);
+  const items =
+    step?.kind === 'content'
+      ? withoutDuplicateAnswerText(contentItemsUpTo(scene.steps, frame.stepIndex), right)
+      : [];
+  const groups = groupContent(items);
+  const hasExtras =
+    groups.stageText !== '' ||
+    groups.hostLines.length > 0 ||
+    groups.media.length > 0 ||
+    groups.background.length > 0;
+
+  return (
+    <div className={styles.questionScreen} data-testid="preview-answer-screen">
+      <QuestionCaption theme={found?.theme ?? ''} price={found?.price ?? 0} />
+      <div className={styles.answerCard} data-testid="preview-answer">
+        <div className={styles.answerLabel}>{t('previewAnswerLabel')}</div>
+        {right.trim() === '' ? (
+          <div className={styles.qEmpty}>{t('previewNoAnswer')}</div>
+        ) : (
+          <FitText
+            text={right}
+            maxFontSize={88}
+            minFontSize={24}
+            className={styles.answerTextFit}
+            testId="preview-answer-text"
+          />
+        )}
+        {hasExtras ? (
+          <div className={styles.answerExtra} data-testid="preview-answer-extra">
+            {groups.stageText === '' ? null : (
+              <FitText
+                text={groups.stageText}
+                maxFontSize={38}
+                className={styles.answerExtraText}
+                testId="preview-answer-content-text"
+              />
+            )}
+            {groups.media.length > 0 ? <MediaStrip items={groups.media} /> : null}
+            {groups.hostLines.length > 0 ? <HostLines lines={groups.hostLines} /> : null}
+            {groups.background.length > 0 ? <BackgroundNote items={groups.background} /> : null}
+          </div>
+        ) : null}
       </div>
-      {step === undefined ? (
-        <p className={styles.sub}>{t('previewKindQuestion')}</p>
-      ) : step.kind === 'badge' ? (
-        <>
-          <div className={styles.eyebrow}>{t('previewStepBadge')}</div>
-          <h2 className={styles.title}>{step.questionType}</h2>
-          <ParamList params={step.params} />
-        </>
-      ) : step.kind === 'content' ? (
-        <>
-          <div className={styles.eyebrow}>{t('previewStepContent')}</div>
-          <ContentList items={step.items} />
-        </>
-      ) : step.kind === 'ask' ? (
-        <>
-          <div className={styles.eyebrow}>{t('previewStepAsk')}</div>
-          <p className={styles.sub}>{t('previewAskHint')}</p>
-        </>
-      ) : (
-        <>
-          <div className={styles.eyebrow}>{t('previewStepAnswerText')}</div>
-          <h2 className={styles.title}>{step.text}</h2>
-        </>
-      )}
-    </>
+      <div className={styles.qFoot}>
+        <span className={styles.qFootLeft}>
+          <span className={styles.kbd}>→</span>
+          <span className={styles.accent}>{t('previewAnswerNextNote')}</span>
+        </span>
+        <span className={styles.qFootRight}>{t('previewAnswerKeepsNote')}</span>
+      </div>
+    </div>
   );
 }
 
@@ -551,8 +769,9 @@ function SceneBody({
     case 'final':
       return <FinalScreen pkg={pkg} scene={scene} />;
     case 'question':
+      return <QuestionScreen pkg={pkg} frame={frame} />;
     case 'answer':
-      return <QuestionStub pkg={pkg} frame={frame} />;
+      return <AnswerScreen pkg={pkg} frame={frame} />;
   }
 }
 
@@ -583,8 +802,9 @@ function sceneAttributes(scene: PreviewScene): Record<string, string> {
 
 /**
  * Full-screen game-like preview layer over the mounted editor (PV03 shell).
- * PV04 draws the package, round, board, theme and final screens; question and
- * answer screens stay stubs until PV05–PV06.
+ * PV04 draws the package, round, board, theme and final screens; PV05 draws
+ * question and answer text with placement and auto-fit; media stays a PV06
+ * placeholder card.
  */
 export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: PreviewOverlayProps) {
   const { t } = useT();
@@ -685,6 +905,7 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
             className={styles.scene}
             data-testid="preview-scene"
             data-kind={frame.scene.kind}
+            data-step-index={String(frame.stepIndex)}
             {...sceneAttributes(frame.scene)}
           >
             <SceneBody
@@ -696,9 +917,6 @@ export function PreviewOverlay({ pkg, backend, docId, startNodeId, onClose }: Pr
             />
           </div>
         )}
-        {frame !== null && (frame.scene.kind === 'question' || frame.scene.kind === 'answer') ? (
-          <p className={styles.stubNote}>{t('previewStubNote')}</p>
-        ) : null}
       </div>
 
       <div className={styles.hints}>

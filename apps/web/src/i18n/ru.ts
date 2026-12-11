@@ -538,18 +538,54 @@ export const ru = {
   previewLogo: 'логотип: {name}',
   previewCommentTitle: 'Комментарий пакета',
   previewPlayed: 'Сыграно клеток: {n}',
-  previewStepOf: 'Шаг {n} из {total}',
-  previewStepContent: 'Шаг содержимого',
-  previewStepAsk: 'Ожидание ответа',
-  previewStepBadge: 'Бейдж спецвопроса',
-  previewStepAnswerText: 'Текст правильного ответа',
   previewAskHint: 'В игре здесь пауза: ведущий ждёт ответа.',
   previewFinalThemes: 'Темы финала: {n}',
   previewFinalNote:
     'В игре темы вычёркиваются, а вопросы играются со ставками. Здесь — только список.',
   previewEmpty: 'Предпросмотр пуст: в выбранном узле нет играбельных вопросов.',
-  previewStubNote: 'Заглушка экрана: полноценные экраны появятся в PV04–PV06.',
   previewCounter: '{n} / {total}',
+
+  // Preview (PV05): question and answer text with placement and auto-fit.
+  previewThemeLabel: 'Тема',
+  previewQuestionWaiting: 'Ожидание ответа',
+  previewQuestionShowAnswer: 'показать ответ',
+  previewTextFitNote: 'текст подогнан по ширине · без прокрутки',
+  previewNoText: 'Текст вопроса не задан',
+  previewAnswerLabel: 'Правильный ответ',
+  previewNoAnswer: 'Правильный ответ не задан',
+  previewAnswerNextNote: 'экран ответа · затем answer-содержимое',
+  previewAnswerKeepsNote: 'текст ответа остаётся на экране',
+  previewHost: 'Ведущий',
+  previewMediaPlaceholder: 'появится в PV06',
+  previewBackgroundLabel: 'Фон',
+  previewBackgroundNote: 'фоновые элементы появятся в PV06',
+  previewSpecialBadge: 'Спецвопрос · {type}',
+  previewSpecialInGame: 'В игре:',
+  previewSpecialNote:
+    'Предпросмотр показывает бейдж и текст вопроса. Ставки, игроки и очки не симулируются.',
+  previewSpecialUnknownTitle: 'Спецвопрос',
+  previewSpecialUnknownDesc: 'неизвестный тип вопроса; в игре он будет пропущен.',
+  previewSpecialStakeTitle: 'Вопрос со ставкой',
+  previewSpecialStakeDesc:
+    'ведущий объявляет аукцион, игроки называют ставку, отвечает тот, кто поставил больше. Затем открывается обычный вопрос.',
+  previewSpecialStakeAllTitle: 'Вопрос со ставкой для всех',
+  previewSpecialStakeAllDesc:
+    'ставку делают все игроки, цена может быть видимой или скрытой. Затем открывается обычный вопрос.',
+  previewSpecialSecretTitle: 'Вопрос с секретом',
+  previewSpecialSecretDesc:
+    'игрок не видит тему и цену заранее: ведущий объявляет секретный вопрос, затем выбираются тема и цена.',
+  previewSpecialSecretPublicPriceTitle: 'Секрет с известной ценой',
+  previewSpecialSecretPublicPriceDesc:
+    'тема скрыта, а цена объявляется до выбора отвечающего; затем открывается вопрос.',
+  previewSpecialSecretNoQuestionTitle: 'Секрет без вопроса',
+  previewSpecialSecretNoQuestionDesc:
+    'вопроса нет: выбираются тема и цена, после чего ответ принимается сразу.',
+  previewSpecialNoRiskTitle: 'Вопрос для себя',
+  previewSpecialNoRiskDesc:
+    'отвечающий играет «для себя»: цена вопроса умножается, но штраф за неверный ответ обнуляется.',
+  previewSpecialForAllTitle: 'Вопрос для всех',
+  previewSpecialForAllDesc:
+    'отвечают все игроки одновременно; засчитывается первый правильный ответ.',
 
   roundOne: 'раунд',
   roundFew: 'раунда',
