@@ -63,6 +63,14 @@ xattr -dr com.apple.quarantine /Applications/Siqraft.app
 «Всегда разрешать»: там хранится ключ модели. Подробнее — в
 [docs/install.md](docs/install.md#установка-на-macos-apple-silicon-и-intel).
 
+## Известные проблемы
+
+- **Агент злоупотребляет особыми типами вопросов.** Собирая пакет, агент может по своей
+  инициативе сделать слишком много нестандартных вопросов — «Без риска» (вопрос для себя),
+  «Секрет», «Для всех» (играют все), — и пакет становится неиграбельным. Внимательно проверяйте,
+  что сделал агент, или прямо попросите: «все вопросы — обычные, без особых типов». Исправим в
+  следующих версиях.
+
 ## Поддержать
 
 Siqraft бесплатный и с открытым кодом, я развиваю его в свободное время.
@@ -135,6 +143,13 @@ xattr -dr com.apple.quarantine /Applications/Siqraft.app
 On first launch macOS asks for keychain access (“Siqraft Safe Storage”) — click
 “Always Allow”; the model key is stored there. See
 [docs/install.en.md](docs/install.en.md#install-on-macos-apple-silicon-and-intel).
+
+### Known issues
+
+- **The agent overuses special question types.** When building a pack, the agent may on its own
+  make too many non-standard questions — “No risk” (a question for yourself), “Secret”, “For all”
+  (everyone plays) — which makes the pack unplayable. Review the agent's work carefully, or ask
+  explicitly: “all questions are regular, no special types”. This will be fixed in future versions.
 
 ### Support
 
