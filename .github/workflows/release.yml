@@ -2,7 +2,10 @@ name: Release
 
 # INV-R1: release artifacts are built by CI from a `vX.Y.Z` tag; the app version
 # equals the tag. INV-R2: the draft release is not published until `make check`,
-# the oracle suite and the packaged-desktop e2e pass for this platform.
+# the oracle suite and the packaged-desktop e2e pass for this platform. The last
+# step of the `release` job publishes the draft itself as Latest, with the
+# matching `CHANGELOG.md` section as the notes (REL-AUTO); no manual
+# `gh release edit` is needed.
 #
 # Every platform builds in parallel and hands its packages to a single `release`
 # job: one draft release per tag, one SHA256SUMS covering every platform and
@@ -445,3 +448,27 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/butler/butler" push dist/Siqraft-*-x64-mac.zip \
             "${ITCH_TARGET}:mac-intel" --userversion "$VERSION"
+
+      # REL-AUTO: the tag is the release. This runs after every publish step, so
+      # a failure anywhere above leaves the release a draft (INV-R2). The notes
+      # are the body of the `## <version>` CHANGELOG section, without its heading.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          if ! awk -v ver="$VERSION" '
+            $0 ~ ("^##[[:space:]]+" ver "([[:space:]]|$)") { found = 1; next }
+            found && /^##[[:space:]]/ { exit }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > "$notes"; then
+            echo "::error::CHANGELOG.md has no '## $VERSION' section; the release stays a draft" >&2
+            exit 1
+          fi
+          if [[ ! -s "$notes" ]]; then
+            echo "::error::CHANGELOG.md section '## $VERSION' is empty; the release stays a draft" >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false --latest --notes-file "$notes"

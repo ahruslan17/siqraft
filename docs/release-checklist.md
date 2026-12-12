@@ -67,14 +67,16 @@ AppImage, установщиком Windows, четырьмя macOS-файлам�
 arm64 и x64) и `SHA256SUMS`. Затем, если заданы `BUTLER_API_KEY` и
 `ITCH_TARGET`, ставит butler и публикует: `linux` ← AppImage, `linux-deb` ←
 `.deb`, `windows` ← `Siqraft-Setup-*.exe`, `mac` ← `Siqraft-*-arm64-mac.zip`,
-`mac-intel` ← `Siqraft-*-x64-mac.zip`, все с `--userversion <версия>`.
+`mac-intel` ← `Siqraft-*-x64-mac.zip`, все с `--userversion <версия>`. Последним
+шагом job публикует черновик как Latest с текстом раздела `CHANGELOG.md` для
+этой версии.
 
 Черновик релиза на тег один: job'ы только собирают пакеты, а публикует их общий
 шаг, поэтому `SHA256SUMS` всегда покрывает все платформы и архитектуры.
 
-## Проверка черновика
+## Проверка релиза
 
-1. Откройте черновик релиза в GitHub Releases. В нём есть
+1. Откройте опубликованный релиз в GitHub Releases. В нём есть
    `siqraft_<версия>_amd64.deb`, `Siqraft-<версия>.AppImage`,
    `Siqraft-Setup-<версия>.exe`, `Siqraft-<версия>-arm64.dmg`,
    `Siqraft-<версия>-x64.dmg`, `Siqraft-<версия>-arm64-mac.zip`,
@@ -88,7 +90,7 @@ arm64 и x64) и `SHA256SUMS`. Затем, если заданы `BUTLER_API_KEY
 
    На Windows: `Get-FileHash .\Siqraft-Setup-<версия>.exe -Algorithm SHA256`.
 
-3. Проверьте, что в черновике правильные тег и версия в именах файлов.
+3. Проверьте, что в релизе правильные тег и версия в именах файлов.
 
 ## Ручная проверка пакета
 
@@ -116,8 +118,12 @@ arm64 и x64) и `SHA256SUMS`. Затем, если заданы `BUTLER_API_KEY
 
 ## Публикация
 
-1. Опубликуйте черновик релиза (Release → Publish release).
-2. Проверьте страницу проекта itch: сборки в каналах `linux`, `linux-deb`,
+Релиз публикуется сам: последний шаг job'а `release` снимает черновик
+(`gh release edit --draft=false --latest`) и ставит метку Latest, а текстом
+релиза становится раздел `CHANGELOG.md` для этой версии. Если раздела нет, шаг
+падает с ошибкой, и релиз остаётся черновиком.
+
+1. Проверьте страницу проекта itch: сборки в каналах `linux`, `linux-deb`,
    `windows`, `mac` и `mac-intel`, версия совпадает с тегом, скачивание и
    установка работают. В каналах macOS лежит `.zip`; `.dmg` публикуется только
    в GitHub Release.
