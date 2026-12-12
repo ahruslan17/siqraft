@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InProcessBackend } from '../backend/in-process.js';
 import { I18nProvider } from '../i18n/index.js';
@@ -219,7 +219,44 @@ describe('QuestionEditor', () => {
     await waitFor(() => {
       expect(answerContentItems(questionOf(store))).toEqual([]);
     });
+    // X28: the empty answer block collapses back to the compact row.
+    expect(await screen.findByTestId('answer-content-empty')).toBeTruthy();
+    expect(screen.queryByTestId('answer-content-dropzone')).toBeNull();
     expect(store.getState().error).toBeNull();
+  });
+
+  it('shows a rejected answer update inside the block instead of doing nothing', async () => {
+    const user = userEvent.setup();
+    const { store, backend } = await setup();
+    await user.click(screen.getByTestId('answer-content-empty'));
+
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const file = new File([bytes], 'answer.png', { type: 'image/png' });
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: () => Promise.resolve(bytes.buffer),
+    });
+    await user.upload(screen.getByTestId('answer-media-file-image'), file);
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))).toHaveLength(1);
+    });
+
+    // The operation is rejected (for example by a stale or invalid item).
+    const apply = vi.spyOn(backend, 'doc.apply').mockRejectedValueOnce(new Error('op rejected'));
+    await user.click(screen.getByTestId('remove-answer-content-0'));
+
+    const alert = await screen.findByTestId('answer-content-apply-error');
+    expect(alert.textContent).toContain('Не удалось изменить содержимое');
+    // The media is still there: the UI never pretends the call succeeded.
+    expect(answerContentItems(questionOf(store))).toHaveLength(1);
+    expect(screen.getByTestId('answer-content-media-0')).toBeTruthy();
+    apply.mockRestore();
+
+    // A successful retry clears the message.
+    await user.click(screen.getByTestId('remove-answer-content-0'));
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))).toEqual([]);
+    });
+    expect(screen.queryByTestId('answer-content-apply-error')).toBeNull();
   });
 
   it('undoes a price change with one step', async () => {
@@ -324,7 +361,7 @@ describe('QuestionEditor', () => {
           onVerify={() => {
             verified = true;
           }}
-          onApply={() => undefined}
+          onApply={() => Promise.resolve(true)}
         />
       </I18nProvider>,
     );

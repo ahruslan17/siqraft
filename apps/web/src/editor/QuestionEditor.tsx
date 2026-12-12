@@ -30,7 +30,7 @@ export interface QuestionEditorProps {
   readonly agentChangedAt: Date | null;
   readonly agentChangedBy: Author | null;
   readonly onVerify: () => void;
-  readonly onApply: (call: OpCall, group?: string) => void;
+  readonly onApply: (call: OpCall, group?: string) => Promise<boolean>;
 }
 
 const QUESTION_TYPE_KEY: Record<string, MessageKey> = {
@@ -89,25 +89,25 @@ export function QuestionEditor({
     if (!Number.isFinite(price) || price < -1) {
       return;
     }
-    onApply({ op: 'question.setPrice', params: { question: ref, price } }, group('price'));
+    void onApply({ op: 'question.setPrice', params: { question: ref, price } }, group('price'));
   };
 
   const setType = (type: string): void => {
     if (type === question.type) {
       return;
     }
-    onApply({ op: 'question.setType', params: { question: ref, type } }, group('type'));
+    void onApply({ op: 'question.setType', params: { question: ref, type } }, group('type'));
   };
 
   const setAnswerType = (type: AnswerType): void => {
-    onApply(
+    void onApply(
       { op: 'question.setAnswerType', params: { question: ref, answerType: type } },
       group('answerType'),
     );
   };
 
   const setOptions = (values: string[]): void => {
-    onApply(
+    void onApply(
       {
         op: 'question.setAnswerType',
         params: { question: ref, answerType: 'select', options: values },
@@ -118,7 +118,10 @@ export function QuestionEditor({
 
   const setInfo = (field: 'comments' | 'sources' | 'authors', value: string): void => {
     const patch = field === 'comments' ? { comments: value } : { [field]: splitList(value) };
-    onApply({ op: 'question.setInfo', params: { node: ref, ...patch } }, group(`info:${field}`));
+    void onApply(
+      { op: 'question.setInfo', params: { node: ref, ...patch } },
+      group(`info:${field}`),
+    );
   };
 
   return (
@@ -239,25 +242,25 @@ export function QuestionEditor({
           <AnswerList
             side="right"
             values={question.right}
-            onCommit={(right) =>
-              onApply(
+            onCommit={(right) => {
+              void onApply(
                 { op: 'question.setAnswers', params: { question: ref, right } },
                 group('answers:right'),
-              )
-            }
+              );
+            }}
           />
           <AnswerList
             side="wrong"
             values={question.wrong}
-            onCommit={(wrong) =>
-              onApply(
+            onCommit={(wrong) => {
+              void onApply(
                 {
                   op: 'question.setAnswers',
                   params: { question: ref, right: question.right, wrong },
                 },
                 group('answers:wrong'),
-              )
-            }
+              );
+            }}
           />
         </div>
 

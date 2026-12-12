@@ -512,6 +512,7 @@ export const ru = {
   mediaDeleteBlocked: 'Нельзя удалить: файл используется ({where})',
   mediaUnsupported: 'Неизвестный тип файла: {name}',
   mediaAddFailed: 'Не удалось добавить {name}: {message}',
+  contentApplyFailed: 'Не удалось изменить содержимое. Причина — в сообщении об ошибке.',
   addMedia: 'Добавить медиа',
   mediaDropHint: 'Файл можно перетащить в блок содержимого',
   externalMedia: 'внешняя ссылка',

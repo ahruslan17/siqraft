@@ -87,9 +87,7 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
 
   const agentMark = state.agentMarks.get(question.id) ?? null;
 
-  const onApply = (call: OpCall, group?: string): void => {
-    void store.apply(call, group);
-  };
+  const onApply = (call: OpCall, group?: string): Promise<boolean> => store.apply(call, group);
 
   return (
     <div className={styles.pane}>

@@ -514,6 +514,7 @@ export const en: Record<MessageKey, string> = {
   mediaDeleteBlocked: 'Cannot delete: the file is used by ({where})',
   mediaUnsupported: 'Unknown file type: {name}',
   mediaAddFailed: 'Could not add {name}: {message}',
+  contentApplyFailed: 'Could not update the content. The error message explains why.',
   addMedia: 'Add media',
   mediaDropHint: 'You can drop a file onto the content block',
   externalMedia: 'external link',

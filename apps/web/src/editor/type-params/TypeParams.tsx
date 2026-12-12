@@ -24,7 +24,7 @@ import styles from './TypeParams.module.css';
 export interface TypeParamsProps {
   readonly question: Question;
   readonly issues: readonly Issue[];
-  readonly onApply: (call: OpCall, group?: string) => void;
+  readonly onApply: (call: OpCall, group?: string) => Promise<boolean>;
 }
 
 /** Hint that explains how the engine plays the selected type (game-rules.md §2). */
@@ -66,7 +66,10 @@ export function TypeParams({ question, issues, onApply }: TypeParamsProps) {
   const group = (field: string): string => `q:${question.id}:typeParams:${field}`;
 
   const setParam = (params: Record<string, unknown>, field: string): void => {
-    onApply({ op: 'question.setTypeParams', params: { question: ref, ...params } }, group(field));
+    void onApply(
+      { op: 'question.setTypeParams', params: { question: ref, ...params } },
+      group(field),
+    );
   };
 
   const commitTheme = (value: string): void => {
