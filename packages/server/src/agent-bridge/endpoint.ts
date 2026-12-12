@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { lstat, mkdir } from 'node:fs/promises';
 import { tmpdir as osTmpdir } from 'node:os';
-import { join } from 'node:path';
+import { posix } from 'node:path';
 
 /** Local IPC endpoint for the live MCP bridge. */
 export interface BridgeEndpoint {
@@ -89,8 +89,10 @@ export function bridgeEndpoint(
 
   const name = `mcp-${suffix}.sock`;
   const limit = options.limit ?? socketPathLimit(platform);
-  const runDir = join(dataDir, 'run');
-  const primary = join(runDir, name);
+  // Unix sockets only exist on POSIX, so these paths must not pick up the
+  // host separator when the Unix branch is exercised on Windows.
+  const runDir = posix.join(dataDir, 'run');
+  const primary = posix.join(runDir, name);
   if (fits(primary, limit)) {
     return { path: primary, namedPipe: false, dir: runDir };
   }
@@ -104,13 +106,13 @@ export function bridgeEndpoint(
   }
   const tempDir = options.tmpdir ?? osTmpdir();
   const candidates = [
-    join(tempDir, `${FALLBACK_PREFIX}${uid}`),
-    join('/tmp', `${FALLBACK_PREFIX}${uid}`),
+    posix.join(tempDir, `${FALLBACK_PREFIX}${uid}`),
+    posix.join('/tmp', `${FALLBACK_PREFIX}${uid}`),
   ];
 
   let tooLong = '';
   for (const dir of candidates) {
-    const path = join(dir, name);
+    const path = posix.join(dir, name);
     if (fits(path, limit)) {
       return { path, namedPipe: false, dir, sharedDir: true };
     }
