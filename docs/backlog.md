@@ -63,3 +63,5 @@
 ## UI: поле «Комментарий» вопроса — 2 строки
 Длинный комментарий (2–3 предложения, как пишет агент в UC2) обрезан, виден через скролл внутри поля. Нужна
 авто-высота textarea по содержимому (с разумным максимумом).
+
+- CI flake (Windows): `manager.test.ts` temp cleanup `EBUSY: rmdir …\siqraft-agent-…\data\sessions\<uuid>` — seen on run 48978514948 (0.2.6), passed on rerun. Make cleanup retry/ignore EBUSY on win32.
