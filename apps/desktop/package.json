@@ -1,6 +1,6 @@
 {
   "name": "@siqraft/desktop",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "type": "module",
   "main": "dist/main.js",
@@ -18,6 +18,6 @@
     "dist:mac": "npm run build && npm run icons && npm run pack:app && node scripts/dist.mjs --mac"
   },
   "dependencies": {
-    "@siqraft/server": "0.2.6"
+    "@siqraft/server": "0.2.7"
   }
 }
