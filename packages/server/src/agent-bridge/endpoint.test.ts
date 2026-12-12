@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { posix } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -25,9 +25,8 @@ describe('bridgeEndpoint', () => {
 
     expect(endpoint.namedPipe).toBe(false);
     expect(endpoint.path).toMatch(/[\\/]run[\\/]mcp-[0-9a-f]{16}\.sock$/u);
-    // `join` keeps the host separator, so the prefix check holds on Windows too.
-    expect(endpoint.path.startsWith(join(dataDir, 'run'))).toBe(true);
-    expect(endpoint.dir).toBe(join(dataDir, 'run'));
+    expect(endpoint.path.startsWith(posix.join(dataDir, 'run'))).toBe(true);
+    expect(endpoint.dir).toBe(posix.join(dataDir, 'run'));
     expect(endpoint.sharedDir).toBeUndefined();
   });
 
@@ -41,8 +40,8 @@ describe('bridgeEndpoint', () => {
 
     expect(endpoint.namedPipe).toBe(false);
     expect(endpoint.sharedDir).toBe(true);
-    expect(endpoint.dir).toBe(join(temporary, `siqraft-${UID}`));
-    expect(dirname(endpoint.path)).toBe(endpoint.dir);
+    expect(endpoint.dir).toBe(posix.join(temporary, `siqraft-${UID}`));
+    expect(posix.dirname(endpoint.path)).toBe(endpoint.dir);
     expect(Buffer.byteLength(endpoint.path)).toBeLessThanOrEqual(103);
   });
 
