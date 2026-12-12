@@ -67,6 +67,42 @@ function buildContentItem(pkg: Package, input: ContentItemInput, path: string): 
   return { ...base, isRef: true };
 }
 
+/**
+ * Tells whether an input item refers to the same stored item: the same type and
+ * value, and the same link kind (media reference vs external link). Text items
+ * never carry a link, so only `type` and `value` matter for them.
+ */
+function matchesStoredItem(item: ContentItem, input: ContentItemInput): boolean {
+  if (item.type !== input.type || item.value !== input.value) {
+    return false;
+  }
+  if (item.type === 'text') {
+    return input.external !== true;
+  }
+  return item.isRef === (input.external !== true);
+}
+
+/**
+ * Reuses a stored item the UI sent back unchanged instead of validating it again.
+ * The UI submits the whole list on every edit, so a file missing from the package
+ * would otherwise block removing or reordering unrelated items.
+ */
+function retainedItem(
+  stored: readonly ContentItem[],
+  input: ContentItemInput,
+): ContentItem | undefined {
+  const item = stored.find((candidate) => matchesStoredItem(candidate, input));
+  if (item === undefined) {
+    return undefined;
+  }
+  return {
+    ...item,
+    placement: input.placement ?? item.placement,
+    durationMs: input.durationMs ?? item.durationMs,
+    waitForFinish: input.waitForFinish ?? item.waitForFinish,
+  };
+}
+
 function contentOp(name: string, paramName: 'question' | 'answer', description: string) {
   return defineOp({
     name,
@@ -77,8 +113,11 @@ function contentOp(name: string, paramName: 'question' | 'answer', description: 
     }),
     apply(pkg, params) {
       const question = requireNode(pkg, params.question, 'question');
-      const items = params.items.map((input, index) =>
-        buildContentItem(pkg, input, `items.${index}`),
+      const current = question.node.params.find((candidate) => candidate.name === paramName);
+      const stored = current?.kind === 'content' ? current.items : [];
+      const items = params.items.map(
+        (input, index) =>
+          retainedItem(stored, input) ?? buildContentItem(pkg, input, `items.${index}`),
       );
       const value = items.length === 0 ? null : contentParam(paramName, items);
       return replaceQuestion(pkg, question, {

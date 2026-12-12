@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MediaCategory } from '../../container/index.js';
-import { createTestPackage, textItem } from '../../model/test-fixtures.js';
-import type { Package, Param, Question } from '../../model/types.js';
+import { contentParam, createTestPackage, textItem } from '../../model/test-fixtures.js';
+import type { ContentItem, Package, Param, Question } from '../../model/types.js';
 import { OpError } from '../errors.js';
 import { coreRegistry } from '../registry.js';
 import { applyOp, createOpContext, createdNodeId } from '../test-utils.js';
@@ -49,6 +49,35 @@ function questionById(pkg: Package, id: string): Question {
     }
   }
   throw new Error(`Question not found: ${id}`);
+}
+
+/** Puts a stored `answer` content parameter on question n4. */
+function withAnswerItems(pkg: Package, ...items: ContentItem[]): Package {
+  return {
+    ...pkg,
+    rounds: pkg.rounds.map((round) => ({
+      ...round,
+      themes: round.themes.map((theme) => ({
+        ...theme,
+        questions: theme.questions.map((question) =>
+          question.id === 'n4'
+            ? { ...question, params: [...question.params, contentParam('answer', ...items)] }
+            : question,
+        ),
+      })),
+    })),
+  };
+}
+
+function storedItem(type: string, value: string, isRef = true): ContentItem {
+  return {
+    type,
+    value,
+    isRef,
+    placement: type === 'audio' ? 'background' : 'screen',
+    durationMs: 0,
+    waitForFinish: true,
+  };
 }
 
 const C10_OPS = [
@@ -396,6 +425,83 @@ describe('question.setAnswerContent', () => {
       items: [textItem('Shown after the answer')],
     });
     expectInverse(pkg, result);
+  });
+
+  it('keeps a stored media item whose file is missing', () => {
+    const missing = storedItem('image', 'missing.png');
+    const pkg = withAnswerItems(createTestPackage(), textItem('Keep'), missing);
+
+    const removed = applyOp(pkg, 'question.setAnswerContent', {
+      question: { id: 'n4' },
+      items: [{ type: 'text', value: 'Keep' }],
+    });
+    expect(findParam(questionById(removed.pkg, 'n4').params, 'answer')).toEqual({
+      name: 'answer',
+      isRef: false,
+      kind: 'content',
+      items: [textItem('Keep')],
+    });
+    expectInverse(pkg, removed);
+
+    const reordered = applyOp(pkg, 'question.setAnswerContent', {
+      question: { id: 'n4' },
+      items: [
+        { type: 'image', value: 'missing.png' },
+        { type: 'text', value: 'Keep' },
+      ],
+    });
+    expect(findParam(questionById(reordered.pkg, 'n4').params, 'answer')).toEqual({
+      name: 'answer',
+      isRef: false,
+      kind: 'content',
+      items: [missing, textItem('Keep')],
+    });
+    expectInverse(pkg, reordered);
+  });
+
+  it('keeps a stored external item whose link is not http(s)', () => {
+    const stored = storedItem('image', 'ftp://example.com/pic.png', false);
+    const pkg = withAnswerItems(createTestPackage(), stored);
+
+    const result = applyOp(pkg, 'question.setAnswerContent', {
+      question: { id: 'n4' },
+      items: [{ type: 'image', value: 'ftp://example.com/pic.png', external: true }],
+    });
+    expect(findParam(questionById(result.pkg, 'n4').params, 'answer')).toMatchObject({
+      kind: 'content',
+      items: [stored],
+    });
+    expectInverse(pkg, result);
+  });
+
+  it('keeps a stored item whose type would not pass media validation', () => {
+    const stored = storedItem('html', 'legacy.html');
+    const pkg = withAnswerItems(createTestPackage(), stored);
+
+    const result = applyOp(pkg, 'question.setAnswerContent', {
+      question: { id: 'n4' },
+      items: [{ type: 'html', value: 'legacy.html' }],
+    });
+    expect(findParam(questionById(result.pkg, 'n4').params, 'answer')).toMatchObject({
+      kind: 'content',
+      items: [stored],
+    });
+    expectInverse(pkg, result);
+  });
+
+  it('still rejects a new item whose media file is missing', () => {
+    const pkg = withAnswerItems(createTestPackage(), storedItem('image', 'missing.png'));
+    expectOpError(
+      () =>
+        applyOp(pkg, 'question.setAnswerContent', {
+          question: { id: 'n4' },
+          items: [
+            { type: 'image', value: 'missing.png' },
+            { type: 'image', value: 'other.png' },
+          ],
+        }),
+      'media.notFound',
+    );
   });
 });
 
