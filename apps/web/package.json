@@ -1,6 +1,6 @@
 {
   "name": "@siqraft/web",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -19,8 +19,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@siqraft/core": "0.2.5",
-    "@siqraft/protocol": "0.2.5",
+    "@siqraft/core": "0.2.6",
+    "@siqraft/protocol": "0.2.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
