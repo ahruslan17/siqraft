@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import type { ContentItem, NodeGetResult, OpCall, Question } from '@siqraft/core';
 
@@ -33,7 +33,7 @@ export interface ContentEditorProps {
   readonly items: readonly ContentItem[];
   readonly backend: UiBackend;
   readonly docId: string;
-  readonly onApply: (call: OpCall, group?: string) => void;
+  readonly onApply: (call: OpCall, group?: string) => Promise<boolean>;
   /** Keeps an empty answer block as one compact "add media" row. */
   readonly compactWhenEmpty?: boolean;
 }
@@ -115,48 +115,70 @@ export function ContentEditor({
   const prefix = param === 'answer' ? 'answer-content' : 'content';
   const filePrefix = param === 'answer' ? 'answer-media-file' : 'media-file';
 
-  const applyItems = (input: readonly Record<string, unknown>[], suffix: string): void => {
-    onApply(
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const [addingMedia, setAddingMedia] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const audioInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
+
+  // X28: the compact row is the empty state of the answer block. Once the last
+  // item is removed, the block must collapse back to it instead of staying
+  // expanded and empty.
+  useEffect(() => {
+    if (items.length === 0) {
+      setExpanded(false);
+    }
+  }, [items.length]);
+
+  /**
+   * Applies a call for this block and keeps its failure visible inside the
+   * block: a rejected operation (missing media, an invalid retained item) must
+   * not look like a button that does nothing.
+   */
+  const apply = async (call: OpCall, suffix: string): Promise<boolean> => {
+    const applied = await onApply(call, key(suffix));
+    setApplyError(applied ? null : t('contentApplyFailed'));
+    return applied;
+  };
+
+  const applyItems = async (
+    input: readonly Record<string, unknown>[],
+    suffix: string,
+  ): Promise<boolean> =>
+    apply(
       {
         op: param === 'answer' ? 'question.setAnswerContent' : 'question.setContent',
         params: { question: ref, items: input },
       },
-      key(suffix),
+      suffix,
     );
-  };
 
-  const setItems = (next: readonly ContentItem[], suffix: string): void => {
+  const setItems = async (next: readonly ContentItem[], suffix: string): Promise<boolean> =>
     applyItems(contentItemsInput(next), suffix);
-  };
 
-  const setText = (index: number, text: string): void => {
-    onApply(
+  const setText = async (index: number, text: string): Promise<void> => {
+    await apply(
       { op: 'content.setText', params: { question: ref, param, index, text } },
-      key(`:${index}`),
+      `:${index}`,
     );
   };
 
   const addText = (): void => {
-    applyItems([...contentItemsInput(items), newTextItem('')], 'Add');
+    void applyItems([...contentItemsInput(items), newTextItem('')], 'Add');
   };
 
   const removeItem = (index: number): void => {
-    setItems(
+    void setItems(
       items.filter((_, at) => at !== index),
       '',
     );
   };
 
   const moveItem = (index: number, delta: -1 | 1): void => {
-    setItems(swap(items, index, index + delta), 'Order');
+    void setItems(swap(items, index, index + delta), 'Order');
   };
-
-  const [mediaError, setMediaError] = useState<string | null>(null);
-  const [addingMedia, setAddingMedia] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const imageInput = useRef<HTMLInputElement>(null);
-  const audioInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
 
   const inputFor = (kind: MediaKind): HTMLInputElement | null => {
     switch (kind) {
@@ -207,13 +229,7 @@ export function ContentEditor({
         call: { query: 'node.get', params: { node: ref } },
       })) as NodeGetResult;
       const latest = current.kind === 'question' ? itemsOf(current.node, param) : items;
-      onApply(
-        {
-          op: param === 'answer' ? 'question.setAnswerContent' : 'question.setContent',
-          params: { question: ref, items: [...contentItemsInput(latest), ...addedItems] },
-        },
-        key('Add'),
-      );
+      await applyItems([...contentItemsInput(latest), ...addedItems], 'Add');
     }
   };
 
@@ -301,6 +317,12 @@ export function ContentEditor({
             {mediaError}
           </div>
         ) : null}
+        {applyError !== null ? (
+          <div className={styles.mediaError} role="alert" data-testid={`${prefix}-apply-error`}>
+            <Icon name="alertCircle" size={13} />
+            {applyError}
+          </div>
+        ) : null}
         <div className={styles.elements}>
           {items.map((item, index) => {
             const category = categoryForType(item.type);
@@ -318,7 +340,9 @@ export function ContentEditor({
                   {item.type === 'text' ? (
                     <CommitField
                       value={item.value}
-                      onCommit={(text) => setText(index, text)}
+                      onCommit={(text) => {
+                        void setText(index, text);
+                      }}
                       multiline
                       autoGrow
                       inputClassName={`${styles.elInput} ${styles.elTextarea}`}
