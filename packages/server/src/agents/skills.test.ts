@@ -99,6 +99,21 @@ describe('agent skills (H05)', () => {
     expect([...mentioned].filter((name) => !registered.has(name))).toEqual([]);
   });
 
+  it('defaults questions to simple and allows special types only on request (X33)', () => {
+    for (const name of ['build-package', 'generate-theme']) {
+      const skill = AGENT_SKILLS.find((candidate) => candidate.name === name);
+      if (skill === undefined) {
+        throw new Error(`${name} is missing from AGENT_SKILLS`);
+      }
+      const body = skillBody(skill);
+      expect(body).toContain('По умолчанию все вопросы — обычные (`simple`)');
+      expect(body).toContain('(`stake`, `no-risk`, `for-all`, `secret`, `stake-all`)');
+      expect(body).toContain('не больше двух на раунд');
+      expect(body).not.toContain('Чередуй типы');
+      expect(body).not.toContain('разными типами');
+    }
+  });
+
   it('writes SKILL.md into <dir>/<name> and removes stale skills', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'siqraft-skills-'));
     directories.push(directory);
