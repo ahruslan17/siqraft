@@ -481,6 +481,7 @@ export const en: Record<MessageKey, string> = {
   contentElement: 'Element',
   fileMedia: 'file: {name}',
   addElement: 'Add element',
+  showTogetherWithNext: 'Show together with next',
   rightAnswers: 'Correct answers',
   wrongAnswers: 'Wrong answers',
   answerOptions: 'Answer options',

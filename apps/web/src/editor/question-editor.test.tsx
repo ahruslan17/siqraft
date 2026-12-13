@@ -185,6 +185,79 @@ describe('QuestionEditor', () => {
     expect(store.getState().error).toBeNull();
   });
 
+  it('toggles "show together with next" for every item except the last', async () => {
+    const user = userEvent.setup();
+    const { store, backend } = await setup();
+    const id = questionOf(store).id;
+    await store.apply({
+      op: 'question.setContent',
+      params: {
+        question: { id },
+        items: [
+          { type: 'text', value: 'Первый' },
+          { type: 'text', value: 'Второй' },
+          { type: 'text', value: 'Третий' },
+        ],
+      },
+    });
+    await store.apply({
+      op: 'question.setAnswerContent',
+      params: {
+        question: { id },
+        items: [
+          { type: 'text', value: 'Ответ 1' },
+          { type: 'text', value: 'Ответ 2' },
+        ],
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('content-together-0')).toBeTruthy();
+    });
+
+    // The last item has nothing to be shown together with.
+    expect(screen.queryByTestId('content-together-2')).toBeNull();
+    expect(screen.queryByTestId('answer-content-together-1')).toBeNull();
+
+    const apply = vi.spyOn(backend, 'doc.apply');
+    await user.click(screen.getByTestId('content-together-0'));
+    expect(store.getState().error).toBeNull();
+
+    await waitFor(() => {
+      expect(questionContentItems(questionOf(store))[0]?.waitForFinish).toBe(false);
+    });
+    const questionCall = (
+      apply.mock.calls.at(-1)?.[0] as unknown as
+        { readonly call: { readonly op: string; readonly params: unknown } } | undefined
+    )?.call;
+    expect(questionCall?.op).toBe('question.setContent');
+    const questionItems = (
+      questionCall?.params as {
+        readonly items: readonly { readonly value: string; readonly waitForFinish: boolean }[];
+      }
+    ).items;
+    expect(questionItems.map((item) => item.waitForFinish)).toEqual([false, true, true]);
+    expect(questionItems.map((item) => item.value)).toEqual(['Первый', 'Второй', 'Третий']);
+    expect(questionContentItems(questionOf(store))[0]?.waitForFinish).toBe(false);
+
+    // The same toggle exists in the answer block and uses its own operation.
+    await user.click(screen.getByTestId('answer-content-together-0'));
+    await waitFor(() => {
+      expect(answerContentItems(questionOf(store))[0]?.waitForFinish).toBe(false);
+    });
+    const answerCall = (
+      apply.mock.calls.at(-1)?.[0] as unknown as
+        { readonly call: { readonly op: string; readonly params: unknown } } | undefined
+    )?.call;
+    expect(answerCall?.op).toBe('question.setAnswerContent');
+    const answerItems = (
+      answerCall?.params as {
+        readonly items: readonly { readonly value: string; readonly waitForFinish: boolean }[];
+      }
+    ).items;
+    expect(answerItems.map((item) => item.waitForFinish)).toEqual([false, true]);
+    expect(store.getState().error).toBeNull();
+  });
+
   it('keeps an empty answer content as a compact row that expands', async () => {
     const user = userEvent.setup();
     const { store } = await setup();

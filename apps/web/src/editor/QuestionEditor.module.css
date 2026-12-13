@@ -407,6 +407,22 @@
   white-space: nowrap;
 }
 
+/* X30: "show together with next" belongs to the item, not to the toolbar. */
+.elTogether {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.elTogether input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .answers {
   display: flex;
   flex-direction: column;

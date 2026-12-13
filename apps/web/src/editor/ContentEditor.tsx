@@ -180,6 +180,18 @@ export function ContentEditor({
     void setItems(swap(items, index, index + delta), 'Order');
   };
 
+  /**
+   * X30: `waitForFinish: false` puts this item and the next one into the same
+   * on-screen step. Only that item is inverted; the rest of the list is resent
+   * unchanged, because the operation replaces the whole parameter.
+   */
+  const toggleTogether = (index: number): void => {
+    const next = items.map((item, at) =>
+      at === index ? { ...item, waitForFinish: !item.waitForFinish } : item,
+    );
+    void setItems(next, 'Together');
+  };
+
   const inputFor = (kind: MediaKind): HTMLInputElement | null => {
     switch (kind) {
       case 'image':
@@ -367,6 +379,17 @@ export function ContentEditor({
                         ? t('fileMedia', { name: item.value })
                         : `${t('externalMedia')}: ${item.value}`}
                     </span>
+                  )}
+                  {last ? null : (
+                    <label className={styles.elTogether}>
+                      <input
+                        type="checkbox"
+                        checked={item.waitForFinish === false}
+                        onChange={() => toggleTogether(index)}
+                        data-testid={`${prefix}-together-${index}`}
+                      />
+                      <span>{t('showTogetherWithNext')}</span>
+                    </label>
                   )}
                 </div>
                 <span className={styles.elOrder}>
