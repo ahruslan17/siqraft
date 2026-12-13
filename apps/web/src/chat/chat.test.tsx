@@ -43,6 +43,9 @@ class FakeChatBackend implements ChatBackend {
   readonly permissionAnswers: MethodParams<'agent.permission.answer'>[] = [];
   settingsCalls = 0;
   promptFailure: Error | null = null;
+  sessions: MethodResult<'agent.sessions'>['sessions'] = [];
+  sessionsFailure: Error | null = null;
+  readonly sessionCalls: MethodParams<'agent.sessions'>[] = [];
   hasModel: boolean;
   private readonly updateHandlers = new Set<UpdateHandler>();
   private readonly permissionHandlers = new Set<PermissionHandler>();
@@ -120,8 +123,14 @@ class FakeChatBackend implements ChatBackend {
     return Promise.resolve({ sessionId: 's1' });
   }
 
-  'agent.sessions'(): Promise<MethodResult<'agent.sessions'>> {
-    return Promise.resolve({ sessions: [] });
+  'agent.sessions'(
+    params: MethodParams<'agent.sessions'>,
+  ): Promise<MethodResult<'agent.sessions'>> {
+    this.sessionCalls.push(params);
+    if (this.sessionsFailure !== null) {
+      return Promise.reject(this.sessionsFailure);
+    }
+    return Promise.resolve({ sessions: this.sessions });
   }
 
   'agent.load'(params: MethodParams<'agent.load'>): Promise<MethodResult<'agent.load'>> {
@@ -1088,6 +1097,74 @@ describe('ChatPanel', () => {
       backend.emitPermission(permissionEvent({ requestId: 'perm-3' }));
     });
     expect(await screen.findByRole('dialog', { name: 'Агент просит разрешение' })).toBeTruthy();
+
+    store.dispose();
+  });
+
+  it('lists past sessions in the order the server returns them', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = [
+      {
+        sessionId: 's2',
+        title: 'Собери вопросы про Прагу',
+        name: 'Пакет',
+        updatedAt: '2026-12-13T12:30:00.000Z',
+      },
+      {
+        sessionId: 's1',
+        title: '',
+        name: 'Пакет',
+        updatedAt: '2026-12-12T09:05:00.000Z',
+      },
+    ];
+    const store = renderPanel(backend);
+
+    await user.click(await screen.findByTestId('chat-history'));
+
+    const rows = await screen.findAllByRole('option');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('Собери вопросы про Прагу');
+    expect(rows[1]?.textContent).toContain('Без названия');
+    expect(backend.sessionCalls).toEqual([{ docId: 'doc-1' }]);
+
+    store.dispose();
+  });
+
+  it('says there are no past sessions when the list is empty', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+
+    await user.click(await screen.findByTestId('chat-history'));
+
+    expect(await screen.findByText('Прошлых сессий нет')).toBeTruthy();
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+    store.dispose();
+  });
+
+  it('shows the usual chat error when the session list fails', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessionsFailure = new BackendError('internal', 'index is gone');
+    const store = renderPanel(backend);
+
+    await user.click(await screen.findByTestId('chat-history'));
+
+    expect(await screen.findByText(/Не удалось загрузить историю/u)).toBeTruthy();
+
+    store.dispose();
+  });
+
+  it('hides the history button in web mode without an agent', async () => {
+    const backend = new FakeChatBackend('inprocess');
+    const store = renderPanel(backend);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-messages')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('chat-history')).toBeNull();
 
     store.dispose();
   });
