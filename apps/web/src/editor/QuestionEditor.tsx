@@ -287,9 +287,10 @@ export function QuestionEditor({
                 <CommitField
                   value={question.info.comments}
                   multiline
+                  autoGrow
                   rows={2}
                   onCommit={(value) => setInfo('comments', value)}
-                  inputClassName={styles.textarea}
+                  inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
                   id="question-comment"
                   testId="question-comment"
                   ariaLabel={t('comment')}
