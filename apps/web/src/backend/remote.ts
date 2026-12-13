@@ -191,6 +191,16 @@ export class RemoteBackend implements UiBackend {
     return this.call('agent.list', params);
   }
 
+  async 'agent.sessions'(
+    params: MethodParams<'agent.sessions'>,
+  ): Promise<MethodResult<'agent.sessions'>> {
+    return this.call('agent.sessions', params);
+  }
+
+  async 'agent.load'(params: MethodParams<'agent.load'>): Promise<MethodResult<'agent.load'>> {
+    return this.call('agent.load', params);
+  }
+
   async 'agent.start'(params: MethodParams<'agent.start'>): Promise<MethodResult<'agent.start'>> {
     return this.call('agent.start', params);
   }

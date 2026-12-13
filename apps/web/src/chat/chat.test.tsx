@@ -120,6 +120,14 @@ class FakeChatBackend implements ChatBackend {
     return Promise.resolve({ sessionId: 's1' });
   }
 
+  'agent.sessions'(): Promise<MethodResult<'agent.sessions'>> {
+    return Promise.resolve({ sessions: [] });
+  }
+
+  'agent.load'(params: MethodParams<'agent.load'>): Promise<MethodResult<'agent.load'>> {
+    return Promise.resolve({ sessionId: params.sessionId });
+  }
+
   'agent.setModel'(
     params: MethodParams<'agent.setModel'>,
   ): Promise<MethodResult<'agent.setModel'>> {

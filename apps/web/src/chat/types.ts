@@ -150,7 +150,9 @@ export interface ChatState {
 export interface ChatBackend {
   readonly kind: BackendKind;
   'settings.get'(params: MethodParams<'settings.get'>): Promise<MethodResult<'settings.get'>>;
+  'agent.sessions'(params: MethodParams<'agent.sessions'>): Promise<MethodResult<'agent.sessions'>>;
   'agent.start'(params: MethodParams<'agent.start'>): Promise<MethodResult<'agent.start'>>;
+  'agent.load'(params: MethodParams<'agent.load'>): Promise<MethodResult<'agent.load'>>;
   'agent.prompt'(params: MethodParams<'agent.prompt'>): Promise<MethodResult<'agent.prompt'>>;
   'agent.cancel'(params: MethodParams<'agent.cancel'>): Promise<MethodResult<'agent.cancel'>>;
   'agent.setModel'(params: MethodParams<'agent.setModel'>): Promise<MethodResult<'agent.setModel'>>;

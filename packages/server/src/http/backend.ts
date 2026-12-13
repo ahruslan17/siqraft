@@ -298,7 +298,9 @@ export function createHandlers(ctx: BackendContext): HandlerMap {
     // H04: model settings are served by `settings.*`; the agent has one
     // built-in harness and takes no profile id.
     'agent.list': () => notAvailable(),
+    'agent.sessions': () => notAvailable(),
     'agent.start': () => notAvailable(),
+    'agent.load': () => notAvailable(),
     'agent.prompt': () => notAvailable(),
     'agent.cancel': () => notAvailable(),
     'agent.setModel': () => notAvailable(),

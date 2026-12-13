@@ -43,6 +43,20 @@ export const RecoveryInfoSchema = z.strictObject({
 });
 
 /**
+ * X38: one past agent session of a package, as `agent.sessions` lists it. The
+ * id is the Siqraft UUID that `agent.load` takes back.
+ */
+export const AgentSessionSummarySchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  /** First prompt text; empty until the first prompt. */
+  title: z.string(),
+  /** Package name at the time of the last turn. */
+  name: z.string(),
+  /** Last turn or start, ISO 8601. */
+  updatedAt: z.string().min(1),
+});
+
+/**
  * Package nodes the user points the agent at (A08). The server turns them into
  * a text resource block with breadcrumbs, ids and a brief package tree.
  */
@@ -241,8 +255,21 @@ export const METHODS = {
     params: z.strictObject({}),
     result: z.unknown(),
   },
+  /**
+   * X38: past sessions of one open package, newest first. The server resolves
+   * the package path the same way as the session registry does.
+   */
+  'agent.sessions': {
+    params: z.strictObject({ docId: DocIdSchema }),
+    result: z.strictObject({ sessions: z.array(AgentSessionSummarySchema) }),
+  },
   'agent.start': {
     params: z.strictObject({ docId: DocIdSchema }),
+    result: z.strictObject({ sessionId: SessionIdSchema }),
+  },
+  /** X38: brings a recorded session back to life for the given package. */
+  'agent.load': {
+    params: z.strictObject({ sessionId: SessionIdSchema, docId: DocIdSchema }),
     result: z.strictObject({ sessionId: SessionIdSchema }),
   },
   'agent.prompt': {
