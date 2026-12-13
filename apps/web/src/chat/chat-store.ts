@@ -305,6 +305,15 @@ export class ChatStore {
     try {
       const loaded = await this.backend['agent.load']({ sessionId, docId });
       this.set({ sessionId: loaded.sessionId, status: 'ready' });
+      // The loaded session replaces the live one, as in `newChat`; a session
+      // that already exited needs no stop.
+      if (previous.sessionId !== null && previous.sessionId !== loaded.sessionId) {
+        try {
+          await this.backend['agent.stop']({ sessionId: previous.sessionId });
+        } catch {
+          // Stopping is best effort; the picked session is already open.
+        }
+      }
     } catch (error) {
       this.promptEcho = null;
       this.autoAllow = previous.autoAllow;

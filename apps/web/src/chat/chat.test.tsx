@@ -46,6 +46,7 @@ class FakeChatBackend implements ChatBackend {
   sessions: MethodResult<'agent.sessions'>['sessions'] = [];
   sessionsFailure: Error | null = null;
   readonly sessionCalls: MethodParams<'agent.sessions'>[] = [];
+  readonly stops: MethodParams<'agent.stop'>[] = [];
   readonly loadCalls: MethodParams<'agent.load'>[] = [];
   loadFailure: Error | null = null;
   /** X40: history `agent.load` replays these updates before it resolves. */
@@ -179,7 +180,8 @@ class FakeChatBackend implements ChatBackend {
     return Promise.resolve({});
   }
 
-  'agent.stop'(): Promise<MethodResult<'agent.stop'>> {
+  'agent.stop'(params: MethodParams<'agent.stop'>): Promise<MethodResult<'agent.stop'>> {
+    this.stops.push(params);
     return Promise.resolve({});
   }
 
@@ -1245,6 +1247,8 @@ describe('ChatPanel', () => {
     expect(screen.getByText('Собери вопросы про Прагу')).toBeTruthy();
     expect(screen.queryByText('Старая лента')).toBeNull();
     expect(backend.loadCalls).toEqual([{ sessionId: 's2', docId: 'doc-1' }]);
+    // The live session is stopped the same way `newChat` does it.
+    expect(backend.stops).toEqual([{ sessionId: 's1' }]);
     expect(store.getState().sessionId).toBe('s2');
     // The menu closes after the pick.
     expect(screen.queryByTestId('chat-session-s2')).toBeNull();
@@ -1356,6 +1360,8 @@ describe('ChatPanel', () => {
 
     expect(await screen.findByText(/Не удалось загрузить историю/u)).toBeTruthy();
     expect(screen.getByText('Старая лента')).toBeTruthy();
+    // A failed load keeps the previous session alive.
+    expect(backend.stops).toEqual([]);
     expect(store.getState().sessionId).toBe('s1');
     expect(store.getState().status).toBe('ready');
 
