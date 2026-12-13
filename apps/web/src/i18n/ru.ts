@@ -479,6 +479,7 @@ export const ru = {
   contentElement: 'Элемент',
   fileMedia: 'файл: {name}',
   addElement: 'Добавить элемент',
+  showTogetherWithNext: 'Показывать вместе со следующим',
   rightAnswers: 'Правильные ответы',
   wrongAnswers: 'Неправильные ответы',
   answerOptions: 'Варианты ответа',
