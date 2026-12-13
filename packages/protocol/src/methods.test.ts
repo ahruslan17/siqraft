@@ -162,8 +162,25 @@ const validCases: Record<MethodName, Case> = {
     params: {},
     result: { profiles: [] },
   },
+  'agent.sessions': {
+    params: { docId: 'doc1' },
+    result: {
+      sessions: [
+        {
+          sessionId: 's1',
+          title: 'Добавь раунд',
+          name: 'Package',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    },
+  },
   'agent.start': {
     params: { docId: 'doc1' },
+    result: { sessionId: 's1' },
+  },
+  'agent.load': {
+    params: { sessionId: 's1', docId: 'doc1' },
     result: { sessionId: 's1' },
   },
   'agent.prompt': {
@@ -232,7 +249,13 @@ const invalidParams: Record<MethodName, readonly unknown[]> = {
   'settings.setModelImageSupport': [{ model: '', supported: true }, { model: 'a' }],
   'settings.refreshModels': [{ extra: true }],
   'agent.list': [{ unknown: true }],
+  'agent.sessions': [{}, { docId: '' }, { docId: 'doc1', extra: true }],
   'agent.start': [{}, { profileId: 'siqraft', docId: 'doc1' }],
+  'agent.load': [
+    { sessionId: 's1' },
+    { sessionId: '', docId: 'doc1' },
+    { sessionId: 's1', docId: 1 },
+  ],
   'agent.prompt': [
     { sessionId: 's1', prompt: 'hello' },
     {

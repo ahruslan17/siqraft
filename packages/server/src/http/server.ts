@@ -216,6 +216,14 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
 
   const bridge = new AgentBridge({ dataDir, documents: service });
   await bridge.start();
+  // X36/X38: package path and name of an open document. The session registry
+  // and `agent.sessions` read the path from here, so both agree on the key.
+  const documentInfo = (docId: string) => {
+    const handle = service.get(docId);
+    return handle === undefined
+      ? undefined
+      : { path: handle.path ?? null, name: handle.doc.pkg.name };
+  };
   const manager = new AgentManager({
     dataDir,
     bridge,
@@ -238,17 +246,12 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
             params: { depth: 3 },
           }) as TreeNode);
     },
-    documentInfo: (docId) => {
-      const handle = service.get(docId);
-      return handle === undefined
-        ? undefined
-        : { path: handle.path ?? null, name: handle.doc.pkg.name };
-    },
+    documentInfo,
     events: (event, params) => broadcast(event, params),
   });
   const handlers = {
     ...createHandlers({ service }),
-    ...agentMethods(manager),
+    ...agentMethods(manager, { documentInfo }),
     ...settingsMethods(settings),
   };
   const webDir = resolve(opts.webDir ?? DEFAULT_STATIC_DIR);
