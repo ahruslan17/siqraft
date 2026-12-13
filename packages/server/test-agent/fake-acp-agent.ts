@@ -31,6 +31,10 @@
  *
  * The ACP display name comes from `FAKE_AGENT_NAME`; without it the agent keeps
  * its internal name. Screenshot generators use a neutral demo name.
+ *
+ * X37: `initialize` advertises `loadSession` unless `FAKE_AGENT_LOAD_SESSION` is
+ * `false`; `session/load` replays two `session/update` chunks and reports the
+ * received `cwd`/`mcpServers` on stderr (the manager writes it to `agent.log`).
  */
 import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
@@ -501,9 +505,14 @@ app.onRequest(acp.methods.agent.initialize, ({ params }) => {
     ...(process.env['FAKE_AGENT_EMBEDDED_CONTEXT'] === 'false' ? {} : { embeddedContext: true }),
     ...(process.env['FAKE_AGENT_IMAGE'] === 'false' ? {} : { image: true }),
   };
+  // X37: `loadSession` defaults to true; FAKE_AGENT_LOAD_SESSION=false is an
+  // agent that cannot replay a stored session.
   return {
     protocolVersion: params.protocolVersion,
-    agentCapabilities: Object.keys(promptCapabilities).length === 0 ? {} : { promptCapabilities },
+    agentCapabilities: {
+      ...(process.env['FAKE_AGENT_LOAD_SESSION'] === 'false' ? {} : { loadSession: true }),
+      ...(Object.keys(promptCapabilities).length === 0 ? {} : { promptCapabilities }),
+    },
     agentInfo: { name: AGENT_NAME, version: '0.0.0' },
   };
 });
@@ -523,6 +532,41 @@ app.onRequest(acp.methods.agent.session.new, ({ params }) => {
   return models.length === 0
     ? { sessionId: session.id }
     : { sessionId: session.id, configOptions: configOptions(models[0] ?? '') };
+});
+
+/**
+ * X37: replays a stored session. The client gets two `session/update`
+ * notifications before the response, so a test can assert the order; the load
+ * parameters go to stderr because the manager writes stderr to `agent.log`.
+ */
+app.onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
+  const models = modelValues();
+  const session: SessionState = {
+    id: params.sessionId,
+    cwd: params.cwd,
+    mcpServers: params.mcpServers,
+    mcpClients: new Map(),
+    scenario: null,
+    cancel: null,
+    model: models[0],
+  };
+  sessions.set(session.id, session);
+  process.stderr.write(
+    `fake-acp-agent: load ${JSON.stringify({
+      sessionId: params.sessionId,
+      cwd: params.cwd,
+      mcpServers: params.mcpServers,
+    })}\n`,
+  );
+  await notifyUpdate(client, session.id, {
+    sessionUpdate: 'user_message_chunk',
+    content: { type: 'text', text: 'replayed user message' },
+  });
+  await notifyUpdate(client, session.id, {
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'replayed agent message' },
+  });
+  return models.length === 0 ? {} : { configOptions: configOptions(models[0] ?? '') };
 });
 
 app.onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {

@@ -17,6 +17,7 @@ import {
   attachmentBlocks,
   attachmentHint,
   attachmentLabel,
+  nextAttachmentSeq,
   saveAttachments,
   type SavedAttachment,
 } from './attachments.js';
@@ -25,10 +26,11 @@ import { resolveOpencodeBinary, type OpencodeBinary } from './binary.js';
 import { writeOpencodeConfig } from './config.js';
 import { buildAgentEnvironment } from './environment.js';
 import { modelSelection, type ModelSelection } from './models.js';
-import { SessionIndex } from './session-index.js';
+import { SessionIndex, type SessionIndexRecord } from './session-index.js';
 import type {
   AgentEventEmitter,
   AgentEventName,
+  AgentLaunchSettings,
   AgentSessionInfo,
   AgentSessionStatus,
   AgentSettingsReader,
@@ -131,6 +133,12 @@ interface PendingPermission {
   readonly settle: (response: acp.RequestPermissionResponse) => void;
 }
 
+/** X37: a spawned agent process with the ACP client already connected to it. */
+interface OpenedSession {
+  readonly session: RunningSession;
+  readonly connection: acp.ClientConnection;
+}
+
 interface RunningSession {
   readonly sessionId: string;
   readonly docId: string;
@@ -145,6 +153,8 @@ interface RunningSession {
   supportsEmbeddedContext: boolean;
   /** True when the agent accepts `image` prompt blocks (ACP capability, X23). */
   supportsImage: boolean;
+  /** True when the agent can replay a stored session through `session/load` (X37). */
+  supportsLoadSession: boolean;
   /** Last attachment number used in this session; files of past turns survive. */
   attachmentSeq: number;
   /** X36: registry entry timestamps and the title of the first prompt. */
@@ -397,7 +407,7 @@ export class AgentManager {
   private readonly events: AgentEventEmitter | undefined;
   private readonly permissionTimeoutMs: number;
   private readonly spawn: SpawnAgent;
-  private readonly sessions = new Map<string, RunningSession>();
+  private readonly live = new Map<string, RunningSession>();
   private readonly index: SessionIndex;
   private binary: OpencodeBinary | undefined;
 
@@ -426,12 +436,20 @@ export class AgentManager {
 
   /** Sessions that are still registered, including ones whose process exited. */
   list(): AgentSessionInfo[] {
-    return [...this.sessions.values()].map((session) => ({
+    return [...this.live.values()].map((session) => ({
       sessionId: session.sessionId,
       docId: session.docId,
       cwd: session.cwd,
       status: session.status,
     }));
+  }
+
+  /**
+   * X37: past sessions of one package file, newest first. A package without a
+   * saved file has no records yet, so its list is empty.
+   */
+  async sessions(path: string | null): Promise<SessionIndexRecord[]> {
+    return path === null ? [] : this.index.listByPath(path);
   }
 
   /**
@@ -455,10 +473,7 @@ export class AgentManager {
    * handshake. The generated config and environment are recreated each start.
    */
   async start(docId: string): Promise<string> {
-    const endpoint = this.bridge.endpoint;
-    if (endpoint === undefined) {
-      throw new AgentError('agent.startFailed', 'Agent bridge is not started');
-    }
+    const endpoint = this.requireEndpoint();
 
     const binary = await this.ensureBinary();
     const settings = await this.settings();
@@ -466,13 +481,146 @@ export class AgentManager {
 
     const sessionId = randomUUID();
     const sessionDir = join(this.dataDir, 'sessions', sessionId);
-    await mkdir(sessionDir, { recursive: true });
 
-    const log = createWriteStream(join(sessionDir, LOG_FILE), { flags: 'a' });
+    let opened: OpenedSession | undefined;
+    try {
+      opened = await this.openSession({ sessionId, docId, cwd: sessionDir, binary, settings });
+      const { session, connection } = opened;
+      await this.initializeSession(session, connection);
+
+      const token = this.bridge.issueToken(sessionId, docId);
+      const created = await connection.agent.request(acp.methods.agent.session.new, {
+        cwd: sessionDir,
+        mcpServers: [this.mcpServer(endpoint, token)],
+      });
+      session.acpSessionId = created.sessionId;
+      session.models = modelSelection(created.configOptions);
+      await this.applyStoredModel(session, settings.selectedModel);
+      this.emitModels(session);
+      // X36: the record lands before `start` returns; the file outlives `stop`.
+      // The registry is auxiliary, so a failed write does not fail the start.
+      await this.writeSessionRecord(session).catch(() => undefined);
+      this.live.set(sessionId, session);
+      return sessionId;
+    } catch (error) {
+      if (opened !== undefined) {
+        this.discard(opened.session);
+      }
+      if (error instanceof AgentError) {
+        throw error;
+      }
+      throw new AgentError('agent.startFailed', opened?.session.exitReason ?? reasonOf(error));
+    }
+  }
+
+  /**
+   * X37: brings a recorded session back to life in its own folder. The process
+   * is spawned in `<dataDir>/sessions/<sessionId>`, `session/load` replays the
+   * stored history through the same `agent.update` channel as a live turn, and
+   * the session accepts a `prompt` afterwards. A session that is still running
+   * is returned as is; an agent without `loadSession` is refused.
+   */
+  async load(sessionId: string, docId: string): Promise<string> {
+    const live = this.live.get(sessionId);
+    if (live !== undefined) {
+      if (live.status === 'running' && live.connection !== undefined) {
+        return sessionId;
+      }
+      this.live.delete(sessionId);
+      this.discard(live);
+    }
+
+    const endpoint = this.requireEndpoint();
+    const record = await this.findSessionRecord(sessionId, docId);
+    if (record === undefined) {
+      throw new AgentError('agent.notFound', `Unknown agent session: ${sessionId}`);
+    }
+
+    const binary = await this.ensureBinary();
+    const settings = await this.settings();
+    await writeOpencodeConfig(this.dataDir, settings);
+    const sessionDir = join(this.dataDir, 'sessions', sessionId);
+
+    let opened: OpenedSession | undefined;
+    try {
+      opened = await this.openSession({ sessionId, docId, cwd: sessionDir, binary, settings });
+      const { session, connection } = opened;
+      // X37: continue the attachment numbering of earlier turns, so a new file
+      // never overwrites one the history still points at.
+      session.attachmentSeq = await nextAttachmentSeq(sessionDir);
+      await this.initializeSession(session, connection);
+      if (!session.supportsLoadSession) {
+        throw new AgentError(
+          'agent.loadUnsupported',
+          `Agent does not support session/load: ${sessionId}`,
+        );
+      }
+
+      const token = this.bridge.issueToken(sessionId, docId);
+      // Replay updates arrive before this response and reach the UI through
+      // the `agent.update` handler wired in `openSession`.
+      const loaded = await connection.agent.request(acp.methods.agent.session.load, {
+        sessionId: record.acpSessionId,
+        cwd: sessionDir,
+        mcpServers: [this.mcpServer(endpoint, token)],
+      });
+      session.acpSessionId = record.acpSessionId;
+      session.models = modelSelection(loaded.configOptions);
+      session.title = record.title;
+      session.createdAt = record.createdAt;
+      this.emitModels(session);
+      this.live.set(sessionId, session);
+      return sessionId;
+    } catch (error) {
+      if (opened !== undefined) {
+        this.discard(opened.session);
+      }
+      if (error instanceof AgentError) {
+        throw error;
+      }
+      throw new AgentError('agent.startFailed', opened?.session.exitReason ?? reasonOf(error));
+    }
+  }
+
+  /** The live bridge endpoint; without it no MCP server can be announced. */
+  private requireEndpoint(): string {
+    const endpoint = this.bridge.endpoint;
+    if (endpoint === undefined) {
+      throw new AgentError('agent.startFailed', 'Agent bridge is not started');
+    }
+    return endpoint;
+  }
+
+  /** The `siqraft mcp --live` server of one session; the token is its only secret. */
+  private mcpServer(endpoint: string, token: string): acp.McpServerStdio {
+    return {
+      name: 'siqraft',
+      command: this.nodeCommand,
+      args: [...this.cliArgs, this.cliMain, 'mcp', '--live', endpoint, '--token', token],
+      env: [],
+    };
+  }
+
+  /**
+   * Spawns the pinned agent in `cwd` and connects the ACP client to it. The
+   * stream handlers are wired before the handshake, so both a live turn and a
+   * replay reach `agent.update` the same way.
+   */
+  private async openSession(options: {
+    readonly sessionId: string;
+    readonly docId: string;
+    readonly cwd: string;
+    readonly binary: OpencodeBinary;
+    readonly settings: AgentLaunchSettings;
+  }): Promise<OpenedSession> {
+    const { sessionId, docId, cwd, binary, settings } = options;
+    await mkdir(cwd, { recursive: true });
+
+    const log = createWriteStream(join(cwd, LOG_FILE), { flags: 'a' });
     let child: ChildProcess;
     try {
       child = this.spawn(binary.path, [...this.commandArgs], {
-        cwd: sessionDir,
+        cwd,
         env: {
           ...buildAgentEnvironment({
             dataDir: this.dataDir,
@@ -498,13 +646,14 @@ export class AgentManager {
     const session: RunningSession = {
       sessionId,
       docId,
-      cwd: sessionDir,
+      cwd,
       child,
       log,
       permissions: new Map(),
       status: 'running',
       supportsEmbeddedContext: false,
       supportsImage: false,
+      supportsLoadSession: false,
       attachmentSeq: 0,
       createdAt: new Date().toISOString(),
       title: '',
@@ -543,7 +692,6 @@ export class AgentManager {
       this.askPermission(session, params),
     );
 
-    let connection: acp.ClientConnection | undefined;
     try {
       if (child.stdin === null || child.stdout === null) {
         throw new Error('Agent process has no stdio pipes');
@@ -552,39 +700,12 @@ export class AgentManager {
         Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
         Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
       );
-      connection = app.connect(stream);
+      const connection = app.connect(stream);
       session.connection = connection;
       void connection.closed.then(() => {
         this.handleConnectionClosed(session);
       });
-
-      const initialized = await connection.agent.request(acp.methods.agent.initialize, {
-        protocolVersion: 1,
-        clientCapabilities: {},
-        clientInfo: { name: CLIENT_NAME, version: CLIENT_VERSION },
-      });
-      session.supportsEmbeddedContext =
-        initialized.agentCapabilities?.promptCapabilities?.embeddedContext === true;
-      session.supportsImage = initialized.agentCapabilities?.promptCapabilities?.image === true;
-
-      const token = this.bridge.issueToken(sessionId, docId);
-      const mcpServer: acp.McpServerStdio = {
-        name: 'siqraft',
-        command: this.nodeCommand,
-        args: [...this.cliArgs, this.cliMain, 'mcp', '--live', endpoint, '--token', token],
-        env: [],
-      };
-      const created = await connection.agent.request(acp.methods.agent.session.new, {
-        cwd: sessionDir,
-        mcpServers: [mcpServer],
-      });
-      session.acpSessionId = created.sessionId;
-      session.models = modelSelection(created.configOptions);
-      await this.applyStoredModel(session, settings.selectedModel);
-      this.emitModels(session);
-      // X36: the record lands before `start` returns; the file outlives `stop`.
-      // The registry is auxiliary, so a failed write does not fail the start.
-      await this.writeSessionRecord(session).catch(() => undefined);
+      return { session, connection };
     } catch (error) {
       this.discard(session);
       if (error instanceof AgentError) {
@@ -592,9 +713,38 @@ export class AgentManager {
       }
       throw new AgentError('agent.startFailed', session.exitReason ?? reasonOf(error));
     }
+  }
 
-    this.sessions.set(sessionId, session);
-    return sessionId;
+  /** ACP handshake; remembers the capabilities the manager branches on. */
+  private async initializeSession(
+    session: RunningSession,
+    connection: acp.ClientConnection,
+  ): Promise<void> {
+    const initialized = await connection.agent.request(acp.methods.agent.initialize, {
+      protocolVersion: 1,
+      clientCapabilities: {},
+      clientInfo: { name: CLIENT_NAME, version: CLIENT_VERSION },
+    });
+    session.supportsEmbeddedContext =
+      initialized.agentCapabilities?.promptCapabilities?.embeddedContext === true;
+    session.supportsImage = initialized.agentCapabilities?.promptCapabilities?.image === true;
+    session.supportsLoadSession = initialized.agentCapabilities?.loadSession === true;
+  }
+
+  /**
+   * X37: the registry record of a session of this document. Records are listed
+   * by package path, so a document without a saved file has no sessions.
+   */
+  private async findSessionRecord(
+    sessionId: string,
+    docId: string,
+  ): Promise<SessionIndexRecord | undefined> {
+    const path = this.documentInfo?.(docId)?.path ?? null;
+    if (path === null) {
+      return undefined;
+    }
+    const records = await this.index.listByPath(path);
+    return records.find((record) => record.sessionId === sessionId);
   }
 
   /**
@@ -752,7 +902,7 @@ export class AgentManager {
     requestId: string,
     outcome: acp.RequestPermissionResponse['outcome'],
   ): void {
-    const session = this.sessions.get(sessionId);
+    const session = this.live.get(sessionId);
     if (session === undefined) {
       return;
     }
@@ -768,11 +918,11 @@ export class AgentManager {
 
   /** Stops the process if it is still alive. Safe to call more than once. */
   async stop(sessionId: string): Promise<void> {
-    const session = this.sessions.get(sessionId);
+    const session = this.live.get(sessionId);
     if (session === undefined) {
       return;
     }
-    this.sessions.delete(sessionId);
+    this.live.delete(sessionId);
     session.status = 'exited';
     this.finishPermissions(session, cancelledResponse());
     this.finishTurn(session);
@@ -784,7 +934,7 @@ export class AgentManager {
   }
 
   async close(): Promise<void> {
-    const ids = [...this.sessions.keys()];
+    const ids = [...this.live.keys()];
     await Promise.all(ids.map((sessionId) => this.stop(sessionId)));
   }
 
@@ -793,7 +943,7 @@ export class AgentManager {
    * already answers (`agent.permission`); no answer is a refusal (INV-A6).
    */
   private confirmSave(sessionId: string, request: BridgeConfirmRequest): Promise<boolean> {
-    const session = this.sessions.get(sessionId);
+    const session = this.live.get(sessionId);
     if (session === undefined || session.status !== 'running') {
       return Promise.resolve(false);
     }
@@ -983,7 +1133,7 @@ export class AgentManager {
   private requireRunning(
     sessionId: string,
   ): RunningSession & { connection: acp.ClientConnection; acpSessionId: string } {
-    const session = this.sessions.get(sessionId);
+    const session = this.live.get(sessionId);
     if (session === undefined) {
       throw new AgentError('agent.exited', `Unknown agent session: ${sessionId}`);
     }
