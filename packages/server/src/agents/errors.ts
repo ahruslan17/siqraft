@@ -6,7 +6,8 @@ export type AgentErrorCode =
   | 'agent.binaryMissing'
   | 'agent.binaryTampered'
   | 'agent.attachmentRejected'
-  | 'agent.imageUnsupported';
+  | 'agent.imageUnsupported'
+  | 'agent.loadUnsupported';
 
 /**
  * An agent failure with a protocol-level code. Messages name the profile or

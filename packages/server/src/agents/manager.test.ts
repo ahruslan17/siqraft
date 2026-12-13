@@ -110,6 +110,12 @@ async function startHarness(
         ? null
         : (coreQueries.run(handle.doc.pkg, { query: 'tree', params: { depth: 3 } }) as TreeNode);
     },
+    documentInfo: (docId) => {
+      const handle = documents.get(docId);
+      return handle === undefined
+        ? undefined
+        : { path: handle.path ?? null, name: handle.doc.pkg.name };
+    },
     permissionTimeoutMs,
     events: (event, params) => {
       events.push({ event, params });
@@ -195,6 +201,29 @@ function envValue(env: NodeJS.ProcessEnv | undefined, name: string): string | un
   }
   const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === name);
   return key === undefined ? undefined : env[key];
+}
+
+/** X37: a package needs valid content before it can be saved to a path. */
+async function savePackage(harness: Harness, path: string): Promise<void> {
+  await harness.documents.apply(
+    harness.docId,
+    { op: 'round.add', params: { name: 'Round One' } },
+    { author: 'user' },
+  );
+  await harness.documents.apply(
+    harness.docId,
+    { op: 'theme.add', params: { round: { path: 'r1' }, name: 'Theme A' } },
+    { author: 'user' },
+  );
+  await harness.documents.apply(
+    harness.docId,
+    {
+      op: 'question.add',
+      params: { theme: { path: 'r1.t1' }, text: 'What is 2 + 2?', answers: ['4'] },
+    },
+    { author: 'user' },
+  );
+  await harness.documents.save(harness.docId, { path });
 }
 
 describe('AgentManager', () => {
@@ -655,5 +684,108 @@ describe('AgentManager', () => {
         { name: 'cat.png', mimeType: 'image/png', base64: PNG_BASE64 },
       ]),
     ).rejects.toMatchObject({ code: 'agent.imageUnsupported' });
+  });
+
+  it('reloads a recorded session in its folder and continues it (X37)', async () => {
+    const harness = await startHarness();
+    const path = join(harness.directory, 'session-package.siq');
+    await savePackage(harness, path);
+
+    const sessionId = await harness.manager.start(harness.docId);
+    const first = await harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['say first answer', 'end end_turn']),
+    );
+    expect(first.stopReason).toBe('end_turn');
+
+    const record = JSON.parse(
+      await readFile(join(harness.dataDir, 'agent-sessions', `${sessionId}.json`), 'utf8'),
+    ) as { acpSessionId: string; path: string };
+    expect(record.path).toBe(path);
+    expect(await harness.manager.sessions(path)).toEqual([
+      expect.objectContaining({ sessionId, acpSessionId: record.acpSessionId }),
+    ]);
+    expect(await harness.manager.sessions(null)).toEqual([]);
+
+    await harness.manager.stop(sessionId);
+    expect(harness.manager.list()).toEqual([]);
+
+    const spawnsBefore = harness.spawns.length;
+    const eventsBefore = harness.events.length;
+    await expect(harness.manager.load(sessionId, harness.docId)).resolves.toBe(sessionId);
+
+    // The replay reached `agent.update` before `load` resolved.
+    const replay = harness.events
+      .slice(eventsBefore)
+      .filter((record) => record.event === 'agent.update')
+      .map((record) => record.params as { update: { sessionUpdate: string; content?: unknown } });
+    expect(replay.map((entry) => entry.update.sessionUpdate)).toEqual([
+      'user_message_chunk',
+      'agent_message_chunk',
+    ]);
+    expect(JSON.stringify(replay.at(-1))).toContain('replayed agent message');
+
+    // A new process started in the same folder and got `cwd` + `mcpServers`.
+    expect(harness.spawns).toHaveLength(spawnsBefore + 1);
+    const call = harness.spawns.at(-1);
+    const sessionDir = join(harness.dataDir, 'sessions', sessionId);
+    expect(call?.options.cwd).toBe(sessionDir);
+
+    const log = await readFile(join(sessionDir, 'agent.log'), 'utf8');
+    const line = log.split('\n').find((entry) => entry.includes('fake-acp-agent: load '));
+    if (line === undefined) {
+      throw new Error(`session/load was not called:\n${log}`);
+    }
+    expect(typeof harness.bridge.endpoint).toBe('string');
+    const loaded = JSON.parse(line.slice('fake-acp-agent: load '.length)) as {
+      sessionId: string;
+      cwd: string;
+      mcpServers: Array<{ name: string; args: string[] }>;
+    };
+    expect(loaded.sessionId).toBe(record.acpSessionId);
+    expect(loaded.cwd).toBe(sessionDir);
+    expect(loaded.mcpServers.map((server) => server.name)).toEqual(['siqraft']);
+    const args = loaded.mcpServers[0]?.args ?? [];
+    expect(args).toEqual([
+      CLI,
+      'mcp',
+      '--live',
+      harness.bridge.endpoint,
+      '--token',
+      expect.any(String),
+    ]);
+
+    // The session continues as a live one.
+    const outcome = await harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['say after load', 'end end_turn']),
+    );
+    expect(outcome.stopReason).toBe('end_turn');
+    expect(harness.manager.list()).toEqual([
+      expect.objectContaining({ sessionId, docId: harness.docId, status: 'running' }),
+    ]);
+
+    // A second load of a live session returns it without another process.
+    await expect(harness.manager.load(sessionId, harness.docId)).resolves.toBe(sessionId);
+    expect(harness.spawns).toHaveLength(spawnsBefore + 1);
+  });
+
+  it('refuses to load a session when the agent has no loadSession (X37)', async () => {
+    const harness = await startHarness(5_000, true, {
+      extraEnv: { FAKE_AGENT_LOAD_SESSION: 'false' },
+    });
+    const path = join(harness.directory, 'no-load.siq');
+    await savePackage(harness, path);
+    const sessionId = await harness.manager.start(harness.docId);
+    await harness.manager.prompt(sessionId, scriptPrompt(['say saved', 'end end_turn']));
+    await harness.manager.stop(sessionId);
+
+    expect(await harness.manager.sessions(path)).toHaveLength(1);
+    const spawnsBefore = harness.spawns.length;
+    await expect(harness.manager.load(sessionId, harness.docId)).rejects.toMatchObject({
+      code: 'agent.loadUnsupported',
+    });
+    expect(harness.spawns).toHaveLength(spawnsBefore + 1);
+    expect(harness.manager.list()).toEqual([]);
   });
 });
