@@ -144,7 +144,12 @@ afterEach(async () => {
     await harness.manager.close();
     await harness.bridge.close();
     await harness.documents.close(harness.docId);
-    await rm(harness.directory, { recursive: true, force: true });
+    await rm(harness.directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });
 
