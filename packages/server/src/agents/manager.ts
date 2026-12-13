@@ -583,7 +583,8 @@ export class AgentManager {
       await this.applyStoredModel(session, settings.selectedModel);
       this.emitModels(session);
       // X36: the record lands before `start` returns; the file outlives `stop`.
-      await this.writeSessionRecord(session);
+      // The registry is auxiliary, so a failed write does not fail the start.
+      await this.writeSessionRecord(session).catch(() => undefined);
     } catch (error) {
       this.discard(session);
       if (error instanceof AgentError) {
