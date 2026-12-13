@@ -200,6 +200,18 @@
   font-weight: 600;
 }
 
+/* X31: the full-width showman comment sits on its own row under the grid. */
+.fieldWide {
+  margin-top: 10px;
+}
+
+/* Hint text under a field: quieter than the label, same rhythm as other hints. */
+.fieldHint {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
 .grid2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
