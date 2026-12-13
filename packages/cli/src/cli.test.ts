@@ -11,6 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const CLI = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/si/test.siq', import.meta.url));
 
+// Three cold CLI starts per test; Windows runners are slow.
+const COLD_START_TIMEOUT_MS = 20_000;
+
 interface RunResult {
   readonly code: number;
   readonly stdout: string;
@@ -360,29 +363,37 @@ describe('siqraft CLI', () => {
   ];
 
   for (const command of readCommands) {
-    it(`runs ${command.name} on a package created by new`, async () => {
-      const file = `${command.name}-created.siq`;
-      const created = await run(['new', file, '--json'], { cwd: dir });
-      expect(created.code).toBe(0);
+    it(
+      `runs ${command.name} on a package created by new`,
+      async () => {
+        const file = `${command.name}-created.siq`;
+        const created = await run(['new', file, '--json'], { cwd: dir });
+        expect(created.code).toBe(0);
 
-      const human = await run([command.name, file, ...command.args], { cwd: dir });
-      expect(human.code, command.name).toBe(0);
-      const json = await run([command.name, file, ...command.args, '--json'], { cwd: dir });
-      expect(json.code, `${command.name} --json`).toBe(0);
-    });
+        const human = await run([command.name, file, ...command.args], { cwd: dir });
+        expect(human.code, command.name).toBe(0);
+        const json = await run([command.name, file, ...command.args, '--json'], { cwd: dir });
+        expect(json.code, `${command.name} --json`).toBe(0);
+      },
+      COLD_START_TIMEOUT_MS,
+    );
   }
 
   for (const lang of ['ru', 'en']) {
-    it(`validates a package created by new with --lang ${lang}`, async () => {
-      const file = `validate-${lang}.siq`;
-      const created = await run(['new', file, '--json'], { cwd: dir });
-      expect(created.code).toBe(0);
+    it(
+      `validates a package created by new with --lang ${lang}`,
+      async () => {
+        const file = `validate-${lang}.siq`;
+        const created = await run(['new', file, '--json'], { cwd: dir });
+        expect(created.code).toBe(0);
 
-      const validate = await run(['validate', file, '--lang', lang], { cwd: dir });
-      expect(validate.code, `validate --lang ${lang}`).toBe(1);
-      const validateJson = await run(['validate', file, '--json'], { cwd: dir });
-      expect(validateJson.code).toBe(1);
-    });
+        const validate = await run(['validate', file, '--lang', lang], { cwd: dir });
+        expect(validate.code, `validate --lang ${lang}`).toBe(1);
+        const validateJson = await run(['validate', file, '--json'], { cwd: dir });
+        expect(validateJson.code).toBe(1);
+      },
+      COLD_START_TIMEOUT_MS,
+    );
   }
 
   it('uses exit code 3 for read errors', async () => {
