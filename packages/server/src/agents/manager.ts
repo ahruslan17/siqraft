@@ -17,6 +17,7 @@ import {
   attachmentBlocks,
   attachmentHint,
   attachmentLabel,
+  nextAttachmentSeq,
   saveAttachments,
   type SavedAttachment,
 } from './attachments.js';
@@ -544,6 +545,9 @@ export class AgentManager {
     try {
       opened = await this.openSession({ sessionId, docId, cwd: sessionDir, binary, settings });
       const { session, connection } = opened;
+      // X37: continue the attachment numbering of earlier turns, so a new file
+      // never overwrites one the history still points at.
+      session.attachmentSeq = await nextAttachmentSeq(sessionDir);
       await this.initializeSession(session, connection);
       if (!session.supportsLoadSession) {
         throw new AgentError(

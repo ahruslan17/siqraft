@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -26,6 +26,9 @@ export interface SavedAttachment {
 
 const ATTACHMENTS_DIR = 'attachments';
 const MAX_SLUG_LENGTH = 80;
+
+/** `NN-slug.ext` as written by `saveAttachments`. */
+const ATTACHMENT_FILE = /^(\d+)-/u;
 
 const EXTENSIONS: Readonly<Record<AgentAttachment['mimeType'], string>> = {
   'image/png': 'png',
@@ -130,6 +133,46 @@ function checkAttachments(attachments: readonly AgentAttachment[]): Buffer[] {
     }
     return bytes;
   });
+}
+
+/** A missing `attachments` folder is an empty one, not an error. */
+function isMissingDirectory(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { readonly code?: unknown }).code === 'ENOENT'
+  );
+}
+
+/**
+ * X37: the highest number already used in `<sessionDir>/attachments`; 0 when
+ * the folder is missing or empty. A reloaded session continues the numbering,
+ * so a new attachment never overwrites a file of an earlier turn.
+ */
+export async function nextAttachmentSeq(sessionDir: string): Promise<number> {
+  let entries: string[];
+  try {
+    entries = await readdir(join(sessionDir, ATTACHMENTS_DIR));
+  } catch (error) {
+    if (isMissingDirectory(error)) {
+      return 0;
+    }
+    throw error;
+  }
+
+  let highest = 0;
+  for (const entry of entries) {
+    const match = ATTACHMENT_FILE.exec(entry);
+    if (match === null) {
+      continue;
+    }
+    const number = Number(match[1]);
+    if (Number.isSafeInteger(number) && number > highest) {
+      highest = number;
+    }
+  }
+  return highest;
 }
 
 /**

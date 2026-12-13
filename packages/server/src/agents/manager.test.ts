@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -710,6 +710,11 @@ describe('AgentManager', () => {
     await harness.manager.stop(sessionId);
     expect(harness.manager.list()).toEqual([]);
 
+    // X37: files of earlier turns keep their numbers after a reload.
+    const attachmentsDir = join(harness.dataDir, 'sessions', sessionId, 'attachments');
+    await mkdir(attachmentsDir, { recursive: true });
+    await writeFile(join(attachmentsDir, '03-x.png'), PNG_BYTES);
+
     const spawnsBefore = harness.spawns.length;
     const eventsBefore = harness.events.length;
     await expect(harness.manager.load(sessionId, harness.docId)).resolves.toBe(sessionId);
@@ -764,6 +769,15 @@ describe('AgentManager', () => {
     expect(harness.manager.list()).toEqual([
       expect.objectContaining({ sessionId, docId: harness.docId, status: 'running' }),
     ]);
+
+    // A new attachment is numbered after the file of the earlier turn.
+    await harness.manager.prompt(
+      sessionId,
+      scriptPrompt(['say image', 'end end_turn']),
+      undefined,
+      [{ name: 'cat.png', mimeType: 'image/png', base64: PNG_BASE64 }],
+    );
+    expect((await readdir(attachmentsDir)).sort()).toEqual(['03-x.png', '04-cat.png']);
 
     // A second load of a live session returns it without another process.
     await expect(harness.manager.load(sessionId, harness.docId)).resolves.toBe(sessionId);
