@@ -139,6 +139,11 @@ export const RULES = [
     severity: 'error',
     description: 'Media name contains %, /, \\ or control characters.',
   },
+  {
+    code: 'question.scriptStepTyped',
+    severity: 'warning',
+    description: 'Question script has a step type that SIPackages 7.13 reads with data loss.',
+  },
 ] as const satisfies readonly Rule[];
 
 export type ValidationCode = (typeof RULES)[number]['code'];

@@ -35,4 +35,6 @@ export const messagesEn: Record<ValidationCode, string> = {
   'entry.nested': 'Nested entry "{entry}" will be treated as unknown.',
   'media.unused': 'File "{name}" in category {category} is not used.',
   'media.badName': 'Invalid file name "{name}": it contains %, /, \\ or control characters.',
+  'question.scriptStepTyped':
+    'Question script has a "{type}" step: SIGame 7.13 will read the package with losses after this question.',
 };

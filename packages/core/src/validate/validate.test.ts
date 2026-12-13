@@ -43,6 +43,24 @@ function firstQuestion(pkg: Draft) {
   return at(firstTheme(pkg).questions, 0);
 }
 
+type DraftQuestion = Draft['rounds'][number]['themes'][number]['questions'][number];
+type DraftStep = NonNullable<DraftQuestion['script']>[number];
+
+function steps(...types: string[]): DraftStep[] {
+  return types.map((type) => ({ type, params: [] }));
+}
+
+/** The shared fixture has a scripted question with an `accept` step. */
+function clearScripts(pkg: Draft): void {
+  for (const round of pkg.rounds) {
+    for (const theme of round.themes) {
+      for (const question of theme.questions) {
+        question.script = null;
+      }
+    }
+  }
+}
+
 function finalTheme(pkg: Draft): Draft['rounds'][number]['themes'][number] {
   return at(at(pkg.rounds, 1).themes, 0);
 }
@@ -89,6 +107,8 @@ interface PositiveCase {
   readonly code: ValidationCode;
   readonly severity: Severity;
   readonly mutate: (pkg: Draft) => void;
+  /** Applied before the negative check when the fixture itself triggers the code. */
+  readonly clean?: (pkg: Draft) => void;
   readonly options?: ValidateOptions;
 }
 
@@ -328,9 +348,19 @@ const positiveCases: readonly PositiveCase[] = [
       addMedia(pkg, 'Images', 'bad%name.png');
     },
   },
+  {
+    name: 'question.scriptStepTyped',
+    code: 'question.scriptStepTyped',
+    severity: 'warning',
+    mutate: (pkg) => {
+      clearScripts(pkg);
+      firstQuestion(pkg).script = steps('showContent', 'accept');
+    },
+    clean: clearScripts,
+  },
 ];
 
-describe.each(positiveCases)('$name', ({ code, severity, mutate, options }) => {
+describe.each(positiveCases)('$name', ({ code, severity, mutate, clean, options }) => {
   it(`reports ${code} with severity ${severity}`, () => {
     const pkg = clonePackage();
     mutate(pkg);
@@ -343,14 +373,49 @@ describe.each(positiveCases)('$name', ({ code, severity, mutate, options }) => {
   });
 
   it(`does not report ${code} for a clean package`, () => {
-    const issues = validate(clonePackage());
+    const pkg = clonePackage();
+    clean?.(pkg);
+    const issues = validate(pkg);
     expect(issues.map((issue) => issue.code)).not.toContain(code);
   });
 });
 
 describe('validate', () => {
-  it('returns no issues for the model fixture', () => {
-    expect(validate(createTestPackage())).toEqual([]);
+  it('reports only the typed script step for the model fixture', () => {
+    const issues = validate(createTestPackage());
+
+    expect(issues.map((issue) => issue.code)).toEqual(['question.scriptStepTyped']);
+    expect(issues[0]?.path).toBe('r1.t1.q2');
+    expect(issues[0]?.params['type']).toBe('accept');
+  });
+
+  it('reports one question.scriptStepTyped warning per question', () => {
+    const pkg = clonePackage();
+    clearScripts(pkg);
+    firstQuestion(pkg).script = steps('showContent', 'accept', 'setPrice');
+
+    const issues = validate(pkg);
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.code).toBe('question.scriptStepTyped');
+    expect(issues[0]?.severity).toBe('warning');
+    expect(issues[0]?.path).toBe('r1.t1.q1');
+    expect(issues[0]?.params['type']).toBe('accept');
+  });
+
+  it('does not report question.scriptStepTyped when every step is showContent', () => {
+    const pkg = clonePackage();
+    clearScripts(pkg);
+    firstQuestion(pkg).script = steps('showContent', 'showContent');
+
+    expect(validate(pkg)).toEqual([]);
+  });
+
+  it('does not report question.scriptStepTyped for a question without a script', () => {
+    const pkg = clonePackage();
+    clearScripts(pkg);
+
+    expect(validate(pkg)).toEqual([]);
   });
 
   it('does not flag a small text package as unpackedTooLarge', () => {
@@ -388,6 +453,7 @@ describe('validate', () => {
       'media.unused',
       'question.emptySlot',
       'question.unsupportedType',
+      'question.scriptStepTyped',
     ]);
   });
 

@@ -347,6 +347,13 @@ function validateQuestion(
     ctx.emit(order, 'question.unsupportedType', path, { type: question.type }, question.id);
   }
 
+  // SIPackages 7.13 reads any `<step type="…">` as a broken step and drops the
+  // rest of the document, so a typed step costs every later question and theme.
+  const typedStep = question.script?.find((step) => step.type !== 'showContent');
+  if (typedStep !== undefined) {
+    ctx.emit(order, 'question.scriptStepTyped', path, { type: typedStep.type }, question.id);
+  }
+
   if (question.price === -1) {
     ctx.emit(order, 'question.emptySlot', path, {}, question.id);
   } else if (round.type !== 'final' && (question.price === 0 || question.price < -1)) {
