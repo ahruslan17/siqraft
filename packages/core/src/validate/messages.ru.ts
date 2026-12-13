@@ -34,4 +34,6 @@ export const messagesRu: Record<ValidationCode, string> = {
   'entry.nested': 'Вложенная запись «{entry}» будет считаться неизвестной.',
   'media.unused': 'Файл «{name}» из категории {category} не используется.',
   'media.badName': 'Недопустимое имя файла «{name}»: содержит %, /, \\ или управляющие символы.',
+  'question.scriptStepTyped':
+    'Скрипт вопроса содержит шаг «{type}»: SIGame 7.13 прочитает пакет с потерями после этого вопроса.',
 };
