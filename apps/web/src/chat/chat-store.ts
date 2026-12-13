@@ -267,6 +267,66 @@ export class ChatStore {
     }
   }
 
+  /**
+   * X40: continues a past session. The server replays the stored history as
+   * ordinary `agent.update` events before `agent.load` resolves, so the target
+   * id becomes current first and the usual update parsing fills the feed. The
+   * turn in flight and a repeated click on the current session are ignored.
+   * A failed load restores the previous feed and session.
+   */
+  async loadSession(sessionId: string, docId: string | null): Promise<void> {
+    if (this.state.unavailable || docId === null) {
+      return;
+    }
+    if (this.state.sessionId === sessionId || this.state.status === 'thinking') {
+      return;
+    }
+    // A session that is still starting would overwrite the picked id on resolve.
+    if (this.state.status === 'starting') {
+      return;
+    }
+
+    const previous = {
+      sessionId: this.state.sessionId,
+      items: this.state.items,
+      permissions: this.state.permissions,
+      status: this.state.status,
+      autoAllow: this.autoAllow,
+    };
+    this.promptEcho = null;
+    this.autoAllow = false;
+    this.set({
+      sessionId,
+      items: [],
+      permissions: [],
+      status: 'starting',
+      error: null,
+    });
+    try {
+      const loaded = await this.backend['agent.load']({ sessionId, docId });
+      this.set({ sessionId: loaded.sessionId, status: 'ready' });
+      // The loaded session replaces the live one, as in `newChat`; a session
+      // that already exited needs no stop.
+      if (previous.sessionId !== null && previous.sessionId !== loaded.sessionId) {
+        try {
+          await this.backend['agent.stop']({ sessionId: previous.sessionId });
+        } catch {
+          // Stopping is best effort; the picked session is already open.
+        }
+      }
+    } catch (error) {
+      this.promptEcho = null;
+      this.autoAllow = previous.autoAllow;
+      this.set({
+        sessionId: previous.sessionId,
+        items: previous.items,
+        permissions: previous.permissions,
+        status: previous.status === 'ready' ? 'ready' : 'idle',
+        error: classify(error, 'chatSessionsError'),
+      });
+    }
+  }
+
   selectModel(model: string): void {
     if (model === '') {
       return;
