@@ -116,8 +116,14 @@ export function QuestionEditor({
     );
   };
 
-  const setInfo = (field: 'comments' | 'sources' | 'authors', value: string): void => {
-    const patch = field === 'comments' ? { comments: value } : { [field]: splitList(value) };
+  const setInfo = (
+    field: 'comments' | 'showmanComments' | 'sources' | 'authors',
+    value: string,
+  ): void => {
+    const patch =
+      field === 'comments' || field === 'showmanComments'
+        ? { [field]: value }
+        : { [field]: splitList(value) };
     void onApply(
       { op: 'question.setInfo', params: { node: ref, ...patch } },
       group(`info:${field}`),
@@ -295,6 +301,7 @@ export function QuestionEditor({
                   testId="question-comment"
                   ariaLabel={t('comment')}
                 />
+                <div className={styles.fieldHint}>{t('commentHint')}</div>
               </div>
               <div className={styles.field}>
                 <label htmlFor="question-sources">{t('sources')}</label>
@@ -318,6 +325,21 @@ export function QuestionEditor({
                   ariaLabel={t('authors')}
                 />
               </div>
+            </div>
+            <div className={`${styles.field} ${styles.fieldWide}`}>
+              <label htmlFor="question-showman-comment">{t('showmanComment')}</label>
+              <CommitField
+                value={question.info.showmanComments}
+                multiline
+                autoGrow
+                rows={2}
+                onCommit={(value) => setInfo('showmanComments', value)}
+                inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
+                id="question-showman-comment"
+                testId="question-showman-comment"
+                ariaLabel={t('showmanComment')}
+              />
+              <div className={styles.fieldHint}>{t('showmanCommentHint')}</div>
             </div>
           </div>
         </div>

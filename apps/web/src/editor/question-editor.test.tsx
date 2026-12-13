@@ -326,6 +326,28 @@ describe('QuestionEditor', () => {
     expect(store.getState().error).toBeNull();
   });
 
+  it('commits the showman comment without touching the regular comment', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+
+    const comment = screen.getByTestId('question-comment');
+    await user.type(comment, 'Общий комментарий');
+    await user.tab();
+    await waitFor(() => {
+      expect(questionOf(store).info.comments).toBe('Общий комментарий');
+    });
+
+    const showman = screen.getByTestId('question-showman-comment');
+    await user.type(showman, 'Только для ведущего');
+    await user.tab();
+    await waitFor(() => {
+      expect(questionOf(store).info.showmanComments).toBe('Только для ведущего');
+    });
+
+    expect(questionOf(store).info.comments).toBe('Общий комментарий');
+    expect(store.getState().error).toBeNull();
+  });
+
   it('shows validator issues of the selected question', async () => {
     const user = userEvent.setup();
     const { store } = await setup();
