@@ -178,6 +178,15 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
+/* X32: the comment field grows from two lines, then scrolls after ~14 lines.
+   The 14-line cap is what keeps a ~400-character agent comment fully visible
+   in the 235px-wide card column at 1440px with the chat panel open. */
+.textareaGrow {
+  overflow-y: hidden;
+  min-height: calc(3em + 16px);
+  max-height: calc(21em + 16px);
+}
+
 .field {
   display: flex;
   flex-direction: column;
