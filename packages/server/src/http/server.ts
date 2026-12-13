@@ -238,6 +238,12 @@ export async function createServer(opts: ServerOptions): Promise<RunningServer> 
             params: { depth: 3 },
           }) as TreeNode);
     },
+    documentInfo: (docId) => {
+      const handle = service.get(docId);
+      return handle === undefined
+        ? undefined
+        : { path: handle.path ?? null, name: handle.doc.pkg.name };
+    },
     events: (event, params) => broadcast(event, params),
   });
   const handlers = {

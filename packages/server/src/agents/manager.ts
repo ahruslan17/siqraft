@@ -25,6 +25,7 @@ import { resolveOpencodeBinary, type OpencodeBinary } from './binary.js';
 import { writeOpencodeConfig } from './config.js';
 import { buildAgentEnvironment } from './environment.js';
 import { modelSelection, type ModelSelection } from './models.js';
+import { SessionIndex } from './session-index.js';
 import type {
   AgentEventEmitter,
   AgentEventName,
@@ -77,6 +78,15 @@ export interface PromptContext {
 /** Read-only package tree used to describe the prompt context. */
 export type PackageTreeProvider = (docId: string) => TreeNode | null;
 
+/** X36: package file a session belongs to; `null` path means not saved yet. */
+export interface DocumentInfo {
+  readonly path: string | null;
+  readonly name: string;
+}
+
+/** X36: looks up the package of an open document for the session registry. */
+export type DocumentInfoProvider = (docId: string) => DocumentInfo | undefined;
+
 export interface AgentManagerOptions {
   /** Application data directory; session folders live in `<dataDir>/sessions`. */
   readonly dataDir: string;
@@ -108,6 +118,8 @@ export interface AgentManagerOptions {
   readonly onModelSelected?: (model: string) => void | Promise<void>;
   /** Supplies the package tree for the prompt context block (A08). */
   readonly packageTree?: PackageTreeProvider;
+  /** X36: package path and name written to the session registry. */
+  readonly documentInfo?: DocumentInfoProvider;
   readonly events?: AgentEventEmitter;
   readonly permissionTimeoutMs?: number;
   /** Test seam: defaults to `cross-spawn`. */
@@ -135,6 +147,9 @@ interface RunningSession {
   supportsImage: boolean;
   /** Last attachment number used in this session; files of past turns survive. */
   attachmentSeq: number;
+  /** X36: registry entry timestamps and the title of the first prompt. */
+  createdAt: string;
+  title: string;
   turnGroup: string | undefined;
   turns: number;
   permissionSeq: number;
@@ -178,6 +193,15 @@ function promptLabel(
     return text.slice(0, 120);
   }
   return attachmentLabel(attachments)?.slice(0, 120);
+}
+
+/** X36: first 80 characters of the first prompt text; the session title. */
+function promptTitle(prompt: readonly acp.ContentBlock[]): string {
+  const text = prompt
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+    .trim();
+  return text.slice(0, 80);
 }
 
 interface TreeEntry {
@@ -369,10 +393,12 @@ export class AgentManager {
   private readonly settings: AgentSettingsReader;
   private readonly onModelSelected: ((model: string) => void | Promise<void>) | undefined;
   private readonly packageTree: PackageTreeProvider | undefined;
+  private readonly documentInfo: DocumentInfoProvider | undefined;
   private readonly events: AgentEventEmitter | undefined;
   private readonly permissionTimeoutMs: number;
   private readonly spawn: SpawnAgent;
   private readonly sessions = new Map<string, RunningSession>();
+  private readonly index: SessionIndex;
   private binary: OpencodeBinary | undefined;
 
   constructor(options: AgentManagerOptions) {
@@ -390,9 +416,11 @@ export class AgentManager {
     this.settings = options.settings ?? (() => Promise.resolve({ websearch: { enabled: true } }));
     this.onModelSelected = options.onModelSelected;
     this.packageTree = options.packageTree;
+    this.documentInfo = options.documentInfo;
     this.events = options.events;
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
     this.spawn = options.spawn ?? spawn;
+    this.index = new SessionIndex({ dataDir: options.dataDir });
     this.bridge.setConfirm?.((sessionId, request) => this.confirmSave(sessionId, request));
   }
 
@@ -478,6 +506,8 @@ export class AgentManager {
       supportsEmbeddedContext: false,
       supportsImage: false,
       attachmentSeq: 0,
+      createdAt: new Date().toISOString(),
+      title: '',
       turnGroup: undefined,
       turns: 0,
       permissionSeq: 0,
@@ -552,6 +582,9 @@ export class AgentManager {
       session.models = modelSelection(created.configOptions);
       await this.applyStoredModel(session, settings.selectedModel);
       this.emitModels(session);
+      // X36: the record lands before `start` returns; the file outlives `stop`.
+      // The registry is auxiliary, so a failed write does not fail the start.
+      await this.writeSessionRecord(session).catch(() => undefined);
     } catch (error) {
       this.discard(session);
       if (error instanceof AgentError) {
@@ -630,6 +663,7 @@ export class AgentManager {
           : [contextBlock, ...userPrompt];
 
     this.bridge.beginTurn(sessionId, group, promptLabel(prompt, attachments));
+    await this.recordPrompt(session, prompt);
     try {
       const response = await session.connection.agent.request(acp.methods.agent.session.prompt, {
         sessionId: session.acpSessionId,
@@ -852,6 +886,35 @@ export class AgentManager {
     session.turnGroup = undefined;
     session.turns += 1;
     this.bridge.endTurn(session.sessionId);
+  }
+
+  /**
+   * X36: every prompt refreshes the package path, its name and `updatedAt`;
+   * the title is taken once from the first prompt text. A failed write must
+   * not fail the turn: the registry is auxiliary.
+   */
+  private async recordPrompt(
+    session: RunningSession,
+    prompt: readonly acp.ContentBlock[],
+  ): Promise<void> {
+    if (session.title === '') {
+      session.title = promptTitle(prompt);
+    }
+    await this.writeSessionRecord(session).catch(() => undefined);
+  }
+
+  /** X36: atomic registry write; the file is never deleted on stop or exit. */
+  private async writeSessionRecord(session: RunningSession): Promise<void> {
+    const info = this.documentInfo?.(session.docId);
+    await this.index.write({
+      sessionId: session.sessionId,
+      acpSessionId: session.acpSessionId ?? '',
+      path: info?.path ?? null,
+      name: info?.name ?? '',
+      title: session.title,
+      createdAt: session.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   private handleExit(session: RunningSession, reason: string): void {
