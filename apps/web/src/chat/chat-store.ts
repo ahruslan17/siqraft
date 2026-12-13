@@ -35,6 +35,9 @@ const INITIAL: ChatState = {
   error: null,
   items: [],
   permissions: [],
+  sessions: [],
+  sessionsLoading: false,
+  sessionsLoaded: false,
   unavailable: false,
 };
 
@@ -238,6 +241,28 @@ export class ChatStore {
         settingsLoaded: true,
         status: 'idle',
         error: classify(error, 'chatSettingsError'),
+      });
+    }
+  }
+
+  /**
+   * X39: reads the past sessions of the open package for the history menu.
+   * The server returns them newest first, so the menu keeps the response
+   * order. A failed read uses the usual chat error banner.
+   */
+  async loadSessions(docId: string | null): Promise<void> {
+    if (this.state.unavailable || docId === null || this.state.sessionsLoading) {
+      return;
+    }
+    this.set({ sessionsLoading: true });
+    try {
+      const { sessions } = await this.backend['agent.sessions']({ docId });
+      this.set({ sessions, sessionsLoading: false, sessionsLoaded: true });
+    } catch (error) {
+      this.set({
+        sessionsLoading: false,
+        sessionsLoaded: false,
+        error: classify(error, 'chatSessionsError'),
       });
     }
   }

@@ -102,6 +102,17 @@ export interface ChatError {
   readonly detail: string | null;
 }
 
+/** X39: one past session of the package, as `agent.sessions` lists it. */
+export interface AgentSessionView {
+  readonly sessionId: string;
+  /** First prompt text; empty until the first prompt. */
+  readonly title: string;
+  /** Package name at the time of the last turn. */
+  readonly name: string;
+  /** Last turn or start, ISO 8601. */
+  readonly updatedAt: string;
+}
+
 /** One option an agent offers in a `session/request_permission` request. */
 export type PermissionOptionView = EventParams<'agent.permission'>['options'][number];
 
@@ -139,6 +150,12 @@ export interface ChatState {
   readonly items: readonly ChatItem[];
   /** Permission requests waiting for an answer, oldest first. */
   readonly permissions: readonly PermissionRequestView[];
+  /** X39: past sessions of the open package, newest first. */
+  readonly sessions: readonly AgentSessionView[];
+  /** X39: the history list is being read; the menu shows its loading row. */
+  readonly sessionsLoading: boolean;
+  /** X39: the last history read succeeded, so an empty list is a real answer. */
+  readonly sessionsLoaded: boolean;
   /** Web mode has no server, so agent methods answer with a fixed notice. */
   readonly unavailable: boolean;
 }

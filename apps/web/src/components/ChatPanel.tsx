@@ -140,6 +140,20 @@ function selectedLabel(node: SelectedNode): string {
   return node.price === undefined ? node.title : `${node.title} · ${node.price}`;
 }
 
+/** X39: date and clock of a past session row, in the UI language. */
+function sessionTime(iso: string, lang: Lang): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
 /** X24: localized text for a file the composer could not accept. */
 function problemMessage(problem: AttachmentProblem): {
   readonly key: MessageKey;
@@ -650,6 +664,8 @@ export function ChatPanel({
   const [reverting, setReverting] = useState<string | null>(null);
   const [reverted, setReverted] = useState<ReadonlySet<string>>(() => new Set());
   const [modelMenu, setModelMenu] = useState(false);
+  /** X39: the past-sessions menu of the current package. */
+  const [historyMenu, setHistoryMenu] = useState(false);
   const [pending, setPending] = useState<readonly PreparedAttachment[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<{
     readonly key: MessageKey;
@@ -1104,6 +1120,56 @@ export function ChatPanel({
           </span>
         )}
 
+        {state.unavailable ? null : (
+          <div className={styles.historyPicker}>
+            <button
+              type="button"
+              className={ui.iconBtn}
+              onClick={() => {
+                const next = !historyMenu;
+                setHistoryMenu(next);
+                if (next) {
+                  void store.loadSessions(docId);
+                }
+              }}
+              disabled={docId === null}
+              title={t('chatHistory')}
+              aria-label={t('chatHistory')}
+              aria-haspopup="listbox"
+              aria-expanded={historyMenu}
+              data-testid="chat-history"
+            >
+              <Icon name="clock" size={15} />
+            </button>
+            {historyMenu ? (
+              <div className={styles.historyMenu} role="listbox" aria-label={t('chatHistory')}>
+                {state.sessionsLoading ? (
+                  <div className={styles.historyEmpty}>{t('chatLoading')}</div>
+                ) : !state.sessionsLoaded ? null : state.sessions.length === 0 ? (
+                  <div className={styles.historyEmpty}>{t('chatSessionsEmpty')}</div>
+                ) : (
+                  state.sessions.map((session) => (
+                    <button
+                      key={session.sessionId}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      className={styles.historyOption}
+                      data-testid={`chat-session-${session.sessionId}`}
+                    >
+                      <span className={styles.historyTitle}>
+                        {session.title === '' ? t('chatSessionUntitled') : session.title}
+                      </span>
+                      <span className={styles.historyTime}>
+                        {sessionTime(session.updatedAt, lang)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : null}
+          </div>
+        )}
         <button
           type="button"
           className={ui.iconBtn}
