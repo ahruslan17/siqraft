@@ -369,6 +369,7 @@ SICore пропускает вопрос (`GameEngine.cs:293-305`,
 | `theme.duplicatePrice` | предупреждение | одинаковые цены в теме | качество пакета |
 | `limits.exceeded` | предупреждение | превышен `PackageLimits` (50/30/30/30/30/30, текст 350, значение 1500) | §4: сервер может применять |
 | `xml.badValue` | предупреждение | битое `bool`/`int`/`TimeSpan` при чтении | content-xml.md §12 п. 10 |
+| `question.scriptStepTyped` | предупреждение | в `script` вопроса есть шаг с типом не `showContent`: SIPackages 7.13 читает остаток документа с потерями | [oracle-info.md](../research/oracle-info.md) §1.2 |
 
 INV-G2: пакет без ошибок этой таблицы проходит `oracle play` с `unsupported = []` и
 `errors = []`.

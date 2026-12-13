@@ -35,6 +35,3 @@
    в SIGame и SIGame Online, есть ли настройка скрытия.
 2. [X31](tickets/X31.md) — поле «Комментарий для ведущего» в редакторе вопроса (после R-COMMENTS, если подтвердится).
 Возможное продолжение: агент пишет справку к ответам в `showmanComments` (UC2) — по решению владельца.
-
-## Документация: код `question.scriptStepTyped` (X35)
-Добавить новый код в таблицу `docs/format/game-rules.md` §8 и в `packages/commands/src/guide.ts`. Мелочь, при случае.
