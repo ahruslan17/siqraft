@@ -46,6 +46,10 @@ class FakeChatBackend implements ChatBackend {
   sessions: MethodResult<'agent.sessions'>['sessions'] = [];
   sessionsFailure: Error | null = null;
   readonly sessionCalls: MethodParams<'agent.sessions'>[] = [];
+  readonly loadCalls: MethodParams<'agent.load'>[] = [];
+  loadFailure: Error | null = null;
+  /** X40: history `agent.load` replays these updates before it resolves. */
+  loadReplay: readonly { readonly sessionId: string; readonly update: AgentSessionUpdate }[] = [];
   hasModel: boolean;
   private readonly updateHandlers = new Set<UpdateHandler>();
   private readonly permissionHandlers = new Set<PermissionHandler>();
@@ -134,6 +138,14 @@ class FakeChatBackend implements ChatBackend {
   }
 
   'agent.load'(params: MethodParams<'agent.load'>): Promise<MethodResult<'agent.load'>> {
+    this.loadCalls.push(params);
+    if (this.loadFailure !== null) {
+      return Promise.reject(this.loadFailure);
+    }
+    // The server replays the stored turn before the call resolves.
+    for (const replay of this.loadReplay) {
+      this.emit(replay.update, replay.sessionId);
+    }
     return Promise.resolve({ sessionId: params.sessionId });
   }
 
@@ -303,6 +315,37 @@ async function startChat(user: ReturnType<typeof userEvent.setup>): Promise<void
       'Задание агенту. @ — упомянуть узел',
     );
     expect(composer.disabled).toBe(false);
+  });
+}
+
+/** X40: the history menu of the open package. */
+const PAST_SESSIONS: MethodResult<'agent.sessions'>['sessions'] = [
+  {
+    sessionId: 's2',
+    title: 'Собери вопросы про Прагу',
+    name: 'Пакет',
+    updatedAt: '2026-12-13T12:30:00.000Z',
+  },
+];
+
+/** X40: one finished turn in the live session, so the feed is not empty. */
+async function sendTurn(
+  user: ReturnType<typeof userEvent.setup>,
+  backend: FakeChatBackend,
+  store: ChatStore,
+  text: string,
+): Promise<void> {
+  const before = backend.prompts.length;
+  await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), text);
+  await user.keyboard('{Enter}');
+  await waitFor(() => {
+    expect(backend.prompts).toHaveLength(before + 1);
+  });
+  act(() => {
+    backend.finishPrompt();
+  });
+  await waitFor(() => {
+    expect(store.getState().status).toBe('ready');
   });
 }
 
@@ -1165,6 +1208,156 @@ describe('ChatPanel', () => {
       expect(screen.getByTestId('chat-messages')).toBeTruthy();
     });
     expect(screen.queryByTestId('chat-history')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('continues a past session: replays its feed and sends the next turn there', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = PAST_SESSIONS;
+    backend.loadReplay = [
+      {
+        sessionId: 's2',
+        update: {
+          sessionUpdate: 'user_message_chunk',
+          content: { type: 'text', text: 'Собери вопросы про Прагу' },
+        },
+      },
+      {
+        sessionId: 's2',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Собрал пять вопросов.' },
+        },
+      },
+    ];
+    const store = renderPanel(backend);
+    await startChat(user);
+    await sendTurn(user, backend, store, 'Старая лента');
+
+    await user.click(await screen.findByTestId('chat-history'));
+    const row = await screen.findByTestId<HTMLButtonElement>('chat-session-s2');
+    expect(row.disabled).toBe(false);
+    await user.click(row);
+
+    expect(await screen.findByText('Собрал пять вопросов.')).toBeTruthy();
+    expect(screen.getByText('Собери вопросы про Прагу')).toBeTruthy();
+    expect(screen.queryByText('Старая лента')).toBeNull();
+    expect(backend.loadCalls).toEqual([{ sessionId: 's2', docId: 'doc-1' }]);
+    expect(store.getState().sessionId).toBe('s2');
+    // The menu closes after the pick.
+    expect(screen.queryByTestId('chat-session-s2')).toBeNull();
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Продолжим');
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(backend.prompts).toHaveLength(2);
+    });
+    expect(backend.prompts[1]?.sessionId).toBe('s2');
+
+    store.dispose();
+  });
+
+  it('does nothing when the current session is picked again', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = PAST_SESSIONS;
+    backend.loadReplay = [
+      {
+        sessionId: 's2',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Собрал пять вопросов.' },
+        },
+      },
+    ];
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.click(await screen.findByTestId('chat-history'));
+    await user.click(await screen.findByTestId('chat-session-s2'));
+    expect(await screen.findByText('Собрал пять вопросов.')).toBeTruthy();
+
+    await user.click(await screen.findByTestId('chat-history'));
+    await user.click(await screen.findByTestId('chat-session-s2'));
+
+    expect(backend.loadCalls).toHaveLength(1);
+    expect(screen.getAllByText('Собрал пять вопросов.')).toHaveLength(1);
+
+    store.dispose();
+  });
+
+  it('keeps the session rows disabled while a turn runs', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = PAST_SESSIONS;
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Долгий ход');
+    await user.keyboard('{Enter}');
+    expect(store.getState().status).toBe('thinking');
+
+    await user.click(await screen.findByTestId('chat-history'));
+    const row = await screen.findByTestId<HTMLButtonElement>('chat-session-s2');
+    expect(row.disabled).toBe(true);
+
+    act(() => {
+      backend.finishPrompt();
+    });
+
+    store.dispose();
+  });
+
+  it('closes the history menu on an outside click', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = PAST_SESSIONS;
+    const store = renderPanel(backend);
+
+    await user.click(await screen.findByTestId('chat-history'));
+    expect(await screen.findByTestId('chat-session-s2')).toBeTruthy();
+
+    await user.click(screen.getByTestId('chat-messages'));
+
+    expect(screen.queryByTestId('chat-session-s2')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('closes the history menu on Escape', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = PAST_SESSIONS;
+    const store = renderPanel(backend);
+
+    await user.click(await screen.findByTestId('chat-history'));
+    expect(await screen.findByTestId('chat-session-s2')).toBeTruthy();
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByTestId('chat-session-s2')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('keeps the previous feed when the session fails to load', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    backend.sessions = PAST_SESSIONS;
+    backend.loadFailure = new BackendError('agent.loadUnsupported', 'session/load is missing');
+    const store = renderPanel(backend);
+    await startChat(user);
+    await sendTurn(user, backend, store, 'Старая лента');
+
+    await user.click(await screen.findByTestId('chat-history'));
+    await user.click(await screen.findByTestId('chat-session-s2'));
+
+    expect(await screen.findByText(/Не удалось загрузить историю/u)).toBeTruthy();
+    expect(screen.getByText('Старая лента')).toBeTruthy();
+    expect(store.getState().sessionId).toBe('s1');
+    expect(store.getState().status).toBe('ready');
 
     store.dispose();
   });

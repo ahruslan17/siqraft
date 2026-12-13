@@ -676,6 +676,8 @@ export function ChatPanel({
   /** X25: hosted model may not understand images; the turn waits for an answer. */
   const [imageWarning, setImageWarning] = useState(false);
   const confirmedImageModels = useRef<Set<string>>(new Set());
+  /** X40: outside clicks close the history menu. */
+  const historyPicker = useRef<HTMLDivElement>(null);
   const [attachmentIo] = useState(browserAttachmentIo);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1010,6 +1012,12 @@ export function ChatPanel({
         void store.denyPermission();
         return;
       }
+      // X40: the history menu is dismissed before anything else reacts.
+      if (historyMenu) {
+        event.preventDefault();
+        setHistoryMenu(false);
+        return;
+      }
       if (current.status === 'thinking') {
         event.preventDefault();
         void store.cancel();
@@ -1019,7 +1027,24 @@ export function ChatPanel({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, store]);
+  }, [open, store, historyMenu]);
+
+  // X40: a click outside the history picker closes its menu.
+  useEffect(() => {
+    if (!open || !historyMenu) {
+      return;
+    }
+    const onMouseDown = (event: MouseEvent): void => {
+      if (historyPicker.current?.contains(event.target as Node | null) === true) {
+        return;
+      }
+      setHistoryMenu(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [open, historyMenu]);
 
   if (!open) {
     return (
@@ -1121,7 +1146,7 @@ export function ChatPanel({
         )}
 
         {state.unavailable ? null : (
-          <div className={styles.historyPicker}>
+          <div className={styles.historyPicker} ref={historyPicker}>
             <button
               type="button"
               className={ui.iconBtn}
@@ -1148,23 +1173,33 @@ export function ChatPanel({
                 ) : !state.sessionsLoaded ? null : state.sessions.length === 0 ? (
                   <div className={styles.historyEmpty}>{t('chatSessionsEmpty')}</div>
                 ) : (
-                  state.sessions.map((session) => (
-                    <button
-                      key={session.sessionId}
-                      type="button"
-                      role="option"
-                      aria-selected={false}
-                      className={styles.historyOption}
-                      data-testid={`chat-session-${session.sessionId}`}
-                    >
-                      <span className={styles.historyTitle}>
-                        {session.title === '' ? t('chatSessionUntitled') : session.title}
-                      </span>
-                      <span className={styles.historyTime}>
-                        {sessionTime(session.updatedAt, lang)}
-                      </span>
-                    </button>
-                  ))
+                  state.sessions.map((session) => {
+                    const current = session.sessionId === state.sessionId;
+                    return (
+                      <button
+                        key={session.sessionId}
+                        type="button"
+                        role="option"
+                        aria-selected={current}
+                        className={styles.historyOption}
+                        disabled={state.status === 'thinking' || state.status === 'starting'}
+                        onClick={() => {
+                          // X40: the picked session closes the menu even when
+                          // the store ignores the click (current session).
+                          setHistoryMenu(false);
+                          void store.loadSession(session.sessionId, docId);
+                        }}
+                        data-testid={`chat-session-${session.sessionId}`}
+                      >
+                        <span className={styles.historyTitle}>
+                          {session.title === '' ? t('chatSessionUntitled') : session.title}
+                        </span>
+                        <span className={styles.historyTime}>
+                          {sessionTime(session.updatedAt, lang)}
+                        </span>
+                      </button>
+                    );
+                  })
                 )}
               </div>
             ) : null}
