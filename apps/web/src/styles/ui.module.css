@@ -1,23 +1,24 @@
-/* Shared primitives from the D00 mockup, used through CSS module composition. */
+/* Shared primitives from the redesign spec, used through CSS module composition. */
 
 .btn {
-  border: 1px solid var(--border);
-  background: var(--panel);
-  border-radius: 6px;
-  height: 28px;
-  padding: 0 10px;
+  border: 0;
+  background: var(--surface-hover);
+  border-radius: var(--radius);
+  height: 32px;
+  padding: 0 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 500;
   color: var(--text);
   white-space: nowrap;
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--panel-2);
-  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-hover) 70%, var(--hairline));
 }
 
 .btn:disabled {
@@ -27,88 +28,87 @@
 .btnPrimary {
   composes: btn;
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--accent-text);
-  font-weight: 600;
 }
 
 .btnPrimary:hover:not(:disabled) {
   background: var(--accent-hover);
-  border-color: var(--accent-hover);
 }
 
 .btnGhost {
   composes: btn;
   background: transparent;
-  border-color: transparent;
-  color: var(--text-dim);
+  color: var(--text);
 }
 
 .btnGhost:hover:not(:disabled) {
-  background: var(--panel-2);
-  color: var(--text);
+  background: var(--surface-hover);
 }
 
 .btnSmall {
   composes: btn;
-  height: 24px;
-  padding: 0 7px;
-  font-size: 11.5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
 }
 
 .btnDanger {
+  composes: btn;
   color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
-}
-
-.btnDanger:hover:not(:disabled) {
-  background: var(--danger-soft);
 }
 
 .iconBtn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  border: 1px solid transparent;
+  border: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-dim);
 }
 
 .iconBtn:hover:not(:disabled) {
-  background: var(--panel-2);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .iconBtnBordered {
   composes: iconBtn;
-  border-color: var(--border);
-  background: var(--panel);
 }
 
 .seg {
   display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--panel-2);
-  height: 28px;
   align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-hover);
 }
 
 .seg button {
   border: 0;
   background: transparent;
-  font-size: 11px;
-  padding: 4px 7px;
-  color: var(--muted);
+  border-radius: calc(var(--radius) - 2px);
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.seg button:hover {
+  color: var(--text);
 }
 
 .seg button.isActive {
-  background: var(--panel);
+  background: var(--selection);
   color: var(--accent);
   font-weight: 600;
 }
@@ -117,12 +117,20 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
   padding: 0 8px;
-  background: var(--panel-2);
-  color: var(--muted);
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.searchField:hover {
+  border-color: var(--border-field);
+}
+
+.searchField:focus-within {
+  border-color: var(--accent);
 }
 
 .searchField input {
@@ -131,8 +139,39 @@
   background: transparent;
   width: 100%;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--text);
+}
+
+.searchField input::placeholder {
+  color: var(--muted);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.field:hover:not(:disabled) {
+  border-color: var(--border-field);
+}
+
+.field:focus,
+.field:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.field::placeholder {
+  color: var(--muted);
 }
 
 .pane {
@@ -147,17 +186,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
   min-width: 0;
 }
 
 .paneTitle {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  font-weight: 700;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -168,36 +205,42 @@
 }
 
 .card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
   min-width: 0;
 }
 
+.card + .card {
+  margin-top: 24px;
+}
+
+/* Two answer cards sit side by side in a grid, so the vertical gap does not apply. */
+[class*='grid'] > .card + .card {
+  margin-top: 0;
+}
+
 .cardHead {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 700;
+  padding: 0 0 8px;
+  border: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+  font-weight: 500;
 }
 
 .cardBody {
-  padding: 8px 10px;
+  padding: 0;
   min-width: 0;
 }
 
 .chip {
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  border-radius: 20px;
+  border: 0;
+  background: var(--surface-hover);
+  border-radius: 999px;
   padding: 2px 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -207,20 +250,19 @@
 
 .chipAccent {
   composes: chip;
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: var(--selection);
   color: var(--accent);
 }
 
 .dirty {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--warn);
-  font-size: 11px;
-  background: var(--warn-soft);
-  padding: 1px 6px;
-  border-radius: 20px;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  background: transparent;
+  padding: 0;
   white-space: nowrap;
 }
 
@@ -228,7 +270,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--warn);
+  background: var(--accent);
   display: inline-block;
 }
 
@@ -236,12 +278,12 @@
   display: flex;
   gap: 6px;
   align-items: flex-start;
-  font-size: 11.5px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
-  background: var(--panel-2);
-  border-left: 2px solid var(--accent);
-  padding: 6px 9px;
-  border-radius: 0 5px 5px 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 
 .visuallyHidden {
