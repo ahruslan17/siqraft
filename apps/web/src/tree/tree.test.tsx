@@ -166,7 +166,8 @@ describe('TreePanel', () => {
     renderTree(fixture.store);
 
     const root = await waitFor(() => screen.getByTestId('tree-package'));
-    expect(within(root).getByText('Без названия')).toBeDefined();
+    expect(root.textContent).toContain('Без названия');
+    expect(screen.queryByRole('treeitem', { name: /Без названия/ })).toBeNull();
     expect(fixture.store.getState().snapshot?.name).toBe('');
 
     expect(packageLabel('Мой пакет.siq', 'Без названия')).toBe('Мой пакет');
@@ -206,23 +207,36 @@ describe('TreePanel', () => {
     fixture.backend.dispose();
   });
 
-  it('adds a round, a theme and a question through operations', async () => {
+  it('adds a round, a theme and a question through the + menu', async () => {
     const fixture = await createFixture();
     renderTree(fixture.store);
     await findItem('round', 'Раунд 1');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Раунд' }));
+    fireEvent.click(screen.getByTestId('tree-add'));
+    expect(screen.getByTestId<HTMLButtonElement>('tree-add-theme').disabled).toBe(true);
+    expect(screen.getByTestId('tree-add-theme').getAttribute('title')).toBe(
+      'Сначала выберите раунд',
+    );
+    expect(screen.getByTestId<HTMLButtonElement>('tree-add-question').disabled).toBe(true);
+    expect(screen.getByTestId('tree-add-question').getAttribute('title')).toBe(
+      'Сначала выберите тему',
+    );
+    fireEvent.click(screen.getByTestId('tree-add-round'));
     await waitFor(() => {
       expect(fixture.store.getState().snapshot?.rounds).toHaveLength(3);
     });
     await findItem('round', 'Раунд 3');
 
     fireEvent.click(within(await findItem('round', 'Раунд 1')).getByText('Раунд 1'));
-    fireEvent.click(screen.getByRole('button', { name: 'Тема' }));
+    fireEvent.click(screen.getByTestId('tree-add'));
+    expect(screen.getByTestId<HTMLButtonElement>('tree-add-theme').disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('tree-add-theme'));
     await findItem('theme', 'Тема 2');
 
     fireEvent.click(within(await findItem('theme', 'Прага')).getByText('Прага'));
-    fireEvent.click(screen.getByRole('button', { name: 'Вопрос' }));
+    fireEvent.click(screen.getByTestId('tree-add'));
+    expect(screen.getByTestId<HTMLButtonElement>('tree-add-question').disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('tree-add-question'));
     await waitFor(() => {
       const themes = fixture.store.getState().snapshot?.rounds[0]?.themes ?? [];
       expect(themes.find((theme) => theme.id === fixture.theme1)?.questions).toHaveLength(3);
@@ -342,7 +356,12 @@ describe('TreePanel', () => {
     renderTree(fixture.store);
     await findItem('question', 'На какой реке стоит Прага?');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Поиск по дереву' }), {
+    expect(screen.queryByRole('searchbox', { name: 'Поиск по дереву' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Поиск по дереву' }));
+    const searchbox = screen.getByRole('searchbox', { name: 'Поиск по дереву' });
+    expect(document.activeElement).toBe(searchbox);
+
+    fireEvent.change(searchbox, {
       target: { value: 'Влтава' },
     });
 
@@ -353,13 +372,14 @@ describe('TreePanel', () => {
       expect(screen.getByText('На какой реке стоит Прага?')).toBeDefined();
     });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Поиск по дереву' }), {
+    fireEvent.change(searchbox, {
       target: { value: 'Прага' },
     });
     await findItem('question', 'Прага — столица Чехии?');
     expect(document.querySelector('mark')).not.toBeNull();
+    expect(screen.getByText('Совпадений: 4')).toBeDefined();
 
-    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Поиск по дереву' }), {
+    fireEvent.keyDown(searchbox, {
       key: 'Enter',
     });
     await waitFor(() => {
@@ -368,6 +388,29 @@ describe('TreePanel', () => {
         selected,
       );
     });
+
+    fireEvent.keyDown(searchbox, { key: 'Escape' });
+    expect(screen.queryByRole('searchbox', { name: 'Поиск по дереву' })).toBeNull();
+    expect(screen.getByTestId('tree-package')).toBeDefined();
+    await findItem('question', 'Прага — столица Чехии?');
+
+    fixture.backend.dispose();
+  });
+
+  it('opens search with Ctrl/Cmd+F outside a text field', async () => {
+    const fixture = await createFixture();
+    renderTree(fixture.store);
+    await findItem('round', 'Раунд 1');
+
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+    const searchbox = await screen.findByRole('searchbox', { name: 'Поиск по дереву' });
+    expect(document.activeElement).toBe(searchbox);
+
+    fireEvent.keyDown(screen.getByTestId('tree-panel'), { key: 'Escape' });
+    fireEvent.keyDown(searchbox, { key: 'Escape' });
+    expect(screen.queryByRole('searchbox', { name: 'Поиск по дереву' })).toBeNull();
+    fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    expect(screen.getByRole('searchbox', { name: 'Поиск по дереву' })).toBeDefined();
 
     fixture.backend.dispose();
   });

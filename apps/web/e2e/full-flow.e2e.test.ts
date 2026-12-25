@@ -225,14 +225,17 @@ async function commitField(page: Page, testId: string, value: string): Promise<v
 }
 
 async function addManualQuestion(page: Page): Promise<void> {
-  await page.getByTestId('tree-panel').getByRole('button', { name: 'Раунд', exact: true }).click();
+  await page.getByTestId('tree-add').click();
+  await page.getByTestId('tree-add-round').click();
   await expect(page.getByTestId('tree-round-r1')).toBeVisible();
 
-  await page.getByTestId('tree-panel').getByRole('button', { name: 'Тема', exact: true }).click();
+  await page.getByTestId('tree-add').click();
+  await page.getByTestId('tree-add-theme').click();
   await expect(page.getByTestId('tree-theme-r1.t1')).toBeVisible();
   await commitField(page, 'theme-name', 'Прага');
   await expect(page.getByTestId('tree-theme-r1.t1')).toContainText('Прага');
-  await page.getByTestId('tree-panel').getByRole('button', { name: 'Вопрос', exact: true }).click();
+  await page.getByTestId('tree-add').click();
+  await page.getByTestId('tree-add-question').click();
 
   await expect(page.getByTestId('question-editor')).toBeVisible();
   await expect(page.getByTestId('tree-question-r1.t1.q1')).toBeVisible();
