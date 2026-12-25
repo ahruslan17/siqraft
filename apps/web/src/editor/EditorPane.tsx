@@ -66,6 +66,7 @@ export function EditorPane({ store, backend }: EditorPaneProps) {
     return (
       <StructureEditor
         store={store}
+        backend={backend}
         docId={state.docId ?? ''}
         pkg={state.snapshot}
         selected={selected}

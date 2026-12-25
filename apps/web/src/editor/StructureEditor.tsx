@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { OpCall, Round, Theme } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
 
+import type { UiBackend } from '../backend/types.js';
 import { useT } from '../i18n/index.js';
 import type { SelectedNode } from '../store/nodes.js';
 import type { DocStore } from '../store/store.js';
@@ -22,6 +23,7 @@ const TAB_LABEL = {
 
 export interface StructureEditorProps {
   readonly store: DocStore;
+  readonly backend: UiBackend;
   /** Open document id: keys the package editor so a document switch remounts it. */
   readonly docId: string;
   readonly pkg: PackageJson;
@@ -51,7 +53,7 @@ function firstTheme(pkg: PackageJson): { round: Round; theme: Theme } | undefine
  * active tab follows the selected node; other tabs resolve the closest round,
  * theme or the package itself so nothing is unreachable.
  */
-export function StructureEditor({ store, docId, pkg, selected }: StructureEditorProps) {
+export function StructureEditor({ store, backend, docId, pkg, selected }: StructureEditorProps) {
   const { t } = useT();
   const [tab, setTab] = useState<Tab>(initialTab(selected.kind));
   const [images, setImages] = useState<readonly string[]>([]);
@@ -113,7 +115,16 @@ export function StructureEditor({ store, docId, pkg, selected }: StructureEditor
 
   const body = ((): ReactNode => {
     if (tab === 'package') {
-      return <PackageEditor key={docId} pkg={pkg} images={images} onApply={onApply} />;
+      return (
+        <PackageEditor
+          key={docId}
+          pkg={pkg}
+          images={images}
+          backend={backend}
+          docId={docId}
+          onApply={onApply}
+        />
+      );
     }
     if (tab === 'round') {
       return roundTarget === undefined ? (
