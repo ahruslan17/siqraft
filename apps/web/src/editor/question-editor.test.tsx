@@ -429,6 +429,25 @@ describe('QuestionEditor', () => {
     expect(store.getState().error).toBeNull();
   });
 
+  it('shows quiet placeholders for the comment, sources and authors fields', async () => {
+    await setup();
+
+    expect(screen.getByTestId('question-comment').getAttribute('placeholder')).toBe(
+      'Добавить комментарий',
+    );
+    expect(screen.getByTestId('question-showman-comment').getAttribute('placeholder')).toBe(
+      'Добавить комментарий для ведущего',
+    );
+    expect(screen.getByTestId('question-sources').getAttribute('placeholder')).toBe(
+      'Добавить источники',
+    );
+    expect(screen.getByTestId('question-authors').getAttribute('placeholder')).toBe(
+      'Добавить авторов',
+    );
+    expect(screen.getByText('Видят все после ответа')).toBeTruthy();
+    expect(screen.getByText(/Видит только ведущий/)).toBeTruthy();
+  });
+
   it('commits the showman comment without touching the regular comment', async () => {
     const user = userEvent.setup();
     const { store } = await setup();

@@ -231,31 +231,29 @@ export function QuestionEditor({
             onApply={onApply}
           />
 
-          <div className={styles.grid2}>
-            <AnswerList
-              side="right"
-              values={question.right}
-              onCommit={(right) => {
-                void onApply(
-                  { op: 'question.setAnswers', params: { question: ref, right } },
-                  group('answers:right'),
-                );
-              }}
-            />
-            <AnswerList
-              side="wrong"
-              values={question.wrong}
-              onCommit={(wrong) => {
-                void onApply(
-                  {
-                    op: 'question.setAnswers',
-                    params: { question: ref, right: question.right, wrong },
-                  },
-                  group('answers:wrong'),
-                );
-              }}
-            />
-          </div>
+          <AnswerList
+            side="right"
+            values={question.right}
+            onCommit={(right) => {
+              void onApply(
+                { op: 'question.setAnswers', params: { question: ref, right } },
+                group('answers:right'),
+              );
+            }}
+          />
+          <AnswerList
+            side="wrong"
+            values={question.wrong}
+            onCommit={(wrong) => {
+              void onApply(
+                {
+                  op: 'question.setAnswers',
+                  params: { question: ref, right: question.right, wrong },
+                },
+                group('answers:wrong'),
+              );
+            }}
+          />
 
           {answerType === 'select' ? (
             <AnswerOptions values={options} onCommit={setOptions} />
@@ -271,66 +269,69 @@ export function QuestionEditor({
             compactWhenEmpty
           />
 
-          <div className={ui.card}>
-            <div className={ui.cardHead}>
-              {t('comment')} · {t('sources')} · {t('authors')}
-            </div>
-            <div className={ui.cardBody}>
-              <div className={styles.grid3}>
-                <div className={styles.field}>
-                  <label htmlFor="question-comment">{t('comment')}</label>
-                  <CommitField
-                    value={question.info.comments}
-                    multiline
-                    autoGrow
-                    rows={2}
-                    onCommit={(value) => setInfo('comments', value)}
-                    inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
-                    id="question-comment"
-                    testId="question-comment"
-                    ariaLabel={t('comment')}
-                  />
-                  <div className={styles.fieldHint}>{t('commentHint')}</div>
-                </div>
-                <div className={styles.field}>
-                  <label htmlFor="question-sources">{t('sources')}</label>
-                  <CommitField
-                    value={question.info.sources.join(', ')}
-                    onCommit={(value) => setInfo('sources', value)}
-                    inputClassName={styles.input}
-                    id="question-sources"
-                    testId="question-sources"
-                    ariaLabel={t('sources')}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label htmlFor="question-authors">{t('authors')}</label>
-                  <CommitField
-                    value={question.info.authors.join(', ')}
-                    onCommit={(value) => setInfo('authors', value)}
-                    inputClassName={styles.input}
-                    id="question-authors"
-                    testId="question-authors"
-                    ariaLabel={t('authors')}
-                  />
-                </div>
-              </div>
-              <div className={`${styles.field} ${styles.fieldWide}`}>
-                <label htmlFor="question-showman-comment">{t('showmanComment')}</label>
-                <CommitField
-                  value={question.info.showmanComments}
-                  multiline
-                  autoGrow
-                  rows={2}
-                  onCommit={(value) => setInfo('showmanComments', value)}
-                  inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
-                  id="question-showman-comment"
-                  testId="question-showman-comment"
-                  ariaLabel={t('showmanComment')}
-                />
-                <div className={styles.fieldHint}>{t('showmanCommentHint')}</div>
-              </div>
-            </div>
+          <div
+            className={`${styles.infoField} ${
+              question.info.comments !== '' ? styles.infoFieldFilled : ''
+            }`}
+          >
+            <label htmlFor="question-comment">{t('comment')}</label>
+            <CommitField
+              value={question.info.comments}
+              placeholder={t('commentPlaceholder')}
+              multiline
+              autoGrow
+              rows={2}
+              onCommit={(value) => setInfo('comments', value)}
+              inputClassName={`${ui.field} ${styles.infoTextarea}`}
+              id="question-comment"
+              testId="question-comment"
+              ariaLabel={t('comment')}
+            />
+            <div className={styles.fieldHint}>{t('commentHint')}</div>
+          </div>
+          <div
+            className={`${styles.infoField} ${
+              question.info.showmanComments !== '' ? styles.infoFieldFilled : ''
+            }`}
+          >
+            <label htmlFor="question-showman-comment">{t('showmanComment')}</label>
+            <CommitField
+              value={question.info.showmanComments}
+              placeholder={t('showmanCommentPlaceholder')}
+              multiline
+              autoGrow
+              rows={2}
+              onCommit={(value) => setInfo('showmanComments', value)}
+              inputClassName={`${ui.field} ${styles.infoTextarea}`}
+              id="question-showman-comment"
+              testId="question-showman-comment"
+              ariaLabel={t('showmanComment')}
+            />
+            <div className={styles.fieldHint}>{t('showmanCommentHint')}</div>
+          </div>
+          <div className={styles.infoField}>
+            <label htmlFor="question-sources">{t('sources')}</label>
+            <CommitField
+              value={question.info.sources.join(', ')}
+              placeholder={t('sourcesPlaceholder')}
+              onCommit={(value) => setInfo('sources', value)}
+              inputClassName={ui.field}
+              id="question-sources"
+              testId="question-sources"
+              ariaLabel={t('sources')}
+            />
+          </div>
+          <div className={styles.infoField}>
+            <label htmlFor="question-authors">{t('authors')}</label>
+            <CommitField
+              value={question.info.authors.join(', ')}
+              placeholder={t('authorsPlaceholder')}
+              onCommit={(value) => setInfo('authors', value)}
+              inputClassName={ui.field}
+              id="question-authors"
+              testId="question-authors"
+              ariaLabel={t('authors')}
+            />
           </div>
 
           {agentChanged ? (
