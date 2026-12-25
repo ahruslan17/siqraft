@@ -124,3 +124,71 @@ glossy rounded tiles like on a game board (100–500), each theme in the tree ha
 gold and electric-cyan accents, bold headings, primary button "Проверить" in gold. Lively but tidy, not
 cluttered.
 ```
+
+# RD01 — Раунд 2: минималистичные макеты
+
+Модель: `gpt-image-2.5-flare`, `quality: high`, `size: auto` (backend вернул PNG 1672×941, 16:9).
+Каждый вариант сгенерирован с первой попытки. Ниже — полные промпты: общий блок + стилевой блок варианта.
+
+## Общий блок (для всех трёх вариантов)
+
+```text
+A single high-fidelity UI screenshot of an original, extremely minimal, modern desktop application called
+"Siqraft", 16:9, crisp, flat front view, no device frame. Siqraft edits quiz-show question packs and has a
+built-in AI agent. Interface language is Russian; all text short and spelled exactly as given in quotes.
+Realistic desktop density (13–14px UI text, like a real app at 100% zoom), NOT oversized.
+
+MINIMALISM RULES (most important): monochrome palette, exactly one accent colour used only for the selected
+item, the primary button and focus; no gradients, no glow, no shadows except one very soft one if any; no
+boxes around sections, no cards inside cards — structure comes from whitespace, alignment and typography
+only, with at most a few 1px hairline dividers; no folder icons, very few icons, thin 1.5px line icons only;
+form fields look like plain text until hovered (no visible input boxes); one neutral modern sans-serif
+(Inter-like) with a clear type scale, prices in tabular figures. Lots of air, calm, quiet, precise.
+
+LAYOUT, three columns under a very slim top bar:
+
+TOP BAR: small monochrome logo mark and file name "Прага и окрестности.siq" with a tiny dot meaning unsaved;
+on the right only: text button "Предпросмотр", primary button "Проверить", and a "…" overflow icon.
+
+LEFT (tree, narrow): "Раунд 1" > "Прага" with questions as plain rows: "100  Какой чешский город…",
+"200  На какой реке стоит Прага?", "300  Как называется главная площадь…" (selected, subtle tint),
+"400  Сколько пролётов у Карлова моста?", "500  Какой пражский замок…"; collapsed "Чешская кухня",
+"Города Чехии", "Раунд 2". A small "+" next to the tree title, no button row.
+
+CENTER (question as a document): tiny breadcrumb "Раунд 1 / Прага"; a muted meta line "300 · Обычный ·
+Текст"; the question text large as a heading "Как называется главная площадь Праги с астрономическими
+часами?"; below it one image of an old town square with rounded corners; label "Ответ" and the answer as plain
+text "Староместская площадь"; muted placeholders "Неправильные ответы", "Комментарий", "Комментарий для
+ведущего" as quiet text lines, no boxes.
+
+RIGHT (agent): small heading "Агент" and a muted model name "deepseek-v4"; user message right-aligned on a
+light neutral pill "Сделай вопрос про Прагу"; agent replies as plain text without bubbles: "Сейчас посмотрю
+пакет и добавлю вопрос."; a thin checklist "Изучить пакет", "Сформулировать вопрос", "Добавить в пакет"
+(two checked, one in progress); one muted monospace line "question.add · Раунд 1 / Прага ✓"; "Добавил вопрос
+и проверил пакет."; at the bottom a single input "Спросите агента…  @ — узел" with a small send arrow.
+
+Original design: do not imitate any existing product, logo or brand.
+```
+
+## A — светлый → `r2-a-light.png`
+
+```text
+Theme: light. Pure white background, near-black text, greys for secondary text, accent a single deep
+blue-violet. Feels like a clean modern writing app.
+```
+
+## B — тёмный → `r2-b-dark.png`
+
+```text
+Theme: dark. Neutral graphite background (#111214 range, not blue), off-white text, greys for secondary text,
+accent a single soft violet. Same minimal structure as a light app, just inverted. No neon.
+```
+
+## C — фокус на вопросе → `r2-c-focus.png`
+
+```text
+Theme: light, warm off-white (#fafaf9). The question document is the hero: centered column with comfortable
+reading width and big margins; the tree on the left is a narrow, very quiet list; the agent column on the right
+is narrower and visually lighter than the center. Accent a single near-black with one small orange highlight
+for the selected price.
+```
