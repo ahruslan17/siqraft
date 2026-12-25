@@ -7,6 +7,7 @@ import { Menu, type MenuEntry } from './Menu.js';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 function Harness({
@@ -18,34 +19,32 @@ function Harness({
 }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
-  const entries: readonly MenuEntry[] =
-    items ??
-    [
-      {
-        id: 'save',
-        label: 'Сохранить',
-        shortcut: 'Ctrl+S',
-        icon: 'save',
-        testId: 'menu-save',
-        onSelect: () => onSelect?.('save'),
-      },
-      { separator: true },
-      {
-        id: 'delete',
-        label: 'Удалить',
-        danger: true,
-        disabled: true,
-        testId: 'menu-delete',
-        onSelect: () => onSelect?.('delete'),
-      },
-      {
-        id: 'history',
-        label: 'История',
-        shortcut: 'Ctrl+H',
-        testId: 'menu-history',
-        onSelect: () => onSelect?.('history'),
-      },
-    ];
+  const entries: readonly MenuEntry[] = items ?? [
+    {
+      id: 'save',
+      label: 'Сохранить',
+      shortcut: 'Ctrl+S',
+      icon: 'save',
+      testId: 'menu-save',
+      onSelect: () => onSelect?.('save'),
+    },
+    { separator: true },
+    {
+      id: 'delete',
+      label: 'Удалить',
+      danger: true,
+      disabled: true,
+      testId: 'menu-delete',
+      onSelect: () => onSelect?.('delete'),
+    },
+    {
+      id: 'history',
+      label: 'История',
+      shortcut: 'Ctrl+H',
+      testId: 'menu-history',
+      onSelect: () => onSelect?.('history'),
+    },
+  ];
 
   return (
     <>
@@ -148,5 +147,39 @@ describe('Menu', () => {
     fireEvent.mouseDown(document.body);
 
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('anchors to a point and clamps to the viewport edges', () => {
+    const items: readonly MenuEntry[] = [
+      { id: 'one', label: 'Пункт', testId: 'point-item', onSelect: () => undefined },
+    ];
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(196);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(196);
+
+    render(<Menu open anchorPoint={{ x: 120, y: 80 }} items={items} onClose={() => undefined} />);
+    let menu = screen.getByRole('menu');
+    expect(menu.style.left).toBe('120px');
+    expect(menu.style.top).toBe('80px');
+    cleanup();
+
+    const farRight = window.innerWidth - 4;
+    const farBottom = window.innerHeight - 4;
+    render(
+      <Menu
+        open
+        anchorPoint={{ x: farRight, y: farBottom }}
+        items={items}
+        onClose={() => undefined}
+      />,
+    );
+    menu = screen.getByRole('menu');
+    expect(menu.style.left).toBe(`${String(window.innerWidth - 196 - 8)}px`);
+    expect(menu.style.top).toBe(`${String(window.innerHeight - 196 - 8)}px`);
+    cleanup();
+
+    render(<Menu open anchorPoint={{ x: -20, y: -10 }} items={items} onClose={() => undefined} />);
+    menu = screen.getByRole('menu');
+    expect(menu.style.left).toBe('8px');
+    expect(menu.style.top).toBe('8px');
   });
 });

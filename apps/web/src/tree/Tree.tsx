@@ -6,13 +6,7 @@ import { useT } from '../i18n/index.js';
 import type { MessageKey } from '../i18n/index.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import styles from './TreePanel.module.css';
-import {
-  highlightParts,
-  packageLabel,
-  type IssueCount,
-  type TreeIndex,
-  type TreeRow,
-} from './model.js';
+import { highlightParts, type IssueCount, type TreeIndex, type TreeRow } from './model.js';
 
 export interface TreeProps {
   readonly rows: readonly TreeRow[];
@@ -189,12 +183,11 @@ export function Tree({
     <div className={styles.tree} role="tree" aria-label={t('treeLabel')} onKeyDown={handleKeyDown}>
       {rows.map((row) => {
         const { node } = row;
-        const isPackage = node.kind === 'package';
         const isContainer = node.children.length > 0;
         const isOpen = isContainer && !collapsed.has(node.id);
         const isSelected = node.id === activeId;
         const count = counts.get(node.path);
-        const title = isPackage ? packageLabel(node.title, t('untitledPack')) : node.title;
+        const title = node.title;
 
         return (
           <div
@@ -209,11 +202,11 @@ export function Tree({
             role="treeitem"
             aria-level={row.level}
             aria-selected={isSelected}
-            {...(isContainer && !isPackage ? { 'aria-expanded': isOpen } : {})}
+            {...(isContainer ? { 'aria-expanded': isOpen } : {})}
             tabIndex={isSelected ? 0 : -1}
             data-node-id={node.id}
             data-kind={node.kind}
-            data-testid={isPackage ? 'tree-package' : `tree-${node.kind}-${node.path}`}
+            data-testid={`tree-${node.kind}-${node.path}`}
             className={[
               styles.node,
               styles[
@@ -223,17 +216,9 @@ export function Tree({
               isSelected ? styles.nodeSelected : '',
             ].join(' ')}
             onClick={() => onSelect(node.id)}
-            onContextMenu={(event) => {
-              if (!isPackage) {
-                onContextMenu(event, node.id);
-              }
-            }}
+            onContextMenu={(event) => onContextMenu(event, node.id)}
           >
-            {isPackage ? (
-              <span className={styles.caret} aria-hidden="true">
-                <Icon name="pack" size={13} />
-              </span>
-            ) : isContainer ? (
+            {isContainer ? (
               <span
                 className={isOpen ? `${styles.caret} ${styles.caretOpen}` : styles.caret}
                 onClick={(event) => {
@@ -288,10 +273,7 @@ export function Tree({
 
             {node.kind === 'round' ? (
               <>
-                <span className={styles.count}>
-                  {' · '}
-                  {questionCount(row)}
-                </span>
+                <span className={styles.count}>{questionCount(row)}</span>
                 {node.type === 'final' ? (
                   <span className={styles.finalBadge}>{t('final')}</span>
                 ) : null}
@@ -333,14 +315,14 @@ export function Tree({
                       const typeLabel = node.type === undefined ? undefined : TYPE_LABEL[node.type];
                       return typeIcon === undefined || typeLabel === undefined ? null : (
                         <span key={flag} title={t(typeLabel)}>
-                          <Icon name={typeIcon} size={12} />
+                          <Icon name={typeIcon} size={14} />
                         </span>
                       );
                     }
                     const mapped = FLAG_ICON[flag];
                     return mapped === undefined ? null : (
                       <span key={flag} title={t(mapped.label)}>
-                        <Icon name={mapped.icon} size={12} />
+                        <Icon name={mapped.icon} size={14} />
                       </span>
                     );
                   })

@@ -15,6 +15,7 @@ export interface MenuItem {
   readonly icon?: IconName | undefined;
   readonly danger?: boolean | undefined;
   readonly disabled?: boolean | undefined;
+  readonly title?: string | undefined;
   readonly testId?: string | undefined;
   readonly onSelect: () => void;
 }
@@ -25,14 +26,25 @@ export interface MenuSeparator {
 
 export type MenuEntry = MenuItem | MenuSeparator;
 
-export interface MenuProps {
+export interface MenuAnchorPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface MenuSharedProps {
   readonly open: boolean;
-  readonly anchorRef: RefObject<HTMLElement | null>;
   readonly items: readonly MenuEntry[];
   readonly onClose: () => void;
   readonly ariaLabel?: string | undefined;
   readonly testId?: string | undefined;
 }
+
+/** Anchored either to a trigger element or to a viewport point (context menu). */
+export type MenuProps = MenuSharedProps &
+  (
+    | { readonly anchorRef: RefObject<HTMLElement | null>; readonly anchorPoint?: undefined }
+    | { readonly anchorPoint: MenuAnchorPoint; readonly anchorRef?: undefined }
+  );
 
 function isSeparator(entry: MenuEntry): entry is MenuSeparator {
   return 'separator' in entry;
@@ -44,39 +56,61 @@ interface Position {
 }
 
 /**
- * Popover menu anchored to the button in `anchorRef`. The caller owns the open
- * state and attributes on the anchor (`aria-haspopup`, `aria-expanded`).
+ * Popover menu anchored to the button in `anchorRef` or to a viewport point in
+ * `anchorPoint` (context menus). The caller owns the open state and anchor
+ * attributes (`aria-haspopup`, `aria-expanded`).
  */
-export function Menu({ open, anchorRef, items, onClose, ariaLabel, testId }: MenuProps) {
+export function Menu({
+  open,
+  anchorRef,
+  anchorPoint,
+  items,
+  onClose,
+  ariaLabel,
+  testId,
+}: MenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<Position | null>(null);
+  const pointX = anchorPoint?.x;
+  const pointY = anchorPoint?.y;
 
   const place = useCallback((): void => {
-    const anchor = anchorRef.current;
     const menu = menuRef.current;
-    if (anchor === null || menu === null) {
+    if (menu === null) {
       return;
     }
-    const rect = anchor.getBoundingClientRect();
+    const anchor = anchorRef?.current ?? null;
+    if (anchor === null && pointX === undefined) {
+      return;
+    }
     const width = menu.offsetWidth || menu.getBoundingClientRect().width;
     const height = menu.offsetHeight || menu.getBoundingClientRect().height;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
 
-    let left = rect.left;
-    if (left + width > viewportWidth - EDGE) {
-      left = rect.right - width;
+    let left: number;
+    let top: number;
+    if (pointX !== undefined && pointY !== undefined) {
+      left = pointX;
+      top = pointY;
+    } else if (anchor !== null) {
+      const rect = anchor.getBoundingClientRect();
+      left = rect.left;
+      if (left + width > viewportWidth - EDGE) {
+        left = rect.right - width;
+      }
+      top = rect.bottom + GAP;
+      if (top + height > viewportHeight - EDGE) {
+        const above = rect.top - GAP - height;
+        top = above >= EDGE ? above : viewportHeight - height - EDGE;
+      }
+    } else {
+      return;
     }
     left = Math.max(EDGE, Math.min(left, viewportWidth - width - EDGE));
-
-    let top = rect.bottom + GAP;
-    if (top + height > viewportHeight - EDGE) {
-      const above = rect.top - GAP - height;
-      top = above >= EDGE ? above : Math.max(EDGE, viewportHeight - height - EDGE);
-    }
     top = Math.max(EDGE, Math.min(top, viewportHeight - height - EDGE));
     setPosition({ left, top });
-  }, [anchorRef]);
+  }, [anchorRef, pointX, pointY]);
 
   useLayoutEffect(() => {
     if (open) {
@@ -108,7 +142,7 @@ export function Menu({ open, anchorRef, items, onClose, ariaLabel, testId }: Men
       if (menuRef.current?.contains(target) === true) {
         return;
       }
-      if (anchorRef.current?.contains(target) === true) {
+      if (anchorRef?.current?.contains(target) === true) {
         return;
       }
       onClose();
@@ -120,7 +154,7 @@ export function Menu({ open, anchorRef, items, onClose, ariaLabel, testId }: Men
       event.preventDefault();
       event.stopPropagation();
       onClose();
-      anchorRef.current?.focus();
+      anchorRef?.current?.focus();
     };
     const onResize = (): void => place();
     document.addEventListener('mousedown', onMouseDown);
@@ -216,6 +250,7 @@ export function Menu({ open, anchorRef, items, onClose, ariaLabel, testId }: Men
             role="menuitem"
             className={entry.danger === true ? `${styles.item} ${styles.danger}` : styles.item}
             disabled={entry.disabled === true}
+            title={entry.title}
             data-testid={entry.testId}
             onClick={() => select(entry)}
           >
