@@ -1,6 +1,6 @@
 {
   "name": "@siqraft/cli",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -19,10 +19,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@siqraft/commands": "0.2.8",
-    "@siqraft/core": "0.2.8",
-    "@siqraft/mcp": "0.2.8",
-    "@siqraft/server": "0.2.8",
+    "@siqraft/commands": "0.3.0",
+    "@siqraft/core": "0.3.0",
+    "@siqraft/mcp": "0.3.0",
+    "@siqraft/server": "0.3.0",
     "commander": "15.1.0",
     "zod": "^4.6.7"
   }
