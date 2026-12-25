@@ -393,7 +393,7 @@ export const en: Record<MessageKey, string> = {
   roundComment: 'Round comment',
   themeComment: 'Theme comment',
   themesLabel: 'Themes',
-  questionsLabel: 'Question',
+  questionsLabel: 'Questions',
   noRounds: 'The package has no rounds',
   noThemes: 'The round has no themes',
   noQuestions: 'The theme has no questions',

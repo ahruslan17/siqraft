@@ -391,7 +391,7 @@ export const ru = {
   roundComment: 'Комментарий раунда',
   themeComment: 'Комментарий темы',
   themesLabel: 'Темы',
-  questionsLabel: 'Вопрос',
+  questionsLabel: 'Вопросы',
   noRounds: 'В пакете нет раундов',
   noThemes: 'В раунде нет тем',
   noQuestions: 'В теме нет вопросов',
