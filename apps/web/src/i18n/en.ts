@@ -22,7 +22,7 @@ export const en: Record<MessageKey, string> = {
   recoveryToday: 'today',
   recoveryYesterday: 'yesterday',
   recoveryRestore: 'Restore',
-  recoveryDiscard: 'Discard',
+  recoveryDiscard: 'Delete',
   recoveryDiscardConfirm: 'Delete the journal “{name}”? Its edits will be lost.',
   recoveryDiscardConfirmYes: 'Delete journal',
   recoveryCancel: 'Cancel',
