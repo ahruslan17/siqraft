@@ -94,7 +94,7 @@
 | RD10 | чат: шапка, поле ввода, быстрые действия, меню истории | `components/ChatPanel.*` (шапка/ввод) |
 | RD11a/b | диалоги: a — оболочка + сохранение, разрешение, о программе, удаление; b — настройки | `settings/*`, `chat/permission/*`, `save/*`, `about/*` |
 | RD12a/b/c | панели: a — проверка, история; b — медиа; c — пустой экран, баннер восстановления | `media/*`, `history/*`, `issues/*`, `components/EmptyState.*`, `RecoveryBanner.*` |
-| RD13 | редакторы пакета/раунда/темы в том же стиле | `editor/StructureEditor.*`, `PackageEditor.tsx`, `RoundEditor.tsx`, `ThemeEditor.tsx` |
+| RD13a/b | редакторы: a — оболочка, тема, раунд; b — пакет | `editor/StructureEditor.*`, `PackageEditor.tsx`, `RoundEditor.tsx`, `ThemeEditor.tsx` |
 | RD14 | OPS: локальная сборка AppImage/.deb из `redesign` и запуск на десктопе владельца; без пуша и релиза | — |
 
 Предпросмотр (`preview/*`) не трогаем — у него уже свой тёмный «сценический» стиль.
