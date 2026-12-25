@@ -11,6 +11,8 @@ const FIXTURE = decodeURIComponent(
   new URL('../../../fixtures/si/test.siq', import.meta.url).pathname,
 );
 
+const LOGO = '[alliance]  King of Baking Kim Tak Goo E17-0-47-21-574.jpg';
+
 async function prepare(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.localStorage.setItem('siqraft.theme', 'light');
@@ -51,8 +53,9 @@ test('package, round and theme editors, light theme', async ({ page }) => {
   await page.getByTestId('package-tag-input').fill('Чехия');
   await page.getByTestId('package-tag-input').press('Enter');
   await expect(page.getByTestId('package-tag-1')).toContainText('Чехия');
-  await page.getByTestId('package-logo').selectOption({ index: 1 });
-  await expect(page.getByTestId('package-logo')).not.toHaveValue('');
+  await selectInline(page, 'package-logo', LOGO);
+  await expect(page.getByTestId('package-logo')).toContainText(LOGO);
+  await expect(page.getByTestId('package-logo-preview')).toBeVisible();
   await screenshot(page, '03-package-light.png');
 
   await page.getByTestId('tree-theme-r1.t1').click();

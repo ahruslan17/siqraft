@@ -106,6 +106,34 @@ describe('PackageEditor', () => {
 
     expect(store.getState().error).toBeNull();
   });
+
+  it('picks the logo through the inline select and shows its preview', async () => {
+    const user = userEvent.setup();
+    const { backend, store } = await setup();
+    await store.apply({
+      op: 'media.add',
+      params: {
+        category: 'Images',
+        name: 'prague.png',
+        data: new Uint8Array([137, 80, 78, 71]),
+      },
+    });
+    const pkgId = store.getState().snapshot?.id;
+    if (pkgId === undefined) {
+      throw new Error('No package');
+    }
+    store.select(pkgId);
+    renderPane(store, backend);
+    await screen.findByTestId('package-editor');
+
+    await user.click(await screen.findByTestId('package-logo'));
+    await user.click(await screen.findByTestId('package-logo-option-prague.png'));
+    await waitFor(() => {
+      expect(store.getState().snapshot?.logo).toBe('@prague.png');
+    });
+    expect(await screen.findByTestId('package-logo-preview')).toBeTruthy();
+    expect(store.getState().error).toBeNull();
+  });
 });
 
 describe('PackageEditor credit checkbox', () => {
