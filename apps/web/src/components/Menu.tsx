@@ -12,6 +12,8 @@ export interface MenuItem {
   readonly id: string;
   readonly label: string;
   readonly shortcut?: string | undefined;
+  /** Quiet right-aligned secondary text, used by the session list. */
+  readonly meta?: string | undefined;
   readonly icon?: IconName | undefined;
   readonly danger?: boolean | undefined;
   readonly checked?: boolean | undefined;
@@ -38,6 +40,7 @@ interface MenuSharedProps {
   readonly onClose: () => void;
   readonly ariaLabel?: string | undefined;
   readonly testId?: string | undefined;
+  readonly className?: string | undefined;
 }
 
 /** Anchored either to a trigger element or to a viewport point (context menu). */
@@ -69,6 +72,7 @@ export function Menu({
   onClose,
   ariaLabel,
   testId,
+  className,
 }: MenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<Position | null>(null);
@@ -228,7 +232,7 @@ export function Menu({
   const content = (
     <div
       ref={menuRef}
-      className={styles.menu}
+      className={className === undefined ? styles.menu : `${styles.menu} ${className}`}
       role="menu"
       aria-label={ariaLabel}
       aria-orientation="vertical"
@@ -267,6 +271,7 @@ export function Menu({
             {entry.shortcut === undefined ? null : (
               <span className={styles.shortcut}>{entry.shortcut}</span>
             )}
+            {entry.meta === undefined ? null : <span className={styles.meta}>{entry.meta}</span>}
           </button>
         ),
       )}

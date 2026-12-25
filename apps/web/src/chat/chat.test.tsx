@@ -93,7 +93,7 @@ class FakeChatBackend implements ChatBackend {
     }
   }
 
-  emitModels(models = MODELS): void {
+  emitModels(models: EventParams<'agent.models'> = MODELS): void {
     for (const handler of this.modelHandlers) {
       handler(models);
     }
@@ -1011,6 +1011,54 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
+  it('shows the active session dot next to the model name', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-model').textContent).toBe('Kimi K3');
+    });
+    expect(screen.getByTitle('Подключён')).toBeTruthy();
+    expect(screen.getByTestId('chat-model').textContent).not.toContain('не подключена');
+
+    store.dispose();
+  });
+
+  it('shows the active session dot with "подключён" when the model has no name', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emitModels({ sessionId: 's1', groups: [] });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-model').textContent).toBe('подключён');
+    });
+    expect(screen.getByTitle('Подключён')).toBeTruthy();
+    expect(screen.queryByText('не подключена')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('shows "не подключена" without the session dot before a session starts', async () => {
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+
+    await waitFor(() => {
+      expect(store.getState().settingsLoaded).toBe(true);
+    });
+    expect(screen.getByTestId('chat-model').textContent).toBe('не подключена');
+    expect(screen.queryByTitle('Подключён')).toBeNull();
+    expect(screen.queryByText('подключён')).toBeNull();
+
+    store.dispose();
+  });
+
   it('explains that the Web mode has no agent', async () => {
     const backend = new FakeChatBackend('inprocess');
     const store = renderPanel(backend);
@@ -1177,7 +1225,7 @@ describe('ChatPanel', () => {
 
     await user.click(await screen.findByTestId('chat-history'));
 
-    const rows = await screen.findAllByRole('option');
+    const rows = await screen.findAllByRole('menuitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain('Собери вопросы про Прагу');
     expect(rows[1]?.textContent).toContain('Без названия');
@@ -1186,15 +1234,18 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
-  it('says there are no past sessions when the list is empty', async () => {
+  it('shows one disabled empty item when there are no past sessions', async () => {
     const user = userEvent.setup();
     const backend = new FakeChatBackend();
     const store = renderPanel(backend);
 
     await user.click(await screen.findByTestId('chat-history'));
 
-    expect(await screen.findByText('Прошлых сессий нет')).toBeTruthy();
-    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    const rows = await screen.findAllByRole('menuitem');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toBe('Пока пусто');
+    expect(rows[0]?.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByTestId(/^chat-session-/u)).toBeNull();
 
     store.dispose();
   });

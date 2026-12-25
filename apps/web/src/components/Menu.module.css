@@ -78,6 +78,15 @@
   color: var(--text-dim);
 }
 
+.meta {
+  flex: none;
+  margin-left: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 .separator {
   height: 1px;
   margin: 4px 0;
