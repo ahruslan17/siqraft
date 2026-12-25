@@ -120,6 +120,9 @@ export const ru = {
   themeSystem: 'Системная',
   themeSwitch: 'Тема: {mode}',
   language: 'Язык',
+  languageSwitch: 'Язык: {lang}',
+  moreActions: 'Действия',
+  settings: 'Настройки',
 
   newPack: 'Новый пакет',
   openFile: 'Открыть файл',

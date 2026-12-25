@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderItem } from './test-utils/header.js';
 
 /**
  * A07: the agent badge in the tree, the "changed by the agent" banner in the
@@ -241,7 +242,7 @@ test('history with a labelled agent turn, light theme', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Свернуть' }).click();
   await expect(page.getByRole('button', { name: 'Развернуть' })).toBeVisible();
-  await page.getByTestId('history-button').click();
+  await clickHeaderItem(page, 'history-button');
   await expect(page.getByTestId('history-panel')).toBeVisible();
   await expect(page.getByTestId(/history-group-/u).first()).toContainText(
     `Ход агента «${TURN_LABEL}»`,

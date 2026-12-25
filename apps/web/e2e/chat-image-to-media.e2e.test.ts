@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderItem } from './test-utils/header.js';
 import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
@@ -227,7 +228,7 @@ test('an attached image becomes package media and validates', async ({ page }) =
   await expect(messages).toContainText('0 ошибок');
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
 
-  await page.getByTestId('show-media').click();
+  await clickHeaderItem(page, 'show-media');
   const card = page.getByTestId(`media-card-Images-${MEDIA_NAME}`);
   await expect(card).toBeVisible();
   // The package file keeps the bytes `media_add` read from the attachment; the

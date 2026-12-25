@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageWithIssuesBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderMenuItem } from './test-utils/header.js';
 
 /**
  * D07: the validation panel with errors and warnings and the save confirmation
@@ -51,7 +52,7 @@ test('save with validation errors asks for confirmation', async ({ page }) => {
   await prepare(page);
   await openPackageWithIssues(page);
 
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await clickHeaderMenuItem(page, 'Сохранить');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('В пакете есть ошибки');

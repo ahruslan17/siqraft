@@ -129,7 +129,7 @@ test.describe('X21 autosave', () => {
       await expect(page.getByTestId('question-price')).toHaveValue('777');
 
       // The header reports the automatic write, and the codec sees the edit.
-      await expect(page.getByTestId('autosave-status')).toContainText('Сохранено');
+      await expect(page.getByTestId('autosave-status')).toHaveAttribute('title', /Сохранено/u);
       await page.evaluate(() => document.fonts.ready);
       await capture(page, 'X21', 'autosave-saved-light.png');
       await expect.poll(() => pricesOnDisk(packageFile), { timeout: 10_000 }).toContain(777);
@@ -164,14 +164,17 @@ test.describe('X21 autosave', () => {
       await expect(page.getByTestId('tree-panel')).toContainText('Раунд 1');
 
       await editPrice(page, '555');
-      await expect(page.getByTestId('autosave-status')).toContainText('Сохранено');
+      await expect(page.getByTestId('autosave-status')).toHaveAttribute('title', /Сохранено/u);
       await expect.poll(() => pricesOnDisk(packageFile), { timeout: 10_000 }).toContain(555);
 
       // An external editor replaces the file; autosave must not overwrite it.
       await writeFile(packageFile, demoPackageBytes());
       await editPrice(page, '444');
 
-      await expect(page.getByTestId('autosave-status')).toContainText('Автосохранение на паузе');
+      await expect(page.getByTestId('autosave-status')).toHaveAttribute(
+        'title',
+        /Автосохранение на паузе/u,
+      );
       await page.evaluate(() => document.fonts.ready);
       await capture(page, 'X21', 'autosave-paused-light.png');
 
@@ -193,7 +196,10 @@ test.describe('X21 autosave', () => {
       await page.goto(server.url);
       await page.getByRole('button', { name: 'Новый пакет' }).click();
       await expect(page.getByTestId('tree-panel')).toBeVisible();
-      await expect(page.getByTestId('autosave-status')).toContainText('Сохраните пакет');
+      await expect(page.getByTestId('autosave-status')).toHaveAttribute(
+        'title',
+        /Сохраните пакет/u,
+      );
       await page.evaluate(() => document.fonts.ready);
       await capture(page, 'X21', 'autosave-no-path-light.png');
     } finally {

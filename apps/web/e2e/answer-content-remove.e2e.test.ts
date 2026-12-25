@@ -16,6 +16,7 @@ import {
   answerMediaPackageBytes,
 } from './answer-content-fixture.js';
 import { artifactDir, capture, ensureDir, shotsEnabled } from './test-utils/artifacts.js';
+import { clickHeaderItem, clickHeaderMenuItem } from './test-utils/header.js';
 
 /**
  * X28: media in «Содержимое ответа» could not be removed. The spec drives the
@@ -262,7 +263,7 @@ test('remove answer media of every kind (RU, light, autosave)', async ({ page },
     // 3. The media files are unused after the answer no longer references
     // them, so the media panel lets them go; a still-referenced file would
     // refuse with `media.inUse`.
-    await page.getByTestId('show-media').click();
+    await clickHeaderItem(page, 'show-media');
     await expect(page.getByTestId('media-panel')).toBeVisible();
     for (const [category, name] of REMOVED_MEDIA) {
       await page.getByTestId(`media-remove-${category}-${name}`).click();
@@ -274,7 +275,7 @@ test('remove answer media of every kind (RU, light, autosave)', async ({ page },
     // 4. Save and reopen the saved file in the browser: nothing deleted comes
     // back, and the oracle accepts the package without the answer media.
     const before = statSync(server.packagePath).mtimeMs;
-    await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await clickHeaderMenuItem(page, 'Сохранить');
     await expect
       .poll(() => statSync(server.packagePath).mtimeMs, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(before);
@@ -314,7 +315,7 @@ test('remove answer media of every kind (RU, light, autosave)', async ({ page },
     // Reopening the saved file in the browser keeps the answer block compact.
     await page.getByTestId('open-file').setInputFiles(server.packagePath);
     await expect(page.getByTestId('tree-panel')).toContainText('Раунд 1');
-    await page.getByTestId('show-media').click();
+    await clickHeaderItem(page, 'show-media');
     await page.locator('[data-kind="question"]').first().click();
     await expect(page.getByTestId('question-editor')).toBeVisible();
     await expect(page.getByTestId('answer-content-empty')).toBeVisible();
