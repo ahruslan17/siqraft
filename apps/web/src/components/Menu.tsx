@@ -14,6 +14,7 @@ export interface MenuItem {
   readonly shortcut?: string | undefined;
   readonly icon?: IconName | undefined;
   readonly danger?: boolean | undefined;
+  readonly checked?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly title?: string | undefined;
   readonly testId?: string | undefined;
@@ -258,6 +259,11 @@ export function Menu({
               <Icon name={entry.icon} size={14} className={styles.icon ?? ''} />
             )}
             <span className={styles.label}>{entry.label}</span>
+            {entry.checked === true ? (
+              <span className={styles.check} aria-hidden="true">
+                <Icon name="check" size={14} />
+              </span>
+            ) : null}
             {entry.shortcut === undefined ? null : (
               <span className={styles.shortcut}>{entry.shortcut}</span>
             )}

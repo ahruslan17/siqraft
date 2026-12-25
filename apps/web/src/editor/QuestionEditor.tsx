@@ -2,6 +2,7 @@ import { QUESTION_TYPES, type Author, type Issue, type OpCall, type Question } f
 
 import type { UiBackend } from '../backend/types.js';
 import { Icon } from '../components/Icon.js';
+import { InlineSelect } from '../components/InlineSelect.js';
 import { agentName } from '../history/model.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import ui from '../styles/ui.module.css';
@@ -130,24 +131,31 @@ export function QuestionEditor({
     );
   };
 
+  const typeOptions = QUESTION_TYPES.map((type) => ({
+    value: type,
+    label: t(QUESTION_TYPE_KEY[type] ?? 'typeNormal'),
+  }));
+  const answerTypeOptions = (Object.keys(ANSWER_TYPE_KEY) as AnswerType[]).map((type) => ({
+    value: type,
+    label: t(ANSWER_TYPE_KEY[type]),
+  }));
+
   return (
     <main className={styles.main} data-testid="question-editor">
       <div className={styles.head}>
-        <div className={styles.title}>
-          <Icon name="list" size={14} />
-          {t('kindQuestion')}
-          <span className={styles.dim}>{breadcrumb}</span>
-          {agentChanged ? (
-            <span className={styles.agentBadge} data-testid="question-agent-badge">
-              {t('agentBadge')}
-            </span>
-          ) : null}
-        </div>
+        <div className={styles.crumbs}>{breadcrumb}</div>
         {agentChanged ? (
           <div className={styles.headActions}>
+            <span
+              className={styles.agentBadge}
+              title={t('agentBadgeTitle')}
+              data-testid="question-agent-badge"
+            >
+              {t('agentBadge')}
+            </span>
             <button
               type="button"
-              className={ui.btnSmall}
+              className={styles.agentVerify}
               onClick={onVerify}
               title={t('agentVerifyTitle')}
               data-testid="agent-verify"
@@ -160,200 +168,182 @@ export function QuestionEditor({
       </div>
 
       <div className={styles.body}>
-        {issues.length > 0 ? (
-          <div className={styles.issues} data-testid="question-issues">
-            <div className={styles.issuesHead}>{t('questionIssues')}</div>
-            <ul className={styles.issueList}>
+        <div className={styles.column}>
+          <div className={styles.meta}>
+            <CommitField
+              value={String(question.price)}
+              type="number"
+              min={-1}
+              onCommit={setPrice}
+              inputClassName={styles.priceInput}
+              id="question-price"
+              testId="question-price"
+              ariaLabel={t('price')}
+            />
+            <span className={styles.dot} aria-hidden="true">
+              ·
+            </span>
+            <InlineSelect
+              value={question.type}
+              options={typeOptions}
+              onChange={setType}
+              ariaLabel={t('questionType')}
+              testId="question-type"
+            />
+            <span className={styles.dot} aria-hidden="true">
+              ·
+            </span>
+            <InlineSelect
+              value={answerType}
+              options={answerTypeOptions}
+              onChange={(next) => setAnswerType(next as AnswerType)}
+              ariaLabel={t('answerType')}
+              testId="answer-type"
+            />
+          </div>
+
+          <TypeParams question={question} issues={issues} onApply={onApply} />
+
+          {issues.length > 0 ? (
+            <ul
+              className={styles.issues}
+              aria-label={t('questionIssues')}
+              data-testid="question-issues"
+            >
               {issues.map((issue, index) => (
                 <li
                   key={`${issue.code}-${index}`}
-                  className={
-                    issue.severity === 'error'
-                      ? `${styles.issue} ${styles.issueError}`
-                      : `${styles.issue} ${styles.issueWarning}`
-                  }
+                  className={issue.severity === 'error' ? styles.issueError : styles.issueWarning}
                 >
-                  <Icon name={issue.severity === 'error' ? 'alertCircle' : 'info'} size={12} />
+                  <Icon name={issue.severity === 'error' ? 'alertCircle' : 'info'} size={14} />
                   <span>{issueText(issue)}</span>
                 </li>
               ))}
             </ul>
-          </div>
-        ) : null}
+          ) : null}
 
-        <div className={ui.card}>
-          <div className={styles.metabar}>
-            <div className={styles.metabarField}>
-              <label htmlFor="question-price">{t('price')}</label>
-              <div className={styles.priceField}>
-                <CommitField
-                  value={String(question.price)}
-                  type="number"
-                  min={-1}
-                  onCommit={setPrice}
-                  inputClassName={styles.input}
-                  id="question-price"
-                  testId="question-price"
-                  ariaLabel={t('price')}
-                />
+          <ContentEditor
+            param="question"
+            questionId={question.id}
+            items={content}
+            backend={backend}
+            docId={docId}
+            onApply={onApply}
+          />
+
+          <div className={styles.grid2}>
+            <AnswerList
+              side="right"
+              values={question.right}
+              onCommit={(right) => {
+                void onApply(
+                  { op: 'question.setAnswers', params: { question: ref, right } },
+                  group('answers:right'),
+                );
+              }}
+            />
+            <AnswerList
+              side="wrong"
+              values={question.wrong}
+              onCommit={(wrong) => {
+                void onApply(
+                  {
+                    op: 'question.setAnswers',
+                    params: { question: ref, right: question.right, wrong },
+                  },
+                  group('answers:wrong'),
+                );
+              }}
+            />
+          </div>
+
+          {answerType === 'select' ? (
+            <AnswerOptions values={options} onCommit={setOptions} />
+          ) : null}
+
+          <ContentEditor
+            param="answer"
+            questionId={question.id}
+            items={answerContent}
+            backend={backend}
+            docId={docId}
+            onApply={onApply}
+            compactWhenEmpty
+          />
+
+          <div className={ui.card}>
+            <div className={ui.cardHead}>
+              {t('comment')} · {t('sources')} · {t('authors')}
+            </div>
+            <div className={ui.cardBody}>
+              <div className={styles.grid3}>
+                <div className={styles.field}>
+                  <label htmlFor="question-comment">{t('comment')}</label>
+                  <CommitField
+                    value={question.info.comments}
+                    multiline
+                    autoGrow
+                    rows={2}
+                    onCommit={(value) => setInfo('comments', value)}
+                    inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
+                    id="question-comment"
+                    testId="question-comment"
+                    ariaLabel={t('comment')}
+                  />
+                  <div className={styles.fieldHint}>{t('commentHint')}</div>
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="question-sources">{t('sources')}</label>
+                  <CommitField
+                    value={question.info.sources.join(', ')}
+                    onCommit={(value) => setInfo('sources', value)}
+                    inputClassName={styles.input}
+                    id="question-sources"
+                    testId="question-sources"
+                    ariaLabel={t('sources')}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="question-authors">{t('authors')}</label>
+                  <CommitField
+                    value={question.info.authors.join(', ')}
+                    onCommit={(value) => setInfo('authors', value)}
+                    inputClassName={styles.input}
+                    id="question-authors"
+                    testId="question-authors"
+                    ariaLabel={t('authors')}
+                  />
+                </div>
               </div>
-            </div>
-            <div className={styles.metabarField}>
-              <label htmlFor="question-type">{t('questionType')}</label>
-              <select
-                id="question-type"
-                className={styles.select}
-                value={question.type}
-                data-testid="question-type"
-                onChange={(event) => setType(event.target.value)}
-              >
-                {QUESTION_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(QUESTION_TYPE_KEY[type] ?? 'typeNormal')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={styles.metabarField}>
-              <label htmlFor="answer-type">{t('answerType')}</label>
-              <select
-                id="answer-type"
-                className={styles.select}
-                value={answerType}
-                data-testid="answer-type"
-                onChange={(event) => setAnswerType(event.target.value as AnswerType)}
-              >
-                {(Object.keys(ANSWER_TYPE_KEY) as AnswerType[]).map((type) => (
-                  <option key={type} value={type}>
-                    {t(ANSWER_TYPE_KEY[type])}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <TypeParams question={question} issues={issues} onApply={onApply} />
-
-        <ContentEditor
-          param="question"
-          questionId={question.id}
-          items={content}
-          backend={backend}
-          docId={docId}
-          onApply={onApply}
-        />
-
-        <div className={styles.grid2}>
-          <AnswerList
-            side="right"
-            values={question.right}
-            onCommit={(right) => {
-              void onApply(
-                { op: 'question.setAnswers', params: { question: ref, right } },
-                group('answers:right'),
-              );
-            }}
-          />
-          <AnswerList
-            side="wrong"
-            values={question.wrong}
-            onCommit={(wrong) => {
-              void onApply(
-                {
-                  op: 'question.setAnswers',
-                  params: { question: ref, right: question.right, wrong },
-                },
-                group('answers:wrong'),
-              );
-            }}
-          />
-        </div>
-
-        {answerType === 'select' ? <AnswerOptions values={options} onCommit={setOptions} /> : null}
-
-        <ContentEditor
-          param="answer"
-          questionId={question.id}
-          items={answerContent}
-          backend={backend}
-          docId={docId}
-          onApply={onApply}
-          compactWhenEmpty
-        />
-
-        <div className={ui.card}>
-          <div className={ui.cardHead}>
-            {t('comment')} · {t('sources')} · {t('authors')}
-          </div>
-          <div className={ui.cardBody}>
-            <div className={styles.grid3}>
-              <div className={styles.field}>
-                <label htmlFor="question-comment">{t('comment')}</label>
+              <div className={`${styles.field} ${styles.fieldWide}`}>
+                <label htmlFor="question-showman-comment">{t('showmanComment')}</label>
                 <CommitField
-                  value={question.info.comments}
+                  value={question.info.showmanComments}
                   multiline
                   autoGrow
                   rows={2}
-                  onCommit={(value) => setInfo('comments', value)}
+                  onCommit={(value) => setInfo('showmanComments', value)}
                   inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
-                  id="question-comment"
-                  testId="question-comment"
-                  ariaLabel={t('comment')}
+                  id="question-showman-comment"
+                  testId="question-showman-comment"
+                  ariaLabel={t('showmanComment')}
                 />
-                <div className={styles.fieldHint}>{t('commentHint')}</div>
+                <div className={styles.fieldHint}>{t('showmanCommentHint')}</div>
               </div>
-              <div className={styles.field}>
-                <label htmlFor="question-sources">{t('sources')}</label>
-                <CommitField
-                  value={question.info.sources.join(', ')}
-                  onCommit={(value) => setInfo('sources', value)}
-                  inputClassName={styles.input}
-                  id="question-sources"
-                  testId="question-sources"
-                  ariaLabel={t('sources')}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="question-authors">{t('authors')}</label>
-                <CommitField
-                  value={question.info.authors.join(', ')}
-                  onCommit={(value) => setInfo('authors', value)}
-                  inputClassName={styles.input}
-                  id="question-authors"
-                  testId="question-authors"
-                  ariaLabel={t('authors')}
-                />
-              </div>
-            </div>
-            <div className={`${styles.field} ${styles.fieldWide}`}>
-              <label htmlFor="question-showman-comment">{t('showmanComment')}</label>
-              <CommitField
-                value={question.info.showmanComments}
-                multiline
-                autoGrow
-                rows={2}
-                onCommit={(value) => setInfo('showmanComments', value)}
-                inputClassName={`${styles.textarea} ${styles.textareaGrow}`}
-                id="question-showman-comment"
-                testId="question-showman-comment"
-                ariaLabel={t('showmanComment')}
-              />
-              <div className={styles.fieldHint}>{t('showmanCommentHint')}</div>
             </div>
           </div>
-        </div>
 
-        {agentChanged ? (
-          <div className={styles.agentNotice} role="note" data-testid="agent-notice">
-            <Icon name="sparkle" size={13} />
-            <span>
-              {agentTime === null || agentLabel === null
-                ? t('agentUnverifiedBy', { name: agentLabel ?? t('agent') })
-                : t('agentUnverified', { time: agentTime, name: agentLabel })}
-            </span>
-          </div>
-        ) : null}
+          {agentChanged ? (
+            <div className={styles.agentNotice} role="note" data-testid="agent-notice">
+              <Icon name="sparkle" size={13} />
+              <span>
+                {agentTime === null || agentLabel === null
+                  ? t('agentUnverifiedBy', { name: agentLabel ?? t('agent') })
+                  : t('agentUnverified', { time: agentTime, name: agentLabel })}
+              </span>
+            </div>
+          ) : null}
+        </div>
       </div>
     </main>
   );
