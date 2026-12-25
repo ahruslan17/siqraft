@@ -21,7 +21,7 @@ export const ru = {
   recoveryToday: 'сегодня',
   recoveryYesterday: 'вчера',
   recoveryRestore: 'Восстановить',
-  recoveryDiscard: 'Отбросить',
+  recoveryDiscard: 'Удалить',
   recoveryDiscardConfirm: 'Удалить журнал «{name}»? Правки будут потеряны.',
   recoveryDiscardConfirmYes: 'Удалить журнал',
   recoveryCancel: 'Отмена',
