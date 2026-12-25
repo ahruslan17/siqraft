@@ -191,7 +191,7 @@ test('empty answer content stays a compact row', async ({ page }) => {
   await openFixture(page);
 
   await page.locator('[data-kind="question"]').filter({ hasText: EMPTY_QUESTION_TEXT }).click();
-  await expect(page.getByTestId('answer-content-empty')).toContainText('Добавить медиа к ответу');
+  await expect(page.getByTestId('answer-content-empty')).toContainText('+ Медиа к ответу');
   await expect(page.getByTestId('answer-content-dropzone')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 

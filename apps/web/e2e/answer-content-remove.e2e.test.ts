@@ -109,6 +109,14 @@ async function startServer(): Promise<Server> {
   };
 }
 
+
+/** Block controls are quiet until hover/focus-within (RD07). */
+async function clickBlockButton(page: Page, testId: string): Promise<void> {
+  const button = page.getByTestId(testId);
+  await button.hover();
+  await button.click();
+}
+
 async function readAnswerKinds(packagePath: string, questionIndex: number): Promise<string | null> {
   try {
     const { package: pkg } = readPackage(new Uint8Array(await readFile(packagePath)));
@@ -224,17 +232,17 @@ test('remove answer media of every kind (RU, light, autosave)', async ({ page },
     await expect(page.locator('audio[data-testid^="answer-content-media-"]')).toHaveCount(1);
     await shot(page, '01-answer-before-light.png');
 
-    await page.getByTestId('remove-answer-content-1').click();
+    await clickBlockButton(page, 'remove-answer-content-1');
     await expect(page.locator('img[data-testid^="answer-content-media-"]')).toHaveCount(0);
     await expectAnswer(server.packagePath, ['text:Пражский Град', `audio:${ANSWER_AUDIO}`]);
 
-    await page.getByTestId('remove-answer-content-1').click();
+    await clickBlockButton(page, 'remove-answer-content-1');
     await expect(page.locator('audio[data-testid^="answer-content-media-"]')).toHaveCount(0);
     await expectAnswer(server.packagePath, ['text:Пражский Град']);
 
     await shot(page, '02-answer-after-media-light.png');
 
-    await page.getByTestId('remove-answer-content-0').click();
+    await clickBlockButton(page, 'remove-answer-content-0');
     await expect(page.getByTestId('answer-content-empty')).toBeVisible();
     await expectAnswer(server.packagePath, null);
     await shot(page, '03-answer-empty-light.png', 'answer-content-empty');
@@ -255,7 +263,7 @@ test('remove answer media of every kind (RU, light, autosave)', async ({ page },
       await addMedia(page, kind, name);
       await expect(page.locator('[data-testid^="answer-content-media-"]')).toHaveCount(1);
       await expectAnswer(server.packagePath, [`${kind}:${name}`], 1);
-      await page.getByTestId('remove-answer-content-0').click();
+      await clickBlockButton(page, 'remove-answer-content-0');
       await expectAnswer(server.packagePath, null, 1);
       await expect(page.getByTestId('answer-content-empty')).toBeVisible();
     }
@@ -335,7 +343,7 @@ test('remove answer media (RU, dark theme)', async ({ page }) => {
     await page.evaluate(() => document.fonts.ready);
     await shot(page, '04-answer-before-dark.png');
 
-    await page.getByTestId('remove-answer-content-1').click();
+    await clickBlockButton(page, 'remove-answer-content-1');
     await expect(page.locator('img[data-testid^="answer-content-media-"]')).toHaveCount(0);
     await expectAnswer(server.packagePath, ['text:Пражский Град', `audio:${ANSWER_AUDIO}`]);
     await shot(page, '05-answer-after-dark.png');
