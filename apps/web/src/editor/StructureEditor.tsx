@@ -153,20 +153,22 @@ export function StructureEditor({ store, docId, pkg, selected }: StructureEditor
   return (
     <main className={structure.shell}>
       <div className={structure.head}>
-        <div className={structure.crumbs}>{crumbs}</div>
-        <div className={structure.tabs}>
-          {(['theme', 'round', 'package'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={item === tab ? `${structure.tab} ${structure.tabActive}` : structure.tab}
-              aria-pressed={item === tab}
-              data-testid={`structure-tab-${item}`}
-              onClick={() => setTab(item)}
-            >
-              {t(TAB_LABEL[item])}
-            </button>
-          ))}
+        <div className={structure.headInner}>
+          <div className={structure.crumbs}>{crumbs}</div>
+          <div className={structure.tabs}>
+            {(['theme', 'round', 'package'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={item === tab ? `${structure.tab} ${structure.tabActive}` : structure.tab}
+                aria-pressed={item === tab}
+                data-testid={`structure-tab-${item}`}
+                onClick={() => setTab(item)}
+              >
+                {t(TAB_LABEL[item])}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {body}

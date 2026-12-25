@@ -78,8 +78,10 @@ export function ThemeEditor({ theme, round, rounds, onApply, onSelect }: ThemeEd
             </label>
             <CommitField
               value={theme.info.comments}
+              placeholder={t('commentPlaceholder')}
               multiline
-              rows={2}
+              autoGrow
+              rows={1}
               onCommit={(value) => setInfo('comments', { comments: value })}
               inputClassName={`${ui.field} ${structure.fieldTextarea}`}
               id="theme-comment"
@@ -94,6 +96,7 @@ export function ThemeEditor({ theme, round, rounds, onApply, onSelect }: ThemeEd
             </label>
             <CommitField
               value={theme.info.sources.join(', ')}
+              placeholder={t('sourcesPlaceholder')}
               onCommit={(value) => setInfo('sources', { sources: splitList(value) })}
               inputClassName={`${ui.field} ${structure.fieldText}`}
               id="theme-sources"
@@ -108,6 +111,7 @@ export function ThemeEditor({ theme, round, rounds, onApply, onSelect }: ThemeEd
             </label>
             <CommitField
               value={theme.info.authors.join(', ')}
+              placeholder={t('authorsPlaceholder')}
               onCommit={(value) => setInfo('authors', { authors: splitList(value) })}
               inputClassName={`${ui.field} ${structure.fieldText}`}
               id="theme-authors"

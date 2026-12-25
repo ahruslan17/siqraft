@@ -86,8 +86,10 @@ export function RoundEditor({ round, themes, onApply, onSelect }: RoundEditorPro
             </label>
             <CommitField
               value={round.info.comments}
+              placeholder={t('commentPlaceholder')}
               multiline
-              rows={2}
+              autoGrow
+              rows={1}
               onCommit={(value) => setInfo('comments', { comments: value })}
               inputClassName={`${ui.field} ${structure.fieldTextarea}`}
               id="round-comment"
@@ -102,6 +104,7 @@ export function RoundEditor({ round, themes, onApply, onSelect }: RoundEditorPro
             </label>
             <CommitField
               value={round.info.sources.join(', ')}
+              placeholder={t('sourcesPlaceholder')}
               onCommit={(value) => setInfo('sources', { sources: splitList(value) })}
               inputClassName={`${ui.field} ${structure.fieldText}`}
               id="round-sources"
@@ -116,6 +119,7 @@ export function RoundEditor({ round, themes, onApply, onSelect }: RoundEditorPro
             </label>
             <CommitField
               value={round.info.authors.join(', ')}
+              placeholder={t('authorsPlaceholder')}
               onCommit={(value) => setInfo('authors', { authors: splitList(value) })}
               inputClassName={`${ui.field} ${structure.fieldText}`}
               id="round-authors"

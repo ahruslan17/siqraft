@@ -87,10 +87,15 @@
 .head {
   flex: none;
   padding: 28px 32px 0;
+}
+
+.headInner {
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  min-width: 0;
 }
 
 .crumbs {
@@ -211,8 +216,10 @@
 .column .fieldTextarea {
   width: auto;
   margin: 0 -8px;
-  min-height: 38px;
-  resize: vertical;
+  min-height: 34px;
+  max-height: 294px;
+  resize: none;
+  overflow-y: hidden;
   line-height: var(--lh-ui);
 }
 
