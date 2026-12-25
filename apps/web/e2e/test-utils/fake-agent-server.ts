@@ -21,6 +21,8 @@ export interface FakeAgentServer {
 export interface FakeAgentServerOptions {
   /** Writes a custom model profile; `false` leaves the chat without a model. */
   readonly model?: boolean;
+  /** Set to `false` to boot with no package, like a fresh remote workspace. */
+  readonly package?: boolean;
 }
 
 /** Starts `siqraft serve` with the fake ACP agent and one scripted turn. */
@@ -83,7 +85,11 @@ export async function startFakeAgentServer(
   } else {
     env['SIQRAFT_PROVIDER_KEY'] = 'test-provider-key';
   }
-  const child: ChildProcess = spawn(process.execPath, [CLI, 'serve', packageFile, '--no-open'], {
+  const serveArgs =
+    options.package === false
+      ? [CLI, 'serve', '--no-open']
+      : [CLI, 'serve', packageFile, '--no-open'];
+  const child: ChildProcess = spawn(process.execPath, serveArgs, {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],

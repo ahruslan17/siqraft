@@ -261,43 +261,9 @@
   letter-spacing: 0.02em;
 }
 
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgb(0 0 0 / 28%);
-}
-
-.dialog {
-  width: min(360px, calc(100vw - 32px));
-  background: var(--surface-pop);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-  padding: 16px;
-}
-
-.dialogTitle {
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-.dialogBody {
-  margin: 0 0 12px;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text-dim);
-}
-
-.dialogActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.titleIcon {
+  flex: none;
+  color: var(--danger);
 }
 
 .toast {

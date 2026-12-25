@@ -611,7 +611,7 @@ export function TreePanel({
 
       {confirmRow !== undefined ? (
         <div
-          className={styles.overlay}
+          className={ui.overlay}
           role="presentation"
           onClick={() => setConfirmId(null)}
           onKeyDown={(event) => {
@@ -621,16 +621,17 @@ export function TreePanel({
           }}
         >
           <div
-            className={styles.dialog}
+            className={ui.dialog}
             role="dialog"
             aria-modal="true"
             aria-labelledby="tree-delete-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div id="tree-delete-title" className={styles.dialogTitle}>
+            <div id="tree-delete-title" className={ui.dialogTitle}>
+              <Icon name="alertCircle" size={16} className={styles.titleIcon ?? ''} />
               {t('deleteTitle')}
             </div>
-            <p className={styles.dialogBody}>
+            <p className={ui.dialogBody}>
               {confirmRow.node.kind === 'round'
                 ? t('deleteRoundBody', {
                     name: confirmRow.node.title,
@@ -641,10 +642,10 @@ export function TreePanel({
                     count: confirmRow.node.children.length,
                   })}
             </p>
-            <div className={styles.dialogActions}>
+            <div className={ui.dialogActions}>
               <button
                 type="button"
-                className={ui.btnSmall}
+                className={ui.btnGhost}
                 autoFocus
                 onClick={() => setConfirmId(null)}
               >
@@ -652,7 +653,7 @@ export function TreePanel({
               </button>
               <button
                 type="button"
-                className={`${ui.btnSmall} ${ui.btnDanger}`}
+                className={ui.btnDanger}
                 onClick={() => void remove(confirmRow.node.id)}
               >
                 {t('deleteConfirm')}

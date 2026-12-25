@@ -51,22 +51,23 @@ export function PermissionDialog({
 
   const allow = request.options.filter(isAllow);
   const reject = request.options.filter((option) => !isAllow(option));
+  const orderedAllow = [
+    ...allow.filter((option) => option.kind !== 'allow_once'),
+    ...allow.filter((option) => option.kind === 'allow_once'),
+  ];
 
   return (
-    <div className={styles.overlay} role="presentation" onClick={onClose}>
+    <div className={ui.overlay} role="presentation" onClick={onClose}>
       <div
-        className={styles.dialog}
+        className={`${ui.dialog} ${styles.dialogWide}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >
         <div className={styles.head}>
-          <span className={styles.headIcon}>
-            <Icon name="lock" size={15} />
-          </span>
           <div className={styles.headText}>
-            <div id={titleId} className={styles.title}>
+            <div id={titleId} className={ui.dialogTitle}>
               {t('chatPermissionTitle')}
             </div>
             <div className={styles.subtitle}>{agentTitle}</div>
@@ -101,25 +102,14 @@ export function PermissionDialog({
           )}
         </div>
 
-        <div className={styles.actions}>
-          {allow.map((option) => (
-            <button
-              key={option.optionId}
-              type="button"
-              autoFocus={option.kind === 'allow_once'}
-              className={`${ui.btnSmall} ${option.kind === 'allow_once' ? ui.btnPrimary : ui.btn}`}
-              onClick={() => onSelect(option.optionId)}
-            >
-              {t(OPTION_LABELS[option.kind])}
-            </button>
-          ))}
+        <div className={`${ui.dialogActions} ${styles.actions}`}>
           {reject.length === 0 ? null : (
             <div className={styles.rejectActions}>
               {reject.map((option) => (
                 <button
                   key={option.optionId}
                   type="button"
-                  className={`${ui.btnSmall} ${ui.btnDanger}`}
+                  className={ui.btnDanger}
                   onClick={() => onSelect(option.optionId)}
                 >
                   {t(OPTION_LABELS[option.kind])}
@@ -127,6 +117,19 @@ export function PermissionDialog({
               ))}
             </div>
           )}
+          <div className={styles.allowActions}>
+            {orderedAllow.map((option) => (
+              <button
+                key={option.optionId}
+                type="button"
+                autoFocus={option.kind === 'allow_once'}
+                className={option.kind === 'allow_once' ? ui.btnPrimary : ui.btnGhost}
+                onClick={() => onSelect(option.optionId)}
+              >
+                {t(OPTION_LABELS[option.kind])}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className={styles.foot}>
