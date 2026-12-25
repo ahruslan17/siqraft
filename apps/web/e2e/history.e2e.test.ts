@@ -183,7 +183,7 @@ async function openHistoryWithEdits(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Развернуть' })).toBeVisible();
   await clickHeaderItem(page, 'history-button');
   await expect(page.getByTestId('history-panel')).toBeVisible();
-  await expect(page.getByTestId(/history-group-/u).first()).toContainText('Claude Code');
+  await expect(page.getByTestId(/history-group-/u).first()).toContainText('Ход агента «demo turn»');
 }
 
 test('undo and redo with hotkeys and the history panel, light theme', async ({ page }) => {

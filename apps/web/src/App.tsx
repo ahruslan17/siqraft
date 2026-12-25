@@ -298,6 +298,7 @@ export function App() {
                   selectedId={state.selectedId}
                   onSelect={(id) => docStore.select(id)}
                   onRevertGroup={revertGroup}
+                  onClose={() => setHistoryOpen(false)}
                 />
               ) : view === 'media' && state.docId !== null ? (
                 <MediaPanel
