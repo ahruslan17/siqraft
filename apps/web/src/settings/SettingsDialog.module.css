@@ -1,105 +1,97 @@
-.overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 50;
-  background: color-mix(in srgb, #101828 38%, transparent);
+.dialogWide {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 85vh;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.dialog {
-  width: min(560px, 100%);
-  max-height: 100%;
-  overflow: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-  padding: 16px;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.title {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  font-size: 16px;
-  font-weight: 650;
 }
 
 .body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
-.card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-2);
-  padding: 12px;
+.section {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.cardHead {
+.section + .section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--hairline);
+}
+
+.sectionHead {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
-.cardTitle {
-  display: block;
-  font-size: 13px;
-  font-weight: 650;
+.sectionHeadText {
+  min-width: 0;
 }
 
-.cardHint {
+.sectionTitle {
   display: block;
-  margin-top: 3px;
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hint {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
 }
 
-.connected {
+.status {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--accent);
+  gap: 6px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+  white-space: nowrap;
 }
 
-.connected.stale {
+.statusStale {
   color: var(--danger);
 }
 
-.connected.stale .dot {
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.statusStale .dot {
   background: var(--danger);
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
 .connectedText {
-  font-size: 12px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
 }
 
@@ -116,39 +108,35 @@
   gap: 8px;
 }
 
-.input {
-  flex: 1;
+.field {
   min-width: 0;
-  height: 32px;
-  min-height: 32px;
-  box-sizing: border-box;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 30px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
 }
 
-select.input {
-  height: 32px;
-  min-height: 32px;
-  padding: 0 7px;
-  line-height: normal;
+.row > .field {
+  flex: 1;
 }
 
 .label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+}
+
+.labelText {
+  display: block;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
 }
 
 .link {
-  font-size: 12px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--accent);
   text-decoration: none;
 }
@@ -160,30 +148,58 @@ select.input {
 .toggle {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 10px;
   cursor: pointer;
 }
 
-.toggle input {
-  margin-top: 2px;
+.toggle input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toggleName {
+  display: block;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text);
+}
+
+.toggleHint {
+  display: block;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
 }
 
 .fieldError {
-  font-size: 12px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--danger);
 }
 
 .keyStorage {
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
 }
 
 .error {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--danger);
 }
 
@@ -191,23 +207,29 @@ select.input {
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  font-size: 11.5px;
-  line-height: 1.5;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
+}
+
+.noteAfterSections {
+  margin-top: 24px;
 }
 
 .spinner {
   flex: none;
   width: 12px;
   height: 12px;
-  margin-top: 2px;
-  border: 2px solid var(--border);
+  margin-top: 3px;
+  border: 2px solid var(--hairline);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+}
+
+.selectDisabled {
+  pointer-events: none;
+  opacity: 0.55;
 }
 
 @keyframes spin {
