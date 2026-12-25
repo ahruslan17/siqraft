@@ -1,66 +1,105 @@
-/* Media list, screen 04 of the D00 mockup (design/mockup/styles.css). */
+/* Media panel, redesigned in RD12b. */
 
 .main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  background: var(--bg);
 }
 
 .head {
   flex: none;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--border);
+  padding: 28px 32px 0;
+}
+
+.headInner {
+  width: 100%;
+  max-width: 760px;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 16px;
   min-width: 0;
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
 }
 
 .title {
-  font-size: 14px;
-  font-weight: 650;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--text);
 }
 
-.dim {
-  color: var(--muted);
-  font-weight: 400;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sub {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
 }
 
 .headActions {
-  margin-left: auto;
   display: flex;
-  gap: 5px;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 
 .body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 10px 14px 12px;
+  padding: 16px 32px 32px;
+  display: flex;
+}
+
+.column {
+  width: 100%;
+  max-width: 760px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 16px;
+  min-width: 0;
 }
 
 .filters {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 16px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.filter {
+  border: 0;
+  background: transparent;
+  padding: 0 0 8px;
+  border-bottom: 2px solid transparent;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+}
+
+.filter:hover {
+  color: var(--text);
+}
+
+.filterActive {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 500;
 }
 
 .count {
+  margin-left: 3px;
   opacity: 0.65;
-  margin-left: 2px;
 }
 
 .error {
@@ -68,98 +107,82 @@
   align-items: center;
   gap: 6px;
   color: var(--danger);
-  background: var(--danger-soft);
-  border-radius: 6px;
-  padding: 6px 9px;
   font-size: 12px;
-}
-
-.empty {
-  color: var(--muted);
-  font-size: 12.5px;
-  padding: 18px 4px;
+  line-height: 18px;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
 }
 
-.card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--panel);
+.tile {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
 }
 
-.missingCard {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
-}
-
-.missingCard .preview {
-  border-bottom-style: dashed;
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
 .preview {
-  height: 96px;
   position: relative;
-  background: repeating-conic-gradient(var(--panel-3) 0% 25%, var(--panel-2) 0% 50%) 50% / 14px 14px;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  border-bottom: 1px solid var(--border);
-  overflow: hidden;
 }
 
 .preview img {
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   object-fit: cover;
+}
+
+.preview svg {
+  width: 20px;
+  height: 20px;
+}
+
+.missingPreview {
+  color: var(--danger);
 }
 
 .missingIcon {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.tag {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  z-index: 1;
-  font-size: 9.5px;
-  padding: 2px 5px;
-  border-radius: 3px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-weight: 700;
-}
-
-.tagWarn {
-  background: var(--warn-soft);
-  color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 40%, var(--border));
-}
-
-.tagDanger {
-  background: var(--danger-soft);
   color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
+.tileActions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+}
+
+.tile:hover .tileActions,
+.tile:focus-within .tileActions {
+  opacity: 1;
+}
+
+.actionBtn {
+  width: 28px;
+  height: 28px;
+  background: var(--surface-pop);
+  color: var(--text-dim);
 }
 
 .meta {
-  padding: 6px 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -167,41 +190,77 @@
 }
 
 .name {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.nameDanger {
+  color: var(--danger);
+}
+
+.metaLine {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metaWarn {
+  color: var(--warn);
+}
+
+.metaDanger {
+  color: var(--danger);
 }
 
 .renameInput {
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-  background: var(--panel);
-  padding: 1px 4px;
-  font-size: 11.5px;
-  color: var(--text);
-  font-family: inherit;
-  outline: 0;
-  min-width: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  padding: 2px 6px;
 }
 
-.use {
-  font-size: 11px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.actions {
+.empty {
+  flex: 1;
   display: flex;
-  gap: 2px;
-  align-self: flex-end;
-  margin-top: 2px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 64px 0;
 }
 
-.actions button {
-  width: 24px;
-  height: 24px;
+.emptyIcon {
+  color: var(--muted);
+}
+
+.emptyTitle {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.emptyText {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+}
+
+.emptyAction {
+  margin-top: 8px;
+}
+
+.emptyFiltered {
+  padding: 16px 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
 }

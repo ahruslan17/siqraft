@@ -232,10 +232,10 @@ test('an attached image becomes package media and validates', async ({ page }) =
   const card = page.getByTestId(`media-card-Images-${MEDIA_NAME}`);
   await expect(card).toBeVisible();
   // The package file keeps the bytes `media_add` read from the attachment; the
-  // usage label shows the question the agent put the name into.
+  // usage counter shows the agent referenced the file once.
   await expect(card).toContainText('КБ');
   await expect(card).not.toContainText('МБ');
-  await expect(card).toContainText('Прага · 100');
+  await expect(card).toContainText('используется 1 раз');
   await page.evaluate(() => document.fonts.ready);
   await capture(page, 'X26', '01-chat-image-in-package.png');
 });
