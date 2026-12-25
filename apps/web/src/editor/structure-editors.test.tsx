@@ -237,7 +237,8 @@ describe('RoundEditor', () => {
       expect(store.getState().issues.map((issue) => issue.code)).toContain('theme.empty');
     });
 
-    await user.selectOptions(screen.getByTestId('round-type'), 'final');
+    await user.click(screen.getByTestId('round-type'));
+    await user.click(await screen.findByTestId('round-type-option-final'));
     await waitFor(() => {
       expect(store.getState().snapshot?.rounds[0]?.type).toBe('final');
     });
@@ -251,6 +252,20 @@ describe('RoundEditor', () => {
     });
     const issue = store.getState().issues.find((item) => item.code === 'final.themeUnplayable');
     expect(issue?.severity).toBe('error');
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('adds a theme from the footer of the theme list', async () => {
+    const user = userEvent.setup();
+    const { backend, store, roundId } = await setup();
+    store.select(roundId);
+    renderPane(store, backend);
+    await screen.findByTestId('round-editor');
+
+    await user.click(screen.getByTestId('add-round-theme'));
+    await waitFor(() => {
+      expect(store.getState().snapshot?.rounds[0]?.themes).toHaveLength(2);
+    });
     expect(store.getState().error).toBeNull();
   });
 });
@@ -280,6 +295,29 @@ describe('ThemeEditor', () => {
       );
     });
 
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('moves the theme to another round through the inline select', async () => {
+    const user = userEvent.setup();
+    const { backend, store, themeId } = await setup();
+    await store.apply({ op: 'round.add', params: { name: 'Раунд 2' } });
+    await waitFor(() => {
+      expect(store.getState().snapshot?.rounds[1]).toBeDefined();
+    });
+    const secondRound = store.getState().snapshot?.rounds[1];
+    if (secondRound === undefined) {
+      throw new Error('The second round was not created');
+    }
+    store.select(themeId);
+    renderPane(store, backend);
+    await screen.findByTestId('theme-editor');
+
+    await user.click(screen.getByTestId('theme-round'));
+    await user.click(await screen.findByTestId(`theme-round-option-${secondRound.id}`));
+    await waitFor(() => {
+      expect(store.getState().snapshot?.rounds[1]?.themes[0]?.id).toBe(themeId);
+    });
     expect(store.getState().error).toBeNull();
   });
 });

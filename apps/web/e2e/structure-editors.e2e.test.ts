@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './test-utils/artifacts.js';
+import { selectInline } from './test-utils/inline-select.js';
 
 /**
  * D08: the package, round and theme editors against mockup screen 03. Review
@@ -64,7 +65,7 @@ test('package, round and theme editors, light theme', async ({ page }) => {
   await commit(page, 'round-comment', 'Разминочный раунд о Праге.');
   await screenshot(page, '03-round-light.png');
 
-  await page.getByTestId('round-type').selectOption('final');
+  await selectInline(page, 'round-type', 'final');
   await expect(page.getByTestId('round-final-hint')).toBeVisible();
   await screenshot(page, '03-round-final-light.png');
 });
