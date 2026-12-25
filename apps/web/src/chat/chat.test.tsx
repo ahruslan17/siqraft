@@ -314,7 +314,7 @@ async function startChat(user: ReturnType<typeof userEvent.setup>): Promise<void
   await user.click(screen.getByRole('button', { name: 'Новый чат' }));
   await waitFor(() => {
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
+      'Спросите агента… @ — узел',
     );
     expect(composer.disabled).toBe(false);
   });
@@ -338,7 +338,7 @@ async function sendTurn(
   text: string,
 ): Promise<void> {
   const before = backend.prompts.length;
-  await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), text);
+  await user.type(screen.getByLabelText('Спросите агента… @ — узел'), text);
   await user.keyboard('{Enter}');
   await waitFor(() => {
     expect(backend.prompts).toHaveLength(before + 1);
@@ -390,7 +390,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
     await startChat(user);
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Сделай тему');
     await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(backend.prompts).toHaveLength(1);
@@ -673,7 +673,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
 
     const composer = await screen.findByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
+      'Спросите агента… @ — узел',
     );
     await waitFor(() => expect(composer.disabled).toBe(false));
     expect(backend.starts).toHaveLength(0);
@@ -688,7 +688,7 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
-  it('fills the composer with every quick task without sending it', async () => {
+  it('shows quick tasks in an empty chat and fills them from the slash menu', async () => {
     const user = userEvent.setup();
     const backend = new FakeChatBackend();
     const store = renderPanel(backend, undefined, {
@@ -697,17 +697,30 @@ describe('ChatPanel', () => {
     });
     await startChat(user);
 
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
-    );
-    for (const label of [
+    const labels = [
       'Сгенерировать тему',
       'Проверить факты',
       'Найти дубли',
       'Выровнять сложность',
       'Импорт из текста',
-    ]) {
-      await user.click(screen.getByRole('button', { name: label }));
+    ];
+    for (const label of labels) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    }
+
+    const composer = screen.getByLabelText<HTMLTextAreaElement>(
+      'Спросите агента… @ — узел',
+    );
+    await user.click(screen.getByRole('button', { name: labels[0] ?? '' }));
+    expect(composer.value).toContain('«Прага» (r1.t1)');
+    expect(backend.prompts).toHaveLength(0);
+
+    for (const label of labels) {
+      await user.clear(composer);
+      await user.type(composer, '/');
+      const menu = await screen.findByTestId('chat-quick-menu');
+      expect(within(menu).getAllByRole('menuitem')).toHaveLength(labels.length);
+      await user.click(within(menu).getByRole('menuitem', { name: label }));
       expect(composer.value).toContain('«Прага» (r1.t1)');
     }
 
@@ -725,7 +738,7 @@ describe('ChatPanel', () => {
     await startChat(user);
 
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
+      'Спросите агента… @ — узел',
     );
     await user.type(composer, 'Сделай тему @Чешская кух');
     const menu = await screen.findByTestId('chat-mention-menu');
@@ -766,7 +779,7 @@ describe('ChatPanel', () => {
     await startChat(user);
 
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
+      'Спросите агента… @ — узел',
     );
     await user.type(composer, '@');
     const menu = await screen.findByTestId('chat-mention-menu');
@@ -788,7 +801,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
     await startChat(user);
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Сделай тему');
     await user.keyboard('{Enter}');
     expect(await screen.findByText('Агент думает…')).toBeTruthy();
 
@@ -809,7 +822,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
     await startChat(user);
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Сделай тему');
     await user.keyboard('{Enter}');
 
     const alert = await screen.findByRole('alert');
@@ -869,7 +882,7 @@ describe('ChatPanel', () => {
     await user.upload(screen.getByTestId('chat-file-input'), PNG_FILE);
     await screen.findByTestId('chat-attachment-preview');
     await user.type(
-      screen.getByLabelText('Задание агенту. @ — упомянуть узел'),
+      screen.getByLabelText('Спросите агента… @ — узел'),
       'Посмотри картинку',
     );
     await user.keyboard('{Enter}');
@@ -898,7 +911,7 @@ describe('ChatPanel', () => {
     expect((send as HTMLButtonElement).disabled).toBe(true);
     expect(send.getAttribute('title')).toContain('не понимает картинки');
     await user.type(
-      screen.getByLabelText('Задание агенту. @ — упомянуть узел'),
+      screen.getByLabelText('Спросите агента… @ — узел'),
       'Посмотри картинку',
     );
     await user.keyboard('{Enter}');
@@ -936,7 +949,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
     await startChat(user);
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Сделай тему');
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Сделай тему');
     await user.keyboard('{Enter}');
     expect(await screen.findByText('Агент думает…')).toBeTruthy();
 
@@ -953,7 +966,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend, revert);
     await startChat(user);
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
+      'Спросите агента… @ — узел',
     );
 
     await user.type(composer, 'Сделай тему');
@@ -982,9 +995,10 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
 
     expect(await screen.findByTestId('chat-connect-model')).toBeTruthy();
+    expect(screen.getByText('Агент не подключён')).toBeTruthy();
     expect(screen.getByText('Подключите модель, чтобы агент мог работать.')).toBeTruthy();
     const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Задание агенту. @ — упомянуть узел',
+      'Спросите агента… @ — узел',
     );
     expect(composer.disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Новый чат' }).disabled).toBe(
@@ -1191,7 +1205,7 @@ describe('ChatPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Новый чат' }));
     await waitFor(() => {
       const composer = screen.getByLabelText<HTMLTextAreaElement>(
-        'Задание агенту. @ — упомянуть узел',
+        'Спросите агента… @ — узел',
       );
       expect(composer.disabled).toBe(false);
     });
@@ -1314,7 +1328,7 @@ describe('ChatPanel', () => {
     // The menu closes after the pick.
     expect(screen.queryByTestId('chat-session-s2')).toBeNull();
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Продолжим');
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Продолжим');
     await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(backend.prompts).toHaveLength(2);
@@ -1360,7 +1374,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend);
     await startChat(user);
 
-    await user.type(screen.getByLabelText('Задание агенту. @ — упомянуть узел'), 'Долгий ход');
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Долгий ход');
     await user.keyboard('{Enter}');
     expect(store.getState().status).toBe('thinking');
 

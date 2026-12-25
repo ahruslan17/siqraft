@@ -139,7 +139,7 @@ test.describe('chat with the agent', () => {
     await agent.selectOption({ label: AGENT_NAME });
     await page.getByRole('button', { name: 'Новый чат' }).click();
 
-    const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+    const composer = page.getByLabel('Спросите агента… @ — узел');
     await expect(composer).toBeEnabled();
     await composer.fill('Сделай вопрос про Прагу');
     await composer.press('Enter');

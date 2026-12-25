@@ -49,7 +49,7 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Сделай вопрос про Прагу');
   await composer.press('Enter');

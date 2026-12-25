@@ -183,7 +183,7 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Сделай вопрос про Прагу');
   await composer.press('Enter');
@@ -208,7 +208,7 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Сделай вопрос про Прагу');
   await composer.press('Enter');
@@ -276,7 +276,7 @@ test('feed stays pinned while streaming and keeps its place after a tree click',
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Расскажи подробно');
   await composer.press('Enter');

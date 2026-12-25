@@ -256,12 +256,12 @@ async function openChat(page: Page): Promise<void> {
   await expect(page.getByTestId('chat-model')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
-  await expect(page.getByLabel('Задание агенту. @ — упомянуть узел')).toBeEnabled();
+  await expect(page.getByLabel('Спросите агента… @ — узел')).toBeEnabled();
 }
 
 /** Types the task, mentions the manual theme through `@` and sends the turn. */
 async function sendTask(page: Page): Promise<void> {
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill(TASK);
   await composer.press('End');

@@ -18,10 +18,16 @@ export interface FakeAgentServer {
   stop(): Promise<void>;
 }
 
+export interface FakeAgentServerOptions {
+  /** Writes a custom model profile; `false` leaves the chat without a model. */
+  readonly model?: boolean;
+}
+
 /** Starts `siqraft serve` with the fake ACP agent and one scripted turn. */
 export async function startFakeAgentServer(
   scenario: readonly string[],
   name = 'fake-agent',
+  options: FakeAgentServerOptions = {},
 ): Promise<FakeAgentServer> {
   const dataDir = await mkdtemp(join(tmpdir(), `siqraft-${name}-`));
   const packageFile = join(dataDir, 'prague.siq');
@@ -29,24 +35,25 @@ export async function startFakeAgentServer(
   const scenarioFile = join(dataDir, 'scenario.json');
   await writeFile(scenarioFile, `${JSON.stringify(scenario, null, 2)}\n`, 'utf8');
   const agentsDir = join(dataDir, 'siqraft');
-  await mkdir(agentsDir, { recursive: true });
   await mkdir(join(agentsDir, 'agent'), { recursive: true });
-  await writeFile(
-    join(agentsDir, 'agent', 'settings.json'),
-    `${JSON.stringify(
-      {
-        custom: {
-          baseURL: 'http://127.0.0.1:9/v1',
-          models: ['fake-model'],
-          selectedModel: 'fake-model',
+  if (options.model !== false) {
+    await writeFile(
+      join(agentsDir, 'agent', 'settings.json'),
+      `${JSON.stringify(
+        {
+          custom: {
+            baseURL: 'http://127.0.0.1:9/v1',
+            models: ['fake-model'],
+            selectedModel: 'fake-model',
+          },
+          websearch: { enabled: true },
         },
-        websearch: { enabled: true },
-      },
-      null,
-      2,
-    )}\n`,
-    'utf8',
-  );
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    );
+  }
   await writeFile(
     join(agentsDir, 'agents.json'),
     `${JSON.stringify(
@@ -64,16 +71,21 @@ export async function startFakeAgentServer(
   );
 
   const fakeOpencode = await prepareFakeOpencode(dataDir, FAKE_AGENT, scenarioFile);
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    XDG_DATA_HOME: dataDir,
+    SIQRAFT_OPENCODE_BIN: fakeOpencode.bin,
+    SIQRAFT_OPENCODE_LOCK: fakeOpencode.lock,
+    FAKE_AGENT_SCRIPT: scenarioFile,
+  };
+  if (options.model === false) {
+    delete env['SIQRAFT_PROVIDER_KEY'];
+  } else {
+    env['SIQRAFT_PROVIDER_KEY'] = 'test-provider-key';
+  }
   const child: ChildProcess = spawn(process.execPath, [CLI, 'serve', packageFile, '--no-open'], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      XDG_DATA_HOME: dataDir,
-      SIQRAFT_OPENCODE_BIN: fakeOpencode.bin,
-      SIQRAFT_OPENCODE_LOCK: fakeOpencode.lock,
-      FAKE_AGENT_SCRIPT: scenarioFile,
-      SIQRAFT_PROVIDER_KEY: 'test-provider-key',
-    },
+    env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

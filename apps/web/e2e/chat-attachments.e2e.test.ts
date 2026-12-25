@@ -157,7 +157,7 @@ async function stopServer(): Promise<void> {
 }
 
 function composer(page: Page) {
-  return page.getByLabel('Задание агенту. @ — упомянуть узел');
+  return page.getByLabel('Спросите агента… @ — узел');
 }
 
 async function openChat(page: Page, theme: 'light' | 'dark' = 'light'): Promise<void> {
