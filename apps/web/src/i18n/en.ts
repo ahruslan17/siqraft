@@ -123,6 +123,9 @@ export const en: Record<MessageKey, string> = {
   themeSystem: 'System',
   themeSwitch: 'Theme: {mode}',
   language: 'Language',
+  languageSwitch: 'Language: {lang}',
+  moreActions: 'Actions',
+  settings: 'Settings',
 
   newPack: 'New package',
   openFile: 'Open file',

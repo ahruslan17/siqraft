@@ -1,5 +1,5 @@
 .stage {
-  padding: 14px;
+  padding: 0;
   height: 100vh;
   display: flex;
   min-height: 0;
@@ -11,11 +11,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: var(--bg);
   overflow: hidden;
-  box-shadow: var(--shadow);
 }
 
 .body {
@@ -51,10 +48,4 @@
 
 .alertClose {
   flex: none;
-}
-
-@media (max-width: 1100px) {
-  .stage {
-    padding: 10px;
-  }
 }

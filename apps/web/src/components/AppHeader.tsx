@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { PackageJson } from '@siqraft/protocol';
 
 import { useT } from '../i18n/index.js';
 import type { ThemeMode } from '../theme/theme.js';
 import ui from '../styles/ui.module.css';
 import type { DocState } from '../store/store.js';
-import { autosaveTextView, formatClock, type AutosaveTone } from './autosave-format.js';
+import { autosaveTextView, formatClock } from './autosave-format.js';
 import { Icon } from './Icon.js';
+import { Menu, type MenuEntry } from './Menu.js';
 import styles from './AppHeader.module.css';
 
 /** PV03: the split button starts from the selected node or from the package top. */
@@ -56,18 +57,32 @@ const THEME_MODES: Record<ThemeMode, 'themeLight' | 'themeDark' | 'themeSystem'>
   system: 'themeSystem',
 };
 
-const AUTOSAVE_CLASSES: Partial<Record<AutosaveTone, string | undefined>> = {
-  saving: styles.autosaveSaving,
-  saved: styles.autosaveSaved,
-  paused: styles.autosavePaused,
-  error: styles.autosaveError,
-};
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+  return /mac/i.test(navigator.platform || navigator.userAgent);
+}
+
+/** Adds a separator only between non-empty menu sections. */
+function joinSections(sections: readonly (readonly MenuEntry[])[]): readonly MenuEntry[] {
+  const entries: MenuEntry[] = [];
+  for (const section of sections) {
+    if (section.length === 0) {
+      continue;
+    }
+    if (entries.length > 0) {
+      entries.push({ separator: true });
+    }
+    entries.push(...section);
+  }
+  return entries;
+}
 
 export function AppHeader({
   doc,
   themeMode,
   canOpenFile,
-  historyOpen,
   autosaveAvailable,
   onOpenFile,
   onSave,
@@ -77,16 +92,17 @@ export function AppHeader({
   onValidate,
   onPreview,
   onToggleTheme,
-  mediaActive,
   onMedia,
   onAbout,
   onSettings,
 }: AppHeaderProps) {
-  const { t, lang, count, issueText, setLang } = useT();
+  const { t, lang, count, setLang } = useT();
   const [previewMenu, setPreviewMenu] = useState(false);
-  const previewMenuRef = useRef<HTMLDivElement>(null);
+  const [moreMenu, setMoreMenu] = useState(false);
+  const previewMenuRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLButtonElement>(null);
   const pkg = doc?.snapshot ?? null;
-  const themeIcon = themeMode === 'dark' ? 'sun' : themeMode === 'light' ? 'moon' : 'monitor';
+  const mod = isMacPlatform() ? '⌘' : 'Ctrl';
   const themeTitle = t('themeSwitch', { mode: t(THEME_MODES[themeMode]) });
   const autosave =
     doc === null
@@ -97,156 +113,144 @@ export function AppHeader({
           formatTime: (date) => formatClock(date, lang),
         });
 
-  useEffect(() => {
-    if (!previewMenu) {
-      return;
-    }
-    const close = (event: Event): void => {
-      if (previewMenuRef.current?.contains(event.target as Node) === true) {
-        return;
-      }
-      setPreviewMenu(false);
-    };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setPreviewMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [previewMenu]);
-
   const startPreview = (start: PreviewStart): void => {
     setPreviewMenu(false);
     onPreview(start);
   };
 
+  const previewEntries: readonly MenuEntry[] = [
+    {
+      id: 'preview-from-node',
+      label: t('previewFromNode'),
+      testId: 'preview-from-node',
+      onSelect: () => startPreview('node'),
+    },
+    {
+      id: 'preview-from-start',
+      label: t('previewFromStart'),
+      testId: 'preview-from-start',
+      onSelect: () => startPreview('start'),
+    },
+  ];
+
+  const moreEntries = joinSections([
+    [
+      ...(pkg !== null && canOpenFile
+        ? [
+            {
+              id: 'open',
+              label: t('open'),
+              testId: 'open-button',
+              onSelect: onOpenFile,
+            } satisfies MenuEntry,
+          ]
+        : []),
+      ...(pkg !== null
+        ? [
+            {
+              id: 'save',
+              label: t('save'),
+              shortcut: `${mod}+S`,
+              disabled: doc?.busy === true,
+              testId: 'save-button',
+              onSelect: onSave,
+            } satisfies MenuEntry,
+          ]
+        : []),
+    ],
+    pkg === null
+      ? []
+      : [
+          {
+            id: 'undo',
+            label: t('undo'),
+            shortcut: `${mod}+Z`,
+            disabled: doc?.canUndo !== true || doc?.busy === true,
+            testId: 'undo-button',
+            onSelect: onUndo,
+          },
+          {
+            id: 'redo',
+            label: t('redo'),
+            shortcut: `${mod}+Y`,
+            disabled: doc?.canRedo !== true || doc?.busy === true,
+            testId: 'redo-button',
+            onSelect: onRedo,
+          },
+          {
+            id: 'history',
+            label: t('history'),
+            testId: 'history-button',
+            onSelect: onToggleHistory,
+          },
+          {
+            id: 'media',
+            label: t('media'),
+            testId: 'show-media',
+            onSelect: onMedia,
+          },
+        ],
+    [
+      {
+        id: 'theme',
+        label: themeTitle,
+        testId: 'theme-toggle',
+        onSelect: onToggleTheme,
+      },
+      {
+        id: 'language',
+        label: t('languageSwitch', { lang: lang.toUpperCase() }),
+        testId: 'language-toggle',
+        onSelect: () => setLang(lang === 'ru' ? 'en' : 'ru'),
+      },
+      {
+        id: 'settings',
+        label: t('settings'),
+        testId: 'settings-open',
+        onSelect: onSettings,
+      },
+      {
+        id: 'about',
+        label: t('about'),
+        testId: 'about-open',
+        onSelect: onAbout,
+      },
+    ],
+  ]);
+
   return (
     <header className={styles.head}>
       <div className={styles.doc}>
-        <div className={styles.title}>
-          <Icon name="pack" size={15} />
-          <span className={styles.name}>
-            {pkg === null ? t('appName') : fileTitle(pkg, t('untitledPack'))}
-          </span>
-        </div>
-        {pkg === null ? (
-          <div className={styles.sub}>
-            <span className={styles.hideNarrow}>{t('appVersion')}</span>
-          </div>
-        ) : (
-          <div className={styles.sub}>
-            {autosave === null ? null : autosave.tone === 'unsaved' ? (
-              <span className={ui.dirty} data-testid="autosave-status">
-                <span className={ui.dirtyDot} />
-                {autosave.text}
-              </span>
-            ) : (
-              <span
-                className={`${styles.autosave} ${AUTOSAVE_CLASSES[autosave.tone] ?? ''}`}
-                data-testid="autosave-status"
-                title={autosave.text}
-              >
-                {autosave.text}
-              </span>
-            )}
-            <span className={styles.hideNarrow}>
-              {pkg.info.authors.length > 0 ? pkg.info.authors.join(', ') : t('noAuthor')}
-            </span>
-            <span className={styles.hideNarrow}>· {countsOf(pkg, count)}</span>
-            {doc !== null && doc.issues.length > 0 ? (
-              <span className={styles.issues} title={doc.issues.map(issueText).join('\n')}>
-                <Icon name="alertCircle" size={12} />
-                {t('issuesLabel', {
-                  errors: doc.issues.filter((issue) => issue.severity === 'error').length,
-                  warnings: doc.issues.filter((issue) => issue.severity === 'warning').length,
-                })}
-              </span>
-            ) : null}
-          </div>
+        <span className={styles.mark}>
+          <Icon name="pack" size={18} />
+        </span>
+        <span className={styles.name} title={pkg === null ? t('appVersion') : countsOf(pkg, count)}>
+          {pkg === null ? t('appName') : fileTitle(pkg, t('untitledPack'))}
+        </span>
+        {pkg === null ? null : (
+          <span
+            className={`${styles.saveDot} ${doc?.dirty === true ? '' : styles.saveDotHidden}`}
+            data-testid="autosave-status"
+            title={autosave?.text}
+          />
         )}
       </div>
 
       <div className={styles.actions}>
-        {pkg !== null ? (
-          <div className={styles.historyActions}>
-            <button
-              type="button"
-              className={ui.iconBtn}
-              onClick={onUndo}
-              disabled={doc?.canUndo !== true || doc?.busy === true}
-              title={t('undoTitle')}
-              aria-label={t('undo')}
-              data-testid="undo-button"
-            >
-              <Icon name="undo" size={14} />
-            </button>
-            <button
-              type="button"
-              className={ui.iconBtn}
-              onClick={onRedo}
-              disabled={doc?.canRedo !== true || doc?.busy === true}
-              title={t('redoTitle')}
-              aria-label={t('redo')}
-              data-testid="redo-button"
-            >
-              <Icon name="redo" size={14} />
-            </button>
-            <button
-              type="button"
-              className={`${ui.iconBtnBordered} ${historyOpen ? styles.historyActive : ''}`}
-              onClick={onToggleHistory}
-              title={t('historyTitle')}
-              aria-label={t('history')}
-              aria-pressed={historyOpen}
-              data-testid="history-button"
-            >
-              <Icon name="clock" size={14} />
-            </button>
-          </div>
-        ) : null}
-        {pkg !== null && canOpenFile ? (
-          <button type="button" className={ui.btn} onClick={onOpenFile}>
-            <Icon name="folder" size={13} />
-            {t('open')}
-          </button>
-        ) : null}
-        {pkg !== null ? (
-          <button type="button" className={ui.btn} onClick={onSave} disabled={doc?.busy === true}>
-            <Icon name="save" size={13} />
-            {t('save')}
-          </button>
-        ) : null}
-        {pkg !== null ? (
+        <div className={styles.previewGroup}>
           <button
             type="button"
-            className={mediaActive ? ui.btnPrimary : ui.btn}
-            onClick={onMedia}
-            data-testid="show-media"
-          >
-            <Icon name="image" size={13} />
-            {t('media')}
-          </button>
-        ) : null}
-        <div className={styles.previewGroup} ref={previewMenuRef}>
-          <button
-            type="button"
-            className={ui.btn}
+            className={ui.btnGhost}
             onClick={() => onPreview('node')}
             disabled={pkg === null}
             title={t('previewFromNode')}
             data-testid="preview-button"
           >
-            <Icon name="layers" size={13} />
             {t('preview')}
           </button>
           <button
             type="button"
-            className={`${ui.iconBtnBordered} ${styles.previewMore}`}
+            className={`${ui.iconBtn} ${styles.previewMore}`}
             onClick={() => setPreviewMenu((open) => !open)}
             disabled={pkg === null}
             title={t('previewStartMenu')}
@@ -254,31 +258,17 @@ export function AppHeader({
             aria-haspopup="menu"
             aria-expanded={previewMenu}
             data-testid="preview-menu-button"
+            ref={previewMenuRef}
           >
-            <Icon name="chevron" size={13} />
+            <Icon name="chevron" size={14} />
           </button>
-          {previewMenu ? (
-            <div className={styles.previewMenu} role="menu" aria-label={t('previewStartMenu')}>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.previewMenuItem}
-                onClick={() => startPreview('node')}
-                data-testid="preview-from-node"
-              >
-                {t('previewFromNode')}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.previewMenuItem}
-                onClick={() => startPreview('start')}
-                data-testid="preview-from-start"
-              >
-                {t('previewFromStart')}
-              </button>
-            </div>
-          ) : null}
+          <Menu
+            open={previewMenu}
+            anchorRef={previewMenuRef}
+            items={previewEntries}
+            onClose={() => setPreviewMenu(false)}
+            ariaLabel={t('previewStartMenu')}
+          />
         </div>
         {pkg !== null ? (
           <button
@@ -287,66 +277,32 @@ export function AppHeader({
             onClick={onValidate}
             disabled={doc?.busy === true}
           >
-            <Icon name="shieldCheck" size={13} />
             {t('check')}
           </button>
         ) : null}
-
-        {pkg === null ? (
-          <button type="button" className={ui.btn} onClick={onToggleTheme} title={themeTitle}>
-            <Icon name={themeIcon} size={13} />
-            {t('theme')}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={ui.iconBtnBordered}
-            onClick={onToggleTheme}
-            title={themeTitle}
-            aria-label={themeTitle}
-          >
-            <Icon name={themeIcon} size={14} />
-          </button>
-        )}
-
-        <div className={ui.seg} role="group" aria-label={t('language')}>
-          <button
-            type="button"
-            className={lang === 'ru' ? ui.isActive : ''}
-            onClick={() => setLang('ru')}
-          >
-            RU
-          </button>
-          <button
-            type="button"
-            className={lang === 'en' ? ui.isActive : ''}
-            onClick={() => setLang('en')}
-          >
-            EN
-          </button>
-        </div>
-
         <button
           type="button"
-          className={ui.iconBtnBordered}
-          onClick={onSettings}
-          title={t('settingsOpen')}
-          aria-label={t('settingsOpen')}
-          data-testid="settings-open"
+          className={ui.iconBtn}
+          onClick={() => setMoreMenu((open) => !open)}
+          title={t('moreActions')}
+          aria-label={t('moreActions')}
+          aria-haspopup="menu"
+          aria-expanded={moreMenu}
+          data-testid="header-more"
+          ref={moreMenuRef}
         >
-          <Icon name="settings" size={14} />
+          <span className={styles.moreGlyph} aria-hidden="true">
+            …
+          </span>
         </button>
-
-        <button
-          type="button"
-          className={ui.iconBtnBordered}
-          onClick={onAbout}
-          title={t('about')}
-          aria-label={t('about')}
-          data-testid="about-open"
-        >
-          <Icon name="info" size={14} />
-        </button>
+        <Menu
+          open={moreMenu}
+          anchorRef={moreMenuRef}
+          items={moreEntries}
+          onClose={() => setMoreMenu(false)}
+          ariaLabel={t('moreActions')}
+          testId="header-more-menu"
+        />
       </div>
     </header>
   );
