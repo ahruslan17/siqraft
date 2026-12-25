@@ -15,7 +15,7 @@ export type ChatStatus = 'loading' | 'idle' | 'starting' | 'ready' | 'thinking';
 
 export type ToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
 
-export type PlanStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+export type PlanStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled' | 'failed';
 
 /** A reference to a package node, taken from tool arguments or output. */
 export interface ChatNodeRef {
@@ -43,10 +43,18 @@ export interface ChatAttachmentInput extends ChatAttachmentView {
   readonly base64: string;
 }
 
+/** A node mentioned through `@` in a user message. */
+export interface ChatMentionView {
+  readonly path: string;
+  readonly label: string;
+}
+
 export interface UserChatItem {
   readonly kind: 'user';
   readonly id: number;
   readonly text: string;
+  /** Nodes mentioned in the message; shown as quiet pills in the feed. */
+  readonly mentions: readonly ChatMentionView[];
   /** X24 images of the turn; empty for a text-only message. */
   readonly attachments: readonly ChatAttachmentView[];
   /** Journal group of the completed turn; `null` before the agent answers. */

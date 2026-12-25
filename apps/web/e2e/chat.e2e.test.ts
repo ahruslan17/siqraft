@@ -188,8 +188,10 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await composer.fill('Сделай вопрос про Прагу');
   await composer.press('Enter');
 
-  await expect(page.getByText('План агента')).toBeVisible();
-  await expect(page.getByText('Добавил вопрос', { exact: true })).toBeVisible();
+  await expect(page.getByText('Прочитать структуру пакета')).toBeVisible();
+  await expect(page.getByText('Добавить вопрос про Прагу')).toBeVisible();
+  await expect(page.getByText('Проверить результат')).toBeVisible();
+  await expect(page.getByText('question_add', { exact: true })).toBeVisible();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
@@ -222,7 +224,7 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
 
   await page.getByRole('button', { name: 'Разрешить один раз' }).click();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
-  await expect(page.getByText('Добавил вопрос', { exact: true })).toBeVisible();
+  await expect(page.getByText('question_add', { exact: true })).toBeVisible();
 }
 
 async function stopServer(): Promise<void> {
