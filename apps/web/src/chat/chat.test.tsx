@@ -429,7 +429,7 @@ describe('ChatPanel', () => {
     expect(screen.getByText('тему')).toBeTruthy();
     expect(screen.getByText('Прочитать пакет')).toBeTruthy();
     expect(screen.getByText('Добавить вопрос')).toBeTruthy();
-    expect(screen.getByText('Добавил вопрос')).toBeTruthy();
+    expect(screen.getByText('question_add')).toBeTruthy();
     expect(screen.queryByText('siqraft_question_add')).toBeNull();
     expect(screen.getByTitle('Выполняется')).toBeTruthy();
 
@@ -447,8 +447,13 @@ describe('ChatPanel', () => {
     });
 
     expect(screen.getByTitle('Готово')).toBeTruthy();
-    expect(screen.getByText('→ r1.t1.q1')).toBeTruthy();
+    expect(screen.getByText('r1.t1.q1')).toBeTruthy();
     expect(screen.getByText('Готово.')).toBeTruthy();
+    expect(screen.getAllByText('Siqraft')).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: /question_add/u }));
+    expect(screen.getByTestId('chat-tool-details').textContent).toContain('price: 100');
+    expect(screen.getByTestId('chat-tool-details').textContent).toContain('theme: r1.t1');
 
     store.dispose();
   });
@@ -496,6 +501,7 @@ describe('ChatPanel', () => {
     });
 
     expect(screen.getByText('Применил 6 шагов')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^apply/u }));
     expect(screen.getByTitle('Открыть узел в дереве').textContent).toBe(
       '→ Раунд 1 / Чешская кухня',
     );
@@ -544,6 +550,7 @@ describe('ChatPanel', () => {
     });
 
     expect(screen.getByText('Применил 2 шага')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^apply/u }));
     expect(screen.getByTitle('Открыть узел в дереве').textContent).toBe(
       '→ Раунд 1 / Чешская кухня',
     );
@@ -642,15 +649,15 @@ describe('ChatPanel', () => {
     });
 
     expect(screen.getByText('Применил 2 шага')).toBeTruthy();
-    expect(screen.getByText('Переименовал тему')).toBeTruthy();
-    expect(screen.getByText('Проверил пакет')).toBeTruthy();
-    expect(screen.getByText('→ 1 ошибка, 1 предупреждение')).toBeTruthy();
-    expect(screen.getByText('Нашёл в интернете')).toBeTruthy();
-    expect(screen.getByText('→ Прага мосты')).toBeTruthy();
-    expect(screen.getByText('Открыл страницу')).toBeTruthy();
-    expect(screen.getByText('→ example.com')).toBeTruthy();
-    expect(screen.getByText('Скилл')).toBeTruthy();
-    expect(screen.getByText('→ post')).toBeTruthy();
+    expect(screen.getByText('theme_rename')).toBeTruthy();
+    expect(screen.getByText('validate')).toBeTruthy();
+    expect(screen.getByText('1 ошибка, 1 предупреждение')).toBeTruthy();
+    expect(screen.getByText('websearch')).toBeTruthy();
+    expect(screen.getByText('Прага мосты')).toBeTruthy();
+    expect(screen.getByText('webfetch')).toBeTruthy();
+    expect(screen.getByText('example.com')).toBeTruthy();
+    expect(screen.getByText('skill')).toBeTruthy();
+    expect(screen.getByText('post')).toBeTruthy();
 
     for (const card of screen.getAllByTestId('chat-tool-card')) {
       expect(card.textContent).not.toContain('{');
@@ -745,6 +752,9 @@ describe('ChatPanel', () => {
       mentions: [{ path: 'r1.t2' }],
     });
     expect(screen.queryByTestId('chat-mention-chip')).toBeNull();
+    expect(screen.getByTestId('chat-message-mention').textContent).toContain(
+      '@Раунд 1 / Чешская кухня',
+    );
 
     store.dispose();
   });

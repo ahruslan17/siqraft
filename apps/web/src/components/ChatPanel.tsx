@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -173,16 +172,17 @@ function problemMessage(problem: AttachmentProblem): {
   }
 }
 
-function planIcon(status: PlanStatus): 'check' | 'clock' | 'x' | 'list' {
+function planIcon(status: PlanStatus): 'check' | 'x' | 'alertCircle' | null {
   switch (status) {
     case 'completed':
       return 'check';
-    case 'in_progress':
-      return 'clock';
     case 'cancelled':
       return 'x';
+    case 'failed':
+      return 'alertCircle';
+    case 'in_progress':
     case 'pending':
-      return 'list';
+      return null;
   }
 }
 
@@ -196,18 +196,6 @@ function toolStatusClass(status: ToolStatus): string {
       return styles.toolActive ?? '';
     case 'pending':
       return styles.toolPending ?? '';
-  }
-}
-
-function toolStatusIcon(status: ToolStatus): 'check' | 'alertCircle' | 'clock' {
-  switch (status) {
-    case 'completed':
-      return 'check';
-    case 'failed':
-      return 'alertCircle';
-    case 'in_progress':
-    case 'pending':
-      return 'clock';
   }
 }
 
@@ -497,25 +485,76 @@ function toolDetail(
   return null;
 }
 
+/** A tool input value as one quiet detail line, or `null` for nested data. */
+function detailValue(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value === '' ? null : value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts = value
+      .map(detailValue)
+      .filter((part): part is string => part !== null && part !== '');
+    return parts.length === 0 ? null : parts.join(', ');
+  }
+  const ref = nodeRefOf(value);
+  if (ref !== null) {
+    return ref.path ?? ref.id ?? null;
+  }
+  return null;
+}
+
+function toolInputLines(input: unknown): string[] {
+  const record = recordOf(input);
+  if (record === null) {
+    return [];
+  }
+  const lines: string[] = [];
+  for (const [key, value] of Object.entries(record)) {
+    const text = detailValue(value);
+    if (text !== null) {
+      lines.push(`${key}: ${text}`);
+    }
+  }
+  return lines;
+}
+
+function toolDetailLines(item: ToolChatItem): readonly string[] {
+  const output = recordOf(item.rawOutput);
+  const error = output === null ? null : textValue(output['error']);
+  if (error !== null) {
+    return [`error: ${error}`];
+  }
+  const content = contentTexts(item.rawContent)
+    .flatMap((text) => text.split(/\r?\n/u))
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== '');
+  return content.length === 0 ? toolInputLines(item.rawInput) : content;
+}
+
 function PlanCard({ item }: { readonly item: PlanChatItem }) {
-  const { t } = useT();
   return (
-    <div className={styles.plan}>
-      <div className={styles.planHead}>
-        <Icon name="list" size={12} />
-        {t('chatPlanTitle')}
-      </div>
-      <ol className={styles.planList}>
-        {item.entries.map((entry, index) => (
+    <ol className={styles.planList}>
+      {item.entries.map((entry, index) => {
+        const icon = planIcon(entry.status);
+        return (
           <li key={index} className={`${styles.planItem} ${styles[`plan_${entry.status}`] ?? ''}`}>
             <span className={styles.planStatus}>
-              <Icon name={planIcon(entry.status)} size={12} />
+              {entry.status === 'in_progress' ? (
+                <span className={styles.spinner} />
+              ) : entry.status === 'pending' ? (
+                <span className={styles.planDot} />
+              ) : icon === null ? null : (
+                <Icon name={icon} size={12} />
+              )}
             </span>
             <span>{entry.content}</span>
           </li>
-        ))}
-      </ol>
-    </div>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -527,11 +566,14 @@ interface ToolCardProps {
 
 function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
   const { t, lang } = useT();
+  const [expanded, setExpanded] = useState(false);
   const command = commandNameFromToolName(item.name);
   const toolLabelText = toolLabel(command, item, t, lang);
   const detail = toolDetail(item, index, t, lang);
   const detailRow =
     detail === null || detail.node === null ? undefined : findRow(index, detail.node);
+  const summary = command === 'apply' ? toolLabelText : null;
+  const detailLines = expanded ? toolDetailLines(item) : [];
   const statusLabel = t(
     item.status === 'completed'
       ? 'chatToolDone'
@@ -544,31 +586,56 @@ function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
 
   return (
     <div className={`${styles.tool} ${toolStatusClass(item.status)}`} data-testid="chat-tool-card">
-      <span className={styles.toolIcon}>
-        <Icon name="layers" size={12} />
-      </span>
-      {toolLabelText === null ? (
-        <span className={styles.toolName}>{command}</span>
-      ) : (
-        <span className={styles.toolLabel}>{toolLabelText}</span>
-      )}
-      {detail === null ? null : detailRow === undefined ? (
-        <span className={styles.toolArg} title={detail.text}>
-          → {detail.text}
+      <button
+        type="button"
+        className={styles.toolRow}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className={styles.toolCommand}>{command}</span>
+        {detail === null ? null : (
+          <>
+            <span className={styles.toolSep} aria-hidden="true">
+              ·
+            </span>
+            <span className={styles.toolArg} title={detail.text}>
+              {detail.text}
+            </span>
+          </>
+        )}
+        <span className={styles.toolStatus} title={statusLabel}>
+          {item.status === 'in_progress' ? (
+            <span className={styles.spinner} />
+          ) : item.status === 'pending' ? (
+            <span className={styles.planDot} />
+          ) : (
+            <Icon name={item.status === 'failed' ? 'alertCircle' : 'check'} size={12} />
+          )}
         </span>
-      ) : (
-        <button
-          type="button"
-          className={styles.toolArgButton}
-          onClick={() => onSelectNode(detailRow.node.id)}
-          title={t('chatOpenNode')}
-        >
-          → {detail.text}
-        </button>
+      </button>
+      {summary === null ? null : <div className={styles.toolSummary}>{summary}</div>}
+      {!expanded ? null : (
+        <div className={styles.toolDetails} data-testid="chat-tool-details">
+          {toolLabelText === null || command === 'apply' ? null : <div>{toolLabelText}</div>}
+          {detail === null ? null : detailRow === undefined ? (
+            <div>{detail.text}</div>
+          ) : (
+            <button
+              type="button"
+              className={styles.toolNode}
+              onClick={() => onSelectNode(detailRow.node.id)}
+              title={t('chatOpenNode')}
+            >
+              → {detail.text}
+            </button>
+          )}
+          {detailLines.map((line, lineIndex) => (
+            <div key={lineIndex} className={styles.toolDetailText}>
+              {line}
+            </div>
+          ))}
+        </div>
       )}
-      <span className={styles.toolStatus} title={statusLabel}>
-        <Icon name={toolStatusIcon(item.status)} size={12} />
-      </span>
     </div>
   );
 }
@@ -578,11 +645,13 @@ function MessageItem({
   index,
   onSelectNode,
   agentName,
+  showAgentLabel,
 }: {
   readonly item: ChatItem;
   readonly index: ReturnType<typeof buildIndex>;
   readonly onSelectNode: (id: string) => void;
   readonly agentName: string;
+  readonly showAgentLabel: boolean;
 }) {
   const { t } = useT();
 
@@ -590,20 +659,37 @@ function MessageItem({
     case 'user':
       return (
         <div className={`${styles.msg} ${styles.userMsg}`}>
-          <div className={styles.who}>{t('chatYou')}</div>
           <div className={`${styles.bubble} ${styles.userBubble}`}>
-            {item.text === '' ? null : item.text}
+            {item.text === '' ? null : <div className={styles.userText}>{item.text}</div>}
+            {item.mentions.length === 0 ? null : (
+              <div className={styles.userChips} data-testid="chat-message-mentions">
+                {item.mentions.map((mention) => (
+                  <span
+                    key={mention.path}
+                    className={styles.messageChip}
+                    data-testid="chat-message-mention"
+                  >
+                    @{mention.label}
+                  </span>
+                ))}
+              </div>
+            )}
             {item.attachments.length === 0 ? null : (
               <div className={styles.historyAttachments} data-testid="chat-message-attachments">
                 {item.attachments.map((attachment) => (
-                  <img
+                  <span
                     key={attachment.id}
-                    className={styles.historyThumb}
-                    src={attachment.url}
-                    alt={attachment.name}
+                    className={`${styles.messageChip} ${styles.attachmentChip}`}
                     title={`${attachment.name} · ${formatAttachmentSize(attachment.size)}`}
-                    data-testid="chat-message-attachment"
-                  />
+                  >
+                    <img
+                      className={styles.historyThumb}
+                      src={attachment.url}
+                      alt={attachment.name}
+                      data-testid="chat-message-attachment"
+                    />
+                    <span className={styles.attachmentName}>{attachment.name}</span>
+                  </span>
                 ))}
               </div>
             )}
@@ -612,12 +698,14 @@ function MessageItem({
       );
     case 'agent':
       return (
-        <div className={styles.msg}>
-          <div className={styles.who}>
-            <Icon name="sparkle" size={12} />
-            {agentName}
-          </div>
-          <div className={styles.bubble}>
+        <div className={`${styles.msg} ${styles.agentMsg}`}>
+          {showAgentLabel ? (
+            <div className={styles.who}>
+              <Icon name="sparkle" size={12} />
+              {agentName}
+            </div>
+          ) : null}
+          <div className={styles.agentText}>
             <Markdown text={item.text} />
           </div>
         </div>
@@ -635,8 +723,10 @@ function MessageItem({
       return <ToolCard item={item} index={index} onSelectNode={onSelectNode} />;
     case 'notice':
       return (
-        <div className={styles.notice} role="status">
-          <Icon name="info" size={12} />
+        <div
+          className={`${styles.notice} ${item.tone === 'error' ? styles.noticeError : ''}`}
+          role="status"
+        >
           {t(item.text)}
         </div>
       );
@@ -882,6 +972,22 @@ export function ChatPanel({
     });
     return ends;
   }, [state.items]);
+  const turns = useMemo(() => {
+    const result: { items: { item: ChatItem; index: number }[]; group: string | null }[] = [];
+    state.items.forEach((item, index) => {
+      const current = result[result.length - 1];
+      if (current === undefined || item.kind === 'user') {
+        result.push({ items: [{ item, index }], group: null });
+      } else {
+        current.items.push({ item, index });
+      }
+    });
+    for (const turn of result) {
+      const last = turn.items[turn.items.length - 1];
+      turn.group = last === undefined ? null : (turnEnds.get(last.index) ?? null);
+    }
+    return result;
+  }, [state.items, turnEnds]);
 
   const revertTurn = async (group: string): Promise<void> => {
     if (reverting !== null || reverted.has(group)) {
@@ -965,6 +1071,7 @@ export function ChatPanel({
           node === null && mentions.length === 0 ? undefined : context,
           docId,
           sentAttachments,
+          sentMentions,
         )
         .then((accepted) => {
           // X24: a rejected turn must not lose the images the user picked.
@@ -1277,22 +1384,34 @@ export function ChatPanel({
               <div className={styles.placeholderText}>{t('chatEmpty')}</div>
             </div>
           ) : (
-            state.items.map((item, itemIndex) => {
-              const group = turnEnds.get(itemIndex);
-              const done = group !== undefined && reverted.has(group);
+            turns.map((turn) => {
+              const first = turn.items[0];
+              const group = turn.group;
+              const done = group !== null && reverted.has(group);
+              let agentSeen = false;
               return (
-                <Fragment key={item.id}>
-                  <MessageItem
-                    item={item}
-                    index={index}
-                    onSelectNode={onSelectNode}
-                    agentName={agentName}
-                  />
-                  {group === undefined ? null : (
+                <div key={first?.item.id ?? 0} className={styles.turn}>
+                  {turn.items.map(({ item }) => {
+                    const showAgentLabel = item.kind === 'agent' && !agentSeen;
+                    if (item.kind === 'agent') {
+                      agentSeen = true;
+                    }
+                    return (
+                      <MessageItem
+                        key={item.id}
+                        item={item}
+                        index={index}
+                        onSelectNode={onSelectNode}
+                        agentName={agentName}
+                        showAgentLabel={showAgentLabel}
+                      />
+                    );
+                  })}
+                  {group === null ? null : (
                     <div className={styles.turnRevert}>
                       <button
                         type="button"
-                        className={`${ui.btnSmall} ${ui.btnGhost}`}
+                        className={`${ui.btnGhost} ${styles.turnRevertButton}`}
                         disabled={reverting === group || done}
                         onClick={() => void revertTurn(group)}
                         data-testid={`chat-revert-${group}`}
@@ -1302,7 +1421,7 @@ export function ChatPanel({
                       </button>
                     </div>
                   )}
-                </Fragment>
+                </div>
               );
             })
           )}

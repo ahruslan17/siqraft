@@ -224,7 +224,7 @@ test('an attached image becomes package media and validates', async ({ page }) =
   ).toBeVisible();
   // The question row proves `question_set_content` accepted the stored name: a
   // made-up media name would have failed with `media.notFound`.
-  await expect(messages).toContainText('Изменил содержимое вопроса');
+  await expect(messages).toContainText('question_set_content');
   await expect(messages).toContainText('0 ошибок');
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
 
