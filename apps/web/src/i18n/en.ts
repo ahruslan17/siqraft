@@ -194,6 +194,7 @@ export const en: Record<MessageKey, string> = {
   chatLoading: 'Loading…',
   chatModel: 'Model',
   chatModelNone: 'not connected',
+  chatModelConnected: 'connected',
   chatModelDefault: 'Default model',
   chatNoModelTitle: 'No model connected',
   chatNoModelText: 'Connect a model so the agent can work.',

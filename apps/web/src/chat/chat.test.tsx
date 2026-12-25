@@ -93,7 +93,7 @@ class FakeChatBackend implements ChatBackend {
     }
   }
 
-  emitModels(models = MODELS): void {
+  emitModels(models: EventParams<'agent.models'> = MODELS): void {
     for (const handler of this.modelHandlers) {
       handler(models);
     }
@@ -1007,6 +1007,54 @@ describe('ChatPanel', () => {
     expect(screen.getByText('Свой API')).toBeTruthy();
     await user.click(screen.getByRole('option', { name: 'Qwen' }));
     expect(backend.modelsSet).toEqual([{ sessionId: 's1', model: 'siqraft/qwen' }]);
+
+    store.dispose();
+  });
+
+  it('shows the active session dot next to the model name', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-model').textContent).toBe('Kimi K3');
+    });
+    expect(screen.getByTitle('Подключён')).toBeTruthy();
+    expect(screen.getByTestId('chat-model').textContent).not.toContain('не подключена');
+
+    store.dispose();
+  });
+
+  it('shows the active session dot with "подключён" when the model has no name', async () => {
+    const user = userEvent.setup();
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+    await startChat(user);
+
+    act(() => {
+      backend.emitModels({ sessionId: 's1', groups: [] });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-model').textContent).toBe('подключён');
+    });
+    expect(screen.getByTitle('Подключён')).toBeTruthy();
+    expect(screen.queryByText('не подключена')).toBeNull();
+
+    store.dispose();
+  });
+
+  it('shows "не подключена" without the session dot before a session starts', async () => {
+    const backend = new FakeChatBackend();
+    const store = renderPanel(backend);
+
+    await waitFor(() => {
+      expect(store.getState().settingsLoaded).toBe(true);
+    });
+    expect(screen.getByTestId('chat-model').textContent).toBe('не подключена');
+    expect(screen.queryByTitle('Подключён')).toBeNull();
+    expect(screen.queryByText('подключён')).toBeNull();
 
     store.dispose();
   });

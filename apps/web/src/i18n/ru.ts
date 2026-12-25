@@ -191,6 +191,7 @@ export const ru = {
   chatLoading: 'Загрузка…',
   chatModel: 'Модель',
   chatModelNone: 'не подключена',
+  chatModelConnected: 'подключён',
   chatModelDefault: 'Модель по умолчанию',
   chatNoModelTitle: 'Модель не подключена',
   chatNoModelText: 'Подключите модель, чтобы агент мог работать.',

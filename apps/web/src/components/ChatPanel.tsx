@@ -1166,6 +1166,10 @@ export function ChatPanel({
     selectedModel === null
       ? (state.selectedModel ?? undefined)
       : `${selectedModel.group.name} · ${selectedModel.model.id}`;
+  const modelName = state.hasModel ? currentModelName : undefined;
+  const modelText =
+    modelName ?? (state.sessionId === null ? t('chatModelNone') : t('chatModelConnected'));
+  const modelMuted = modelName === undefined && state.sessionId === null;
 
   const historyEntries: MenuEntry[] =
     state.sessionsLoading || !state.sessionsLoaded
@@ -1201,7 +1205,7 @@ export function ChatPanel({
           <div className={styles.modelPicker}>
             <button
               type="button"
-              className={`${styles.agentSelect} ${state.hasModel ? '' : styles.agentSelectEmpty}`}
+              className={`${styles.agentSelect} ${modelMuted ? styles.agentSelectEmpty : ''}`}
               disabled={state.unavailable || !state.hasModel}
               onClick={() => setModelMenu((value) => !value)}
               aria-label={t('chatModel')}
@@ -1210,9 +1214,7 @@ export function ChatPanel({
               title={modelTitle}
               data-testid="chat-model"
             >
-              <span className={styles.modelName}>
-                {state.hasModel ? (currentModelName ?? t('chatModelNone')) : t('chatModelNone')}
-              </span>
+              <span className={styles.modelName}>{modelText}</span>
             </button>
             {modelMenu && state.hasModel ? (
               <div className={styles.modelMenu} role="listbox" aria-label={t('chatModel')}>
