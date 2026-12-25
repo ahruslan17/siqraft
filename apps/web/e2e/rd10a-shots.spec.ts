@@ -52,7 +52,7 @@ async function runTurn(page: Page, prompt: string): Promise<void> {
   // `newChat` stops the live session before it clears the feed.
   await expect(page.getByText('Добавил вопрос и проверил пакет.')).toHaveCount(0);
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill(prompt);
   await composer.press('Enter');

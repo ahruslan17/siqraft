@@ -38,7 +38,7 @@ import {
 } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import { useStickyScroll } from '../chat/scroll.js';
-import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
+import { QUICK_TASKS, quickTaskText, type QuickTaskId } from '../chat/templates.js';
 import type {
   ChatItem,
   ChatNodeRef,
@@ -749,6 +749,7 @@ export function ChatPanel({
   const state = useChatState(store);
   const { attach, showJump, jumpToBottom } = useStickyScroll();
   const [draft, setDraft] = useState('');
+  const [slashMenu, setSlashMenu] = useState(false);
   const [mentions, setMentions] = useState<readonly MentionView[]>([]);
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [activeMention, setActiveMention] = useState(0);
@@ -768,6 +769,8 @@ export function ChatPanel({
   const [imageWarning, setImageWarning] = useState(false);
   const confirmedImageModels = useRef<Set<string>>(new Set());
   const historyButton = useRef<HTMLButtonElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [attachmentIo] = useState(browserAttachmentIo);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1006,6 +1009,19 @@ export function ChatPanel({
     void store.loadSettings();
   }, [store]);
 
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (textarea === null) {
+      return;
+    }
+    const line = 20;
+    const max = line * 8;
+    textarea.style.height = 'auto';
+    const next = Math.min(Math.max(textarea.scrollHeight, line), max);
+    textarea.style.height = `${String(next)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > max ? 'auto' : 'hidden';
+  }, [draft]);
+
   const chooseMention = (row: TreeRow): void => {
     const current = mention ?? mentionAt(draft, draft.length);
     if (current !== null) {
@@ -1026,6 +1042,15 @@ export function ChatPanel({
   const removeMention = (path: string): void => {
     setMentions((existing) => existing.filter((candidate) => candidate.path !== path));
   };
+
+  const chooseQuickTask = useCallback(
+    (id: QuickTaskId): void => {
+      setSlashMenu(false);
+      setDraft(quickTaskText(id, lang, node));
+      void store.startIfNeeded(docId);
+    },
+    [docId, lang, node, store],
+  );
 
   const submit = useCallback(
     (sendAnyway = false): void => {
@@ -1059,6 +1084,7 @@ export function ChatPanel({
         ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ path: m.path })) }),
       };
       setDraft('');
+      setSlashMenu(false);
       setMention(null);
       setMentions([]);
       setPending([]);
@@ -1170,6 +1196,13 @@ export function ChatPanel({
   const modelText =
     modelName ?? (state.sessionId === null ? t('chatModelNone') : t('chatModelConnected'));
   const modelMuted = modelName === undefined && state.sessionId === null;
+
+  const quickEntries: MenuEntry[] = QUICK_TASKS.map((task) => ({
+    id: task.id,
+    label: t(task.labelKey),
+    disabled: composerDisabled,
+    onSelect: () => chooseQuickTask(task.id),
+  }));
 
   const historyEntries: MenuEntry[] =
     state.sessionsLoading || !state.sessionsLoaded
@@ -1328,31 +1361,40 @@ export function ChatPanel({
         <div className={styles.messagesContent}>
           {state.unavailable ? (
             <div className={styles.placeholder}>
-              <div className={styles.placeholderLogo}>
-                <Icon name="sparkle" size={18} />
-              </div>
+              <span className={styles.placeholderIcon}>
+                <Icon name="sparkle" size={20} />
+              </span>
               <div className={styles.placeholderTitle}>{t('chatInProcessTitle')}</div>
               <div className={styles.placeholderText}>{t('chatInProcess')}</div>
             </div>
           ) : !state.hasModel && state.settingsLoaded ? (
             <div className={styles.placeholder} data-testid="chat-connect-model">
-              <div className={styles.placeholderLogo}>
-                <Icon name="sparkle" size={18} />
-              </div>
+              <span className={styles.placeholderIcon}>
+                <Icon name="sparkle" size={20} />
+              </span>
               <div className={styles.placeholderTitle}>{t('chatNoModelTitle')}</div>
               <div className={styles.placeholderText}>{t('chatNoModelText')}</div>
               <button type="button" className={ui.btnPrimary} onClick={onOpenSettings}>
-                <Icon name="settings" size={13} />
                 {t('chatConnectModel')}
               </button>
             </div>
           ) : state.items.length === 0 ? (
-            <div className={styles.placeholder}>
-              <div className={styles.placeholderLogo}>
-                <Icon name="sparkle" size={18} />
+            <div className={styles.emptyChat}>
+              <div className={styles.emptyChatTitle}>{t('chatWhatToDo')}</div>
+              <div className={styles.quickList} aria-label={t('quickTasks')}>
+                {QUICK_TASKS.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    className={styles.quickRow}
+                    disabled={composerDisabled}
+                    onClick={() => chooseQuickTask(task.id)}
+                  >
+                    <Icon name="sparkle" size={14} />
+                    {t(task.labelKey)}
+                  </button>
+                ))}
               </div>
-              <div className={styles.placeholderTitle}>{agentName}</div>
-              <div className={styles.placeholderText}>{t('chatEmpty')}</div>
             </div>
           ) : (
             turns.map((turn) => {
@@ -1424,24 +1466,8 @@ export function ChatPanel({
             {t('chatJumpLatest')}
           </button>
         ) : null}
-        <div className={styles.tasks} aria-label={t('quickTasks')}>
-          {QUICK_TASKS.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              className={ui.chip}
-              disabled={composerDisabled}
-              onClick={() => {
-                setDraft(quickTaskText(task.id, lang, node));
-                void store.startIfNeeded(docId);
-              }}
-            >
-              {t(task.labelKey)}
-            </button>
-          ))}
-        </div>
-
         <div
+          ref={composerRef}
           className={`${styles.composer} ${dragActive ? styles.dropActive : ''}`}
           data-testid="chat-composer"
           onDragEnter={onDragEnter}
@@ -1535,75 +1561,69 @@ export function ChatPanel({
               ))}
             </div>
           )}
-          <div className={styles.composerRow}>
-            <textarea
-              value={draft}
-              placeholder={t('composerPlaceholder')}
-              disabled={composerDisabled}
-              onChange={(event) => {
-                const value = event.target.value;
-                setDraft(value);
-                setMention(mentionAt(value, event.target.selectionStart));
-                setActiveMention(0);
-              }}
-              onPaste={pasteFiles}
-              onKeyDown={(event) => {
-                if (mention !== null && mentionMatches.length > 0) {
-                  if (event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    setActiveMention((current) => (current + 1) % mentionMatches.length);
-                    return;
-                  }
-                  if (event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    setActiveMention(
-                      (current) => (current - 1 + mentionMatches.length) % mentionMatches.length,
-                    );
-                    return;
-                  }
-                  if (event.key === 'Enter' || event.key === 'Tab') {
-                    const row = mentionMatches[activeMention] ?? mentionMatches[0];
-                    if (row !== undefined) {
-                      event.preventDefault();
-                      chooseMention(row);
-                      return;
-                    }
-                  }
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    setMention(null);
-                    return;
-                  }
-                }
-                if (event.key === 'Enter' && !event.shiftKey) {
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={draft}
+            placeholder={t('composerPlaceholder')}
+            disabled={composerDisabled}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft(value);
+              setMention(mentionAt(value, event.target.selectionStart));
+              setActiveMention(0);
+              setSlashMenu(value.startsWith('/'));
+            }}
+            onPaste={pasteFiles}
+            onKeyDown={(event) => {
+              if (mention !== null && mentionMatches.length > 0) {
+                if (event.key === 'ArrowDown') {
                   event.preventDefault();
-                  submit();
+                  setActiveMention((current) => (current + 1) % mentionMatches.length);
+                  return;
                 }
-              }}
-              aria-label={t('composerPlaceholder')}
-            />
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  setActiveMention(
+                    (current) => (current - 1 + mentionMatches.length) % mentionMatches.length,
+                  );
+                  return;
+                }
+                if (event.key === 'Enter' || event.key === 'Tab') {
+                  const row = mentionMatches[activeMention] ?? mentionMatches[0];
+                  if (row !== undefined) {
+                    event.preventDefault();
+                    chooseMention(row);
+                    return;
+                  }
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setMention(null);
+                  return;
+                }
+              }
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                if (slashMenu) {
+                  return;
+                }
+                submit();
+              }
+            }}
+            aria-label={t('composerPlaceholder')}
+          />
+          <div className={styles.composerBar}>
             <button
               type="button"
-              className={styles.send}
-              onClick={() => submit()}
-              disabled={composerDisabled || attaching || !canSend || imageBlocked}
-              title={imageBlocked ? t('chatImageModelOff') : t('send')}
-              aria-label={t('send')}
-            >
-              <Icon name="send" size={14} />
-            </button>
-          </div>
-          <div className={styles.composerTools}>
-            <button
-              type="button"
-              className={styles.attachBtn}
+              className={`${ui.iconBtn} ${styles.composerBtn}`}
               onClick={() => fileInput.current?.click()}
               disabled={composerDisabled || attaching || pending.length >= MAX_ATTACHMENTS}
               title={t('chatAttach')}
               aria-label={t('chatAttach')}
               data-testid="chat-attach-button"
             >
-              <Icon name="paperclip" size={13} />
+              <Icon name="paperclip" size={15} />
             </button>
             <input
               ref={fileInput}
@@ -1616,20 +1636,21 @@ export function ChatPanel({
             />
             {selectedChip === null ? null : (
               <span
-                className={`${ui.chipAccent} ${styles.mention}`}
+                className={styles.mention}
                 data-testid="chat-selected-node"
-                title={t('chatMentionSelected')}
+                title={t('mention')}
               >
-                <Icon name="list" size={10} />@{selectedChip}
+                @{selectedChip}
               </span>
             )}
             {mentions.map((item) => (
               <span
                 key={item.path}
-                className={`${ui.chipAccent} ${styles.mention}`}
+                className={styles.mention}
                 data-testid="chat-mention-chip"
+                title={t('mention')}
               >
-                <Icon name="list" size={10} />@{item.label}
+                @{item.label}
                 <button
                   type="button"
                   className={styles.mentionRemove}
@@ -1641,9 +1662,28 @@ export function ChatPanel({
                 </button>
               </span>
             ))}
-            <span className={styles.mentionHint}>{t('mention')} · @</span>
+            <button
+              type="button"
+              className={`${ui.iconBtn} ${styles.composerBtn} ${styles.send} ${
+                canSend ? styles.sendActive : ''
+              }`}
+              onClick={() => submit()}
+              disabled={composerDisabled || attaching || !canSend || imageBlocked}
+              title={imageBlocked ? t('chatImageModelOff') : t('send')}
+              aria-label={t('send')}
+            >
+              <Icon name="arrowUp" size={16} />
+            </button>
           </div>
         </div>
+        <Menu
+          open={slashMenu && !composerDisabled}
+          anchorRef={composerRef}
+          items={quickEntries}
+          onClose={() => setSlashMenu(false)}
+          ariaLabel={t('quickTasks')}
+          testId="chat-quick-menu"
+        />
       </div>
       {permission === null ? null : (
         <PermissionDialog

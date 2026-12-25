@@ -227,7 +227,7 @@
 
 .placeholder {
   margin: auto;
-  max-width: 290px;
+  max-width: 280px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -235,24 +235,73 @@
   text-align: center;
 }
 
-.placeholderLogo {
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
-  background: var(--agent-soft);
-  color: var(--agent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.placeholderIcon {
+  display: inline-flex;
+  color: var(--muted);
 }
 
 .placeholderTitle {
-  font-weight: 650;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .placeholderText {
-  font-size: 12px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
+}
+
+.emptyChat {
+  margin: auto;
+  width: 100%;
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emptyChatTitle {
+  padding: 0 8px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-dim);
+}
+
+.quickList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quickRow {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-align: left;
+}
+
+.quickRow svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.quickRow:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.quickRow:disabled {
+  opacity: 0.45;
 }
 
 .msg {
@@ -716,9 +765,9 @@
 .foot {
   position: relative;
   flex: none;
-  border-top: 1px solid var(--border);
-  padding: 8px;
-  background: var(--panel);
+  border-top: 1px solid var(--hairline);
+  padding: 8px 12px;
+  background: var(--bg);
 }
 
 .jump {
@@ -747,24 +796,12 @@
   background: var(--panel-2);
 }
 
-.tasks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 6px;
-}
-
-.tasks button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 .composer {
   position: relative;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-2);
-  padding: 6px 7px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -774,34 +811,36 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 100%;
-  margin-bottom: 5px;
+  bottom: calc(100% + 4px);
   z-index: 20;
-  padding: 3px;
-  max-height: 190px;
+  padding: 4px;
+  max-height: 240px;
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--panel);
-  box-shadow: 0 8px 22px rgb(0 0 0 / 18%);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-pop);
+  box-shadow: var(--shadow);
 }
 
 .mentionOption {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
+  height: 32px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text);
-  padding: 4px 6px;
-  font-size: 11.5px;
+  padding: 0 8px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   text-align: left;
 }
 
+.mentionOption:hover,
 .mentionOptionActive {
-  background: var(--accent-soft);
+  background: var(--surface-hover);
 }
 
 .mentionOptionLabel {
@@ -814,30 +853,28 @@
 .mentionOptionPath {
   margin-left: auto;
   flex: none;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.composerRow {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-dim);
 }
 
 .composer textarea {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
   resize: none;
-  height: 38px;
-  font-size: 12.5px;
-  padding: 2px;
-  line-height: 1.4;
+  height: var(--lh-ui);
+  max-height: calc(var(--lh-ui) * 8);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  padding: 0 4px;
   color: var(--text);
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
 }
 
 .composer textarea:disabled {
@@ -846,44 +883,65 @@
   cursor: not-allowed;
 }
 
-.send {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+.composerBar {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.composerBtn {
+  width: 28px;
+  height: 28px;
   flex: none;
 }
 
-.send:disabled {
-  opacity: 0.35;
-  filter: grayscale(0.4);
+.composerBtn:disabled {
+  opacity: 0.55;
 }
 
-.composerTools {
-  display: flex;
-  gap: 3px;
-  align-items: center;
+.send {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.send:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.sendActive,
+.sendActive:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.sendActive:hover:not(:disabled) {
+  color: var(--accent-hover);
+}
+
+.send:disabled {
+  color: var(--muted);
 }
 
 .mention {
-  max-width: 240px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 180px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 16px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mentionHint {
-  margin-left: auto;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
 .mentionRemove {
+  flex: none;
   border: 0;
   background: transparent;
   color: inherit;
@@ -893,59 +951,32 @@
   cursor: pointer;
 }
 
-/* X24: paste, drag-and-drop and the paperclip share one thumbnail strip. */
-.attachBtn {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.attachBtn:hover:not(:disabled) {
-  background: var(--panel);
-  color: var(--text);
-}
-
-.attachBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .attachNotice {
-  font-size: 10.5px;
-  color: var(--danger);
-  line-height: 1.35;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--warn);
 }
 
 .attachHint {
-  font-size: 10.5px;
-  color: var(--accent);
-  font-weight: 600;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--warn);
 }
 
 /* X25: hosted model may not accept images; the turn waits for a choice. */
 .imageWarning {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 1px solid var(--danger);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .imageWarningText {
-  font-size: 10.5px;
-  line-height: 1.35;
-  color: var(--text);
+  flex: 1;
+  min-width: 160px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--warn);
 }
 
 .imageWarningActions {
@@ -957,18 +988,18 @@
 .attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .attachment {
   position: relative;
-  width: 54px;
-  height: 54px;
+  width: 48px;
+  height: 48px;
   flex: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
   overflow: hidden;
-  background: var(--panel-3);
+  background: var(--surface-hover);
 }
 
 .attachmentThumb {
@@ -990,7 +1021,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  background: var(--surface-pop);
   color: var(--text);
   font-size: 12px;
   line-height: 1;
@@ -1003,8 +1034,7 @@
 }
 
 .dropActive {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--surface-hover);
 }
 
 /* X17/X24: fixed small thumbnails inside quiet attachment pills. */

@@ -132,7 +132,7 @@ async function openChat(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
 }
 
@@ -148,7 +148,7 @@ test('chat context and quick tasks, light theme', async ({ page }) => {
   await openChat(page);
 
   await page.getByRole('button', { name: 'Сгенерировать тему' }).click();
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toHaveValue(/«.*» \(r1\.t1\.q3\)/u);
   await composer.press('End');
   await composer.pressSequentially(' @');
