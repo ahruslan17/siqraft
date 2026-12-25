@@ -82,16 +82,16 @@
 }
 
 .mediaFrame {
-  width: 100%;
-  max-width: 560px;
+  width: fit-content;
+  max-width: 100%;
   overflow: hidden;
   border-radius: var(--radius-lg);
 }
 
 .media img {
   display: block;
-  width: 100%;
-  max-width: 560px;
+  width: auto;
+  max-width: 100%;
   max-height: 360px;
   object-fit: contain;
   object-position: left center;
@@ -145,15 +145,12 @@
 }
 
 .together {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  line-height: 16px;
+  margin-top: 2px;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--text-dim);
   cursor: pointer;
   user-select: none;

@@ -313,9 +313,7 @@ async function startChat(user: ReturnType<typeof userEvent.setup>): Promise<void
   });
   await user.click(screen.getByRole('button', { name: 'Новый чат' }));
   await waitFor(() => {
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
     expect(composer.disabled).toBe(false);
   });
 }
@@ -672,9 +670,7 @@ describe('ChatPanel', () => {
     const backend = new FakeChatBackend();
     const store = renderPanel(backend);
 
-    const composer = await screen.findByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = await screen.findByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
     await waitFor(() => expect(composer.disabled).toBe(false));
     expect(backend.starts).toHaveLength(0);
 
@@ -708,9 +704,7 @@ describe('ChatPanel', () => {
       expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
 
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
     await user.click(screen.getByRole('button', { name: labels[0] ?? '' }));
     expect(composer.value).toContain('«Прага» (r1.t1)');
     expect(backend.prompts).toHaveLength(0);
@@ -737,9 +731,7 @@ describe('ChatPanel', () => {
     });
     await startChat(user);
 
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
     await user.type(composer, 'Сделай тему @Чешская кух');
     const menu = await screen.findByTestId('chat-mention-menu');
     const options = within(menu).getAllByRole('option');
@@ -778,9 +770,7 @@ describe('ChatPanel', () => {
     const store = renderPanel(backend, undefined, { tree: TREE });
     await startChat(user);
 
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
     await user.type(composer, '@');
     const menu = await screen.findByTestId('chat-mention-menu');
     expect(within(menu).getAllByRole('option')).toHaveLength(5);
@@ -881,10 +871,7 @@ describe('ChatPanel', () => {
 
     await user.upload(screen.getByTestId('chat-file-input'), PNG_FILE);
     await screen.findByTestId('chat-attachment-preview');
-    await user.type(
-      screen.getByLabelText('Спросите агента… @ — узел'),
-      'Посмотри картинку',
-    );
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Посмотри картинку');
     await user.keyboard('{Enter}');
 
     expect(await screen.findByTestId('chat-image-warning')).toBeTruthy();
@@ -910,10 +897,7 @@ describe('ChatPanel', () => {
     const send = screen.getByRole('button', { name: 'Отправить' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
     expect(send.getAttribute('title')).toContain('не понимает картинки');
-    await user.type(
-      screen.getByLabelText('Спросите агента… @ — узел'),
-      'Посмотри картинку',
-    );
+    await user.type(screen.getByLabelText('Спросите агента… @ — узел'), 'Посмотри картинку');
     await user.keyboard('{Enter}');
 
     expect((await screen.findByTestId('chat-attach-notice')).textContent).toContain(
@@ -965,9 +949,7 @@ describe('ChatPanel', () => {
     const revert = vi.fn(() => Promise.resolve(true));
     const store = renderPanel(backend, revert);
     await startChat(user);
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
 
     await user.type(composer, 'Сделай тему');
     await user.keyboard('{Enter}');
@@ -997,9 +979,7 @@ describe('ChatPanel', () => {
     expect(await screen.findByTestId('chat-connect-model')).toBeTruthy();
     expect(screen.getByText('Агент не подключён')).toBeTruthy();
     expect(screen.getByText('Подключите модель, чтобы агент мог работать.')).toBeTruthy();
-    const composer = screen.getByLabelText<HTMLTextAreaElement>(
-      'Спросите агента… @ — узел',
-    );
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
     expect(composer.disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Новый чат' }).disabled).toBe(
       true,
@@ -1204,9 +1184,7 @@ describe('ChatPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Новый чат' }));
     await waitFor(() => {
-      const composer = screen.getByLabelText<HTMLTextAreaElement>(
-        'Спросите агента… @ — узел',
-      );
+      const composer = screen.getByLabelText<HTMLTextAreaElement>('Спросите агента… @ — узел');
       expect(composer.disabled).toBe(false);
     });
 

@@ -188,6 +188,17 @@ export function Tree({
         const isSelected = node.id === activeId;
         const count = counts.get(node.path);
         const title = node.title;
+        const childCount = questionCount(row);
+        const hasFlags =
+          node.kind === 'question' &&
+          node.flags.some((flag) =>
+            flag === 'special'
+              ? node.type !== undefined &&
+                TYPE_ICON[node.type] !== undefined &&
+                TYPE_LABEL[node.type] !== undefined
+              : FLAG_ICON[flag] !== undefined,
+          );
+        const hasBadges = agentChangedIds.has(node.id) || count !== undefined || hasFlags;
 
         return (
           <div
@@ -273,61 +284,64 @@ export function Tree({
 
             {node.kind === 'round' ? (
               <>
-                <span className={styles.count}>{questionCount(row)}</span>
+                {childCount > 0 ? <span className={styles.count}>{childCount}</span> : null}
                 {node.type === 'final' ? (
                   <span className={styles.finalBadge}>{t('final')}</span>
                 ) : null}
               </>
             ) : null}
 
-            {node.kind === 'theme' ? (
-              <span className={styles.count}>{questionCount(row)}</span>
+            {node.kind === 'theme' && childCount > 0 ? (
+              <span className={styles.count}>{childCount}</span>
             ) : null}
 
-            <span className={styles.badges}>
-              {agentChangedIds.has(node.id) ? (
-                <span
-                  className={styles.agentBadge}
-                  title={t('agentBadgeTitle')}
-                  data-testid={`agent-badge-${node.path}`}
-                >
-                  {t('agentBadge')}
-                </span>
-              ) : null}
+            {hasBadges ? (
+              <span className={styles.badges}>
+                {agentChangedIds.has(node.id) ? (
+                  <span
+                    className={styles.agentBadge}
+                    title={t('agentBadgeTitle')}
+                    data-testid={`agent-badge-${node.path}`}
+                  >
+                    {t('agentBadge')}
+                  </span>
+                ) : null}
 
-              {count !== undefined ? (
-                <span
-                  className={
-                    count.errors > 0
-                      ? `${styles.issueCount} ${styles.issueError}`
-                      : `${styles.issueCount} ${styles.issueWarn}`
-                  }
-                  title={t('issueBadge', { count: count.errors + count.warnings })}
-                >
-                  {count.errors + count.warnings}
-                </span>
-              ) : null}
+                {count !== undefined ? (
+                  <span
+                    className={
+                      count.errors > 0
+                        ? `${styles.issueCount} ${styles.issueError}`
+                        : `${styles.issueCount} ${styles.issueWarn}`
+                    }
+                    title={t('issueBadge', { count: count.errors + count.warnings })}
+                  >
+                    {count.errors + count.warnings}
+                  </span>
+                ) : null}
 
-              {node.kind === 'question'
-                ? node.flags.map((flag) => {
-                    if (flag === 'special') {
-                      const typeIcon = node.type === undefined ? undefined : TYPE_ICON[node.type];
-                      const typeLabel = node.type === undefined ? undefined : TYPE_LABEL[node.type];
-                      return typeIcon === undefined || typeLabel === undefined ? null : (
-                        <span key={flag} title={t(typeLabel)}>
-                          <Icon name={typeIcon} size={14} />
+                {node.kind === 'question'
+                  ? node.flags.map((flag) => {
+                      if (flag === 'special') {
+                        const typeIcon = node.type === undefined ? undefined : TYPE_ICON[node.type];
+                        const typeLabel =
+                          node.type === undefined ? undefined : TYPE_LABEL[node.type];
+                        return typeIcon === undefined || typeLabel === undefined ? null : (
+                          <span key={flag} title={t(typeLabel)}>
+                            <Icon name={typeIcon} size={14} />
+                          </span>
+                        );
+                      }
+                      const mapped = FLAG_ICON[flag];
+                      return mapped === undefined ? null : (
+                        <span key={flag} title={t(mapped.label)}>
+                          <Icon name={mapped.icon} size={14} />
                         </span>
                       );
-                    }
-                    const mapped = FLAG_ICON[flag];
-                    return mapped === undefined ? null : (
-                      <span key={flag} title={t(mapped.label)}>
-                        <Icon name={mapped.icon} size={14} />
-                      </span>
-                    );
-                  })
-                : null}
-            </span>
+                    })
+                  : null}
+              </span>
+            ) : null}
           </div>
         );
       })}

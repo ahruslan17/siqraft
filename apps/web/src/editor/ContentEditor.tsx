@@ -303,11 +303,7 @@ export function ContentEditor({
         onDrop={dropMedia}
       >
         {mediaError !== null ? (
-          <div
-            className={styles.error}
-            role="alert"
-            data-testid={`${prefix}-media-error`}
-          >
+          <div className={styles.error} role="alert" data-testid={`${prefix}-media-error`}>
             <Icon name="alertCircle" size={13} />
             {mediaError}
           </div>
