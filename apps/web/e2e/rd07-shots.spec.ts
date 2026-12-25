@@ -121,6 +121,9 @@ test('RD07 question text and image, light and dark', async ({ page }) => {
     await openDemoPackage(page);
     await selectQuestion(page);
     await screenshot(page, `question-text-image-${theme}.png`);
+    if (theme === 'light') {
+      await writeShot(page, artifactDir('RDP2'), 'question-small-image-light.png');
+    }
   }
 });
 

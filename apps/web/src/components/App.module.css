@@ -34,8 +34,8 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--danger-soft);
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg));
   color: var(--danger);
   font-size: 12px;
 }

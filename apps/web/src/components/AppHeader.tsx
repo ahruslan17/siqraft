@@ -25,6 +25,8 @@ export interface AppHeaderProps {
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onToggleHistory: () => void;
+  readonly chatOpen: boolean;
+  readonly onToggleChat: () => void;
   readonly onValidate: () => void;
   readonly onPreview: (start: PreviewStart) => void;
   readonly onToggleTheme: () => void;
@@ -89,6 +91,8 @@ export function AppHeader({
   onUndo,
   onRedo,
   onToggleHistory,
+  chatOpen,
+  onToggleChat,
   onValidate,
   onPreview,
   onToggleTheme,
@@ -278,6 +282,18 @@ export function AppHeader({
             disabled={doc?.busy === true}
           >
             {t('check')}
+          </button>
+        ) : null}
+        {doc !== null && !chatOpen ? (
+          <button
+            type="button"
+            className={`${ui.iconBtn} ${styles.chatToggle}`}
+            onClick={onToggleChat}
+            title={t('agent')}
+            aria-label={t('expand')}
+            data-testid="chat-expand"
+          >
+            <Icon name="chat" size={15} />
           </button>
         ) : null}
         <button

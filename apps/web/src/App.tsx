@@ -224,6 +224,8 @@ export function App() {
           onUndo={undo}
           onRedo={redo}
           onToggleHistory={toggleHistory}
+          chatOpen={chatOpen}
+          onToggleChat={() => setChatOpen((open) => !open)}
           onValidate={handleValidate}
           onPreview={setPreviewStart}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
