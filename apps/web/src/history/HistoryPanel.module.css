@@ -97,7 +97,7 @@
 }
 
 .rowSelected {
-  background: var(--selection);
+  background: var(--surface-hover);
 }
 
 .main {

@@ -79,7 +79,7 @@
 }
 
 .mark {
-  background: var(--warn-soft);
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
@@ -228,12 +228,12 @@
 }
 
 .issueError {
-  background: var(--danger-soft);
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg));
   color: var(--danger);
 }
 
 .issueWarn {
-  background: var(--warn-soft);
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
   color: var(--warn);
 }
 
@@ -255,7 +255,7 @@
   line-height: 1;
   padding: 2px 4px;
   border-radius: 4px;
-  background: var(--warn-soft);
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
   color: var(--warn);
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -278,7 +278,7 @@
   max-width: min(460px, calc(100vw - 32px));
   padding: 8px 12px;
   border-radius: var(--radius);
-  background: var(--danger-soft);
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
   color: var(--danger);
   font-size: var(--fs-small);

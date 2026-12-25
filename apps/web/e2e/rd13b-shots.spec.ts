@@ -60,6 +60,9 @@ for (const theme of ['light', 'dark'] as const) {
     await selectInline(page, 'package-logo', 'prague.png');
     await expect(page.getByTestId('package-logo-preview')).toBeVisible();
     await screenshot(page, `package-${theme}.png`);
+    if (theme === 'light') {
+      await writeShot(page, artifactDir('RDP2'), 'package-light.png');
+    }
   });
 }
 

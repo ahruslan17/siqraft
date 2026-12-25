@@ -1157,22 +1157,7 @@ export function ChatPanel({
   }, [open, store]);
 
   if (!open) {
-    return (
-      <aside className={`${ui.pane} ${styles.chat} ${styles.chatCollapsed}`}>
-        <div className={styles.rail}>
-          <button
-            type="button"
-            className={ui.iconBtn}
-            onClick={onToggle}
-            title={t('expand')}
-            aria-label={t('expand')}
-          >
-            <Icon name="chat" size={15} />
-          </button>
-          <span className={styles.railLabel}>{t('chat')}</span>
-        </div>
-      </aside>
-    );
+    return null;
   }
 
   const modelGroups = state.models;

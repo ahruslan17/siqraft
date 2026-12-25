@@ -103,6 +103,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByText('Космос.siq')).toBeVisible();
     await expect(page.getByText('История России.siq')).toBeVisible();
     await screenshot(page, `start-recents-${theme}.png`);
+    if (theme === 'light') {
+      await writeShot(page, artifactDir('RDP2'), 'start-light.png');
+    }
   });
 }
 

@@ -45,23 +45,6 @@
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
   --radius: 8px;
   --radius-lg: 12px;
-
-  /*
-   * legacy aliases, removed after RD13.
-   * Old component styles still reference these names; they point at the new
-   * tokens so untouched screens keep working until their redesign tickets.
-   */
-  --panel: var(--bg);
-  --panel-2: var(--surface-hover);
-  --panel-3: color-mix(in srgb, var(--surface-hover) 50%, var(--hairline));
-  --border: var(--hairline);
-  --border-strong: var(--border-field);
-  --accent-soft: var(--selection);
-  --danger-soft: color-mix(in srgb, var(--danger) 12%, var(--bg));
-  --warn-soft: color-mix(in srgb, var(--warn) 12%, var(--bg));
-  --ok-soft: color-mix(in srgb, var(--ok) 12%, var(--bg));
-  --agent: var(--accent);
-  --agent-soft: var(--selection);
 }
 
 :root[data-theme='dark'] {

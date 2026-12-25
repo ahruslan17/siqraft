@@ -5,28 +5,6 @@
   background: var(--bg);
 }
 
-.chatCollapsed {
-  width: 42px;
-}
-
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  height: 100%;
-}
-
-.railLabel {
-  writing-mode: vertical-rl;
-  font-size: 11px;
-  color: var(--muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 4px;
-}
-
 .head {
   flex: none;
   display: flex;
@@ -781,9 +759,9 @@
   gap: 4px;
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-field);
   border-radius: 999px;
-  background: var(--panel);
+  background: var(--bg);
   color: var(--text);
   font-size: 11.5px;
   font-weight: 600;
@@ -793,7 +771,7 @@
 }
 
 .jump:hover {
-  background: var(--panel-2);
+  background: var(--surface-hover);
 }
 
 .composer {

@@ -225,4 +225,5 @@ test('RD12a history with several groups and one expanded, light', async ({ page 
   await expect(panel.getByTestId(/history-group-/u)).toHaveCount(4);
   await expect(panel).toContainText('Изменены свойства вопроса');
   await screenshot(page, 'history-expanded-light.png');
+  await writeShot(page, artifactDir('RDP2'), 'history-light.png');
 });

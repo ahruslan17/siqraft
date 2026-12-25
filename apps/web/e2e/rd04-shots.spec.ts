@@ -47,6 +47,19 @@ test('RD04 main screen, light and dark', async ({ page }) => {
   }
 });
 
+test('RDP2 collapsed chat main screen, light and dark', async ({ page }) => {
+  for (const theme of ['light', 'dark'] as const) {
+    await prepare(page, theme);
+    await page.goto('/');
+    await openTestPackage(page);
+    await page.getByRole('button', { name: 'Свернуть' }).click();
+    await expect(page.getByTestId('chat-expand')).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.evaluate(() => document.fonts.ready);
+    await writeShot(page, artifactDir('RDP2'), `main-collapsed-chat-${theme}.png`);
+  }
+});
+
 test('RD04 header «…» menu open, light', async ({ page }) => {
   await prepare(page, 'light');
   await page.goto('/');
