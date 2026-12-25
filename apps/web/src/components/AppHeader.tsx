@@ -237,39 +237,39 @@ export function AppHeader({
       </div>
 
       <div className={styles.actions}>
-        <div className={styles.previewGroup}>
-          <button
-            type="button"
-            className={ui.btnGhost}
-            onClick={() => onPreview('node')}
-            disabled={pkg === null}
-            title={t('previewFromNode')}
-            data-testid="preview-button"
-          >
-            {t('preview')}
-          </button>
-          <button
-            type="button"
-            className={`${ui.iconBtn} ${styles.previewMore}`}
-            onClick={() => setPreviewMenu((open) => !open)}
-            disabled={pkg === null}
-            title={t('previewStartMenu')}
-            aria-label={t('previewStartMenu')}
-            aria-haspopup="menu"
-            aria-expanded={previewMenu}
-            data-testid="preview-menu-button"
-            ref={previewMenuRef}
-          >
-            <Icon name="chevron" size={14} />
-          </button>
-          <Menu
-            open={previewMenu}
-            anchorRef={previewMenuRef}
-            items={previewEntries}
-            onClose={() => setPreviewMenu(false)}
-            ariaLabel={t('previewStartMenu')}
-          />
-        </div>
+        {pkg !== null ? (
+          <div className={styles.previewGroup}>
+            <button
+              type="button"
+              className={ui.btnGhost}
+              onClick={() => onPreview('node')}
+              title={t('previewFromNode')}
+              data-testid="preview-button"
+            >
+              {t('preview')}
+            </button>
+            <button
+              type="button"
+              className={`${ui.iconBtn} ${styles.previewMore}`}
+              onClick={() => setPreviewMenu((open) => !open)}
+              title={t('previewStartMenu')}
+              aria-label={t('previewStartMenu')}
+              aria-haspopup="menu"
+              aria-expanded={previewMenu}
+              data-testid="preview-menu-button"
+              ref={previewMenuRef}
+            >
+              <Icon name="chevron" size={14} />
+            </button>
+            <Menu
+              open={previewMenu}
+              anchorRef={previewMenuRef}
+              items={previewEntries}
+              onClose={() => setPreviewMenu(false)}
+              ariaLabel={t('previewStartMenu')}
+            />
+          </div>
+        ) : null}
         {pkg !== null ? (
           <button
             type="button"
@@ -291,9 +291,7 @@ export function AppHeader({
           data-testid="header-more"
           ref={moreMenuRef}
         >
-          <span className={styles.moreGlyph} aria-hidden="true">
-            …
-          </span>
+          <Icon name="moreHorizontal" size={16} />
         </button>
         <Menu
           open={moreMenu}

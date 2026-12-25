@@ -70,10 +70,3 @@
 .previewMore svg {
   transform: rotate(90deg);
 }
-
-.moreGlyph {
-  font-size: 20px;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  transform: translateY(-2px);
-}
