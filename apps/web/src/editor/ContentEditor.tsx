@@ -376,14 +376,27 @@ export function ContentEditor({
                 />
               ) : category !== undefined && item.isRef ? (
                 <div className={styles.media}>
-                  <MediaPreview
-                    backend={backend}
-                    docId={docId}
-                    category={category}
-                    name={item.value}
-                    missingLabel={t('mediaMissingHint')}
-                    testId={`${prefix}-media-${index}`}
-                  />
+                  {item.type === 'image' || item.type === 'video' ? (
+                    <div className={styles.mediaFrame}>
+                      <MediaPreview
+                        backend={backend}
+                        docId={docId}
+                        category={category}
+                        name={item.value}
+                        missingLabel={t('mediaMissingHint')}
+                        testId={`${prefix}-media-${index}`}
+                      />
+                    </div>
+                  ) : (
+                    <MediaPreview
+                      backend={backend}
+                      docId={docId}
+                      category={category}
+                      name={item.value}
+                      missingLabel={t('mediaMissingHint')}
+                      testId={`${prefix}-media-${index}`}
+                    />
+                  )}
                   <span className={styles.caption}>{item.value}</span>
                 </div>
               ) : (
