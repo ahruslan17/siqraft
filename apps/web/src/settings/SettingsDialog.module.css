@@ -26,7 +26,7 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -45,6 +45,10 @@
 
 .sectionHeadText {
   min-width: 0;
+}
+
+.sectionHead + * {
+  margin-top: 4px;
 }
 
 .sectionTitle {
@@ -109,19 +113,72 @@
 }
 
 .field {
+  box-sizing: border-box;
+  height: 36px;
   min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius);
+  background: var(--bg);
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
+}
+
+.field:hover:not(:disabled) {
+  border-color: var(--text-dim);
+}
+
+.field:focus,
+.field:focus-visible {
+  border-color: var(--accent);
 }
 
 .row > .field {
   flex: 1;
 }
 
+.row:has(> .field) {
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.row:has(> .field):hover {
+  border-color: var(--text-dim);
+}
+
+.row:has(> .field):focus-within {
+  border-color: var(--accent);
+}
+
+.row:has(> .field) > .field {
+  flex: 1;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.row:has(> .field) > button {
+  flex: none;
+  height: auto;
+  padding: 0 0 0 8px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.row:has(> .field) > button:hover:not(:disabled) {
+  background: transparent;
+}
+
 .label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--text-dim);
