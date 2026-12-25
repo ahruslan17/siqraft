@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './test-utils/artifacts.js';
+import { selectInline } from './test-utils/inline-select.js';
 
 /**
  * D04: the question editor against mockup screen 02. The viewport and the file
@@ -32,9 +33,9 @@ async function fillQuestion(page: Page): Promise<void> {
   const price = page.getByTestId('question-price');
   await price.fill('300');
   await price.press('Tab');
-  await expect(page.getByTestId('question-editor')).toContainText('300');
+  await expect(price).toHaveValue('300');
 
-  await page.getByTestId('question-type').selectOption('secret');
+  await selectInline(page, 'question-type', 'secret');
 
   await page.getByTestId('add-content-text').click();
   const text = page.locator('[data-testid^="content-text-"]').last();
@@ -86,7 +87,7 @@ test('question with select answers', async ({ page }) => {
   await openEditor(page);
   await fillQuestion(page);
 
-  await page.getByTestId('answer-type').selectOption('select');
+  await selectInline(page, 'answer-type', 'select');
   await page.getByTestId('add-answer-option').click();
   await page.getByTestId('answer-option-0').fill('Прага');
   await page.getByTestId('answer-option-0').press('Tab');
@@ -104,7 +105,7 @@ test('question with a validation error', async ({ page }) => {
   await openEditor(page);
   await fillQuestion(page);
 
-  await page.getByTestId('answer-type').selectOption('select');
+  await selectInline(page, 'answer-type', 'select');
   await page.getByTestId('add-answer-option').click();
   await page.getByTestId('answer-option-0').fill('Единственный вариант');
   await page.getByTestId('answer-option-0').press('Tab');

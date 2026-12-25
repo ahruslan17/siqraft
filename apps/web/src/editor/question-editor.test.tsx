@@ -60,6 +60,15 @@ async function commitPrice(user: ReturnType<typeof userEvent.setup>, value: stri
   await user.tab();
 }
 
+async function selectInline(
+  user: ReturnType<typeof userEvent.setup>,
+  testId: string,
+  value: string,
+): Promise<void> {
+  await user.click(screen.getByTestId(testId));
+  await user.click(await screen.findByTestId(`${testId}-option-${value}`));
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -79,7 +88,7 @@ describe('QuestionEditor', () => {
       expect(questionOf(store).price).toBe(500);
     });
 
-    await user.selectOptions(screen.getByTestId('question-type'), 'secret');
+    await selectInline(user, 'question-type', 'secret');
     await waitFor(() => {
       expect(questionOf(store).type).toBe('secret');
     });
@@ -332,6 +341,27 @@ describe('QuestionEditor', () => {
     expect(screen.queryByTestId('answer-content-apply-error')).toBeNull();
   });
 
+  it('commits the price on Enter and cancels the draft on Escape', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup();
+    const price = screen.getByTestId<HTMLInputElement>('question-price');
+
+    await user.clear(price);
+    await user.type(price, '750{Enter}');
+    await waitFor(() => {
+      expect(questionOf(store).price).toBe(750);
+    });
+    expect(price.value).toBe('750');
+
+    await user.clear(price);
+    await user.type(price, '999');
+    await user.keyboard('{Escape}');
+    expect(price.value).toBe('750');
+    await user.tab();
+    expect(questionOf(store).price).toBe(750);
+    expect(store.getState().error).toBeNull();
+  });
+
   it('undoes a price change with one step', async () => {
     const user = userEvent.setup();
     const { store } = await setup();
@@ -377,7 +407,7 @@ describe('QuestionEditor', () => {
     const user = userEvent.setup();
     const { store } = await setup();
 
-    await user.selectOptions(screen.getByTestId('answer-type'), 'select');
+    await selectInline(user, 'answer-type', 'select');
     await waitFor(() => {
       expect(screen.getByTestId('add-answer-option')).toBeTruthy();
     });

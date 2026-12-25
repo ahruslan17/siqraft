@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
 import { clickHeaderItem, openHeaderMenu } from './test-utils/header.js';
+import { selectInline } from './test-utils/inline-select.js';
 
 /**
  * D06: undo/redo through hotkeys and the history panel against mockup screen
@@ -165,17 +166,17 @@ async function openHistoryWithEdits(page: Page): Promise<void> {
   await selectQuestion(page, 'Какой пражский замок');
 
   await commitPrice(page, 400);
-  await page.getByTestId('question-type').selectOption('secret');
-  await expect(page.getByTestId('question-type')).toHaveValue('secret');
+  await selectInline(page, 'question-type', 'secret');
+  await expect(page.getByTestId('question-type')).toHaveText('Секрет');
   await commitComment(page, 'Вопрос для вечерней игры.');
   await blur(page);
 
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect(page.getByTestId('question-price')).toHaveValue('400');
-  await expect(page.getByTestId('question-type')).toHaveValue('');
+  await expect(page.getByTestId('question-type')).toHaveText('Обычный');
   await page.keyboard.press('Control+Shift+z');
-  await expect(page.getByTestId('question-type')).toHaveValue('secret');
+  await expect(page.getByTestId('question-type')).toHaveText('Секрет');
 
   await seedAgentTurn(page, 4);
   await page.getByRole('button', { name: 'Свернуть' }).click();

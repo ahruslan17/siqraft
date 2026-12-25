@@ -150,7 +150,14 @@ export function CommitField({
   };
 
   const keyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      clearTimer();
+      setDraft(committed.current);
+      latest.current = committed.current;
+      return;
+    }
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey || !multiline)) {
       event.preventDefault();
       commit(draft);
     }
