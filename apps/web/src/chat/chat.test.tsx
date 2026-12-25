@@ -1177,7 +1177,7 @@ describe('ChatPanel', () => {
 
     await user.click(await screen.findByTestId('chat-history'));
 
-    const rows = await screen.findAllByRole('option');
+    const rows = await screen.findAllByRole('menuitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain('Собери вопросы про Прагу');
     expect(rows[1]?.textContent).toContain('Без названия');
@@ -1186,15 +1186,18 @@ describe('ChatPanel', () => {
     store.dispose();
   });
 
-  it('says there are no past sessions when the list is empty', async () => {
+  it('shows one disabled empty item when there are no past sessions', async () => {
     const user = userEvent.setup();
     const backend = new FakeChatBackend();
     const store = renderPanel(backend);
 
     await user.click(await screen.findByTestId('chat-history'));
 
-    expect(await screen.findByText('Прошлых сессий нет')).toBeTruthy();
-    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    const rows = await screen.findAllByRole('menuitem');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toBe('Пока пусто');
+    expect(rows[0]?.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByTestId(/^chat-session-/u)).toBeNull();
 
     store.dispose();
   });

@@ -19,6 +19,7 @@ import type { SelectedNode } from '../store/nodes.js';
 import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
+import { Menu, type MenuEntry } from './Menu.js';
 import { Markdown } from '../chat/markdown.js';
 import {
   MAX_ATTACHMENTS,
@@ -766,8 +767,7 @@ export function ChatPanel({
   /** X25: hosted model may not understand images; the turn waits for an answer. */
   const [imageWarning, setImageWarning] = useState(false);
   const confirmedImageModels = useRef<Set<string>>(new Set());
-  /** X40: outside clicks close the history menu. */
-  const historyPicker = useRef<HTMLDivElement>(null);
+  const historyButton = useRef<HTMLButtonElement>(null);
   const [attachmentIo] = useState(browserAttachmentIo);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1119,12 +1119,6 @@ export function ChatPanel({
         void store.denyPermission();
         return;
       }
-      // X40: the history menu is dismissed before anything else reacts.
-      if (historyMenu) {
-        event.preventDefault();
-        setHistoryMenu(false);
-        return;
-      }
       if (current.status === 'thinking') {
         event.preventDefault();
         void store.cancel();
@@ -1134,24 +1128,7 @@ export function ChatPanel({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, store, historyMenu]);
-
-  // X40: a click outside the history picker closes its menu.
-  useEffect(() => {
-    if (!open || !historyMenu) {
-      return;
-    }
-    const onMouseDown = (event: MouseEvent): void => {
-      if (historyPicker.current?.contains(event.target as Node | null) === true) {
-        return;
-      }
-      setHistoryMenu(false);
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-    };
-  }, [open, historyMenu]);
+  }, [open, store]);
 
   if (!open) {
     return (
@@ -1190,73 +1167,92 @@ export function ChatPanel({
       ? (state.selectedModel ?? undefined)
       : `${selectedModel.group.name} · ${selectedModel.model.id}`;
 
+  const historyEntries: MenuEntry[] =
+    state.sessionsLoading || !state.sessionsLoaded
+      ? [{ id: 'loading', label: t('chatLoading'), disabled: true, onSelect: () => {} }]
+      : state.sessions.length === 0
+        ? [
+            {
+              id: 'empty',
+              label: t('chatSessionsEmpty'),
+              disabled: true,
+              onSelect: () => {},
+            },
+          ]
+        : state.sessions.map((session) => ({
+            id: session.sessionId,
+            label: session.title === '' ? t('chatSessionUntitled') : session.title,
+            meta: sessionTime(session.updatedAt, lang),
+            disabled: state.status === 'thinking' || state.status === 'starting',
+            testId: `chat-session-${session.sessionId}`,
+            onSelect: () => {
+              void store.loadSession(session.sessionId, docId);
+            },
+          }));
+
   return (
     <aside className={`${ui.pane} ${styles.chat}`}>
       <div className={styles.head}>
-        <div className={styles.grow}>
-          <div className={styles.agent}>
-            <Icon name="sparkle" size={15} />
-            <span className={styles.agentTitle}>{t('agent')}</span>
-            <div className={styles.modelPicker}>
-              <button
-                type="button"
-                className={styles.agentSelect}
-                disabled={state.unavailable || !state.hasModel}
-                onClick={() => setModelMenu((value) => !value)}
-                aria-label={t('chatModel')}
-                aria-haspopup="listbox"
-                aria-expanded={modelMenu}
-                title={modelTitle}
-                data-testid="chat-model"
-              >
-                <span className={styles.modelName}>{currentModelName ?? t('chatModelNone')}</span>
-                <Icon name="chevron" size={12} />
-              </button>
-              {modelMenu && state.hasModel ? (
-                <div className={styles.modelMenu} role="listbox" aria-label={t('chatModel')}>
-                  {modelGroups.length === 0 ? (
-                    <div className={styles.modelEmpty}>{t('chatModelNone')}</div>
-                  ) : (
-                    modelGroups.map((group) => (
-                      <div key={group.id} className={styles.modelGroup}>
-                        <div className={styles.modelGroupName}>{group.name}</div>
-                        {group.models.map((model) => (
-                          <button
-                            key={model.id}
-                            type="button"
-                            role="option"
-                            aria-selected={model.id === state.selectedModel}
-                            className={`${styles.modelOption} ${
-                              model.id === state.selectedModel ? styles.modelOptionActive : ''
-                            }`}
-                            onClick={() => {
-                              store.selectModel(model.id);
-                              setModelMenu(false);
-                            }}
-                          >
-                            {model.name}
-                          </button>
-                        ))}
-                      </div>
-                    ))
-                  )}
-                </div>
-              ) : null}
-            </div>
+        <div className={styles.agent}>
+          <span className={styles.agentTitle}>{t('agent')}</span>
+          {state.sessionId === null ? null : (
+            <span className={styles.statusDot} title={t('chatConnected')} />
+          )}
+          <div className={styles.modelPicker}>
+            <button
+              type="button"
+              className={`${styles.agentSelect} ${state.hasModel ? '' : styles.agentSelectEmpty}`}
+              disabled={state.unavailable || !state.hasModel}
+              onClick={() => setModelMenu((value) => !value)}
+              aria-label={t('chatModel')}
+              aria-haspopup="listbox"
+              aria-expanded={modelMenu}
+              title={modelTitle}
+              data-testid="chat-model"
+            >
+              <span className={styles.modelName}>
+                {state.hasModel ? (currentModelName ?? t('chatModelNone')) : t('chatModelNone')}
+              </span>
+            </button>
+            {modelMenu && state.hasModel ? (
+              <div className={styles.modelMenu} role="listbox" aria-label={t('chatModel')}>
+                {modelGroups.length === 0 ? (
+                  <div className={styles.modelEmpty}>{t('chatModelNone')}</div>
+                ) : (
+                  modelGroups.map((group) => (
+                    <div key={group.id} className={styles.modelGroup}>
+                      <div className={styles.modelGroupName}>{group.name}</div>
+                      {group.models.map((model) => (
+                        <button
+                          key={model.id}
+                          type="button"
+                          role="option"
+                          aria-selected={model.id === state.selectedModel}
+                          className={`${styles.modelOption} ${
+                            model.id === state.selectedModel ? styles.modelOptionActive : ''
+                          }`}
+                          onClick={() => {
+                            store.selectModel(model.id);
+                            setModelMenu(false);
+                          }}
+                        >
+                          {model.name}
+                        </button>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
 
-        {state.sessionId === null ? null : (
-          <span className={styles.connected} title={t('chatConnected')}>
-            <span className={styles.connectedDot} />
-          </span>
-        )}
-
         {state.unavailable ? null : (
-          <div className={styles.historyPicker} ref={historyPicker}>
+          <>
             <button
+              ref={historyButton}
               type="button"
-              className={ui.iconBtn}
+              className={`${ui.iconBtn} ${styles.headBtn}`}
               onClick={() => {
                 const next = !historyMenu;
                 setHistoryMenu(next);
@@ -1267,54 +1263,26 @@ export function ChatPanel({
               disabled={docId === null}
               title={t('chatHistory')}
               aria-label={t('chatHistory')}
-              aria-haspopup="listbox"
+              aria-haspopup="menu"
               aria-expanded={historyMenu}
               data-testid="chat-history"
             >
               <Icon name="clock" size={15} />
             </button>
-            {historyMenu ? (
-              <div className={styles.historyMenu} role="listbox" aria-label={t('chatHistory')}>
-                {state.sessionsLoading ? (
-                  <div className={styles.historyEmpty}>{t('chatLoading')}</div>
-                ) : !state.sessionsLoaded ? null : state.sessions.length === 0 ? (
-                  <div className={styles.historyEmpty}>{t('chatSessionsEmpty')}</div>
-                ) : (
-                  state.sessions.map((session) => {
-                    const current = session.sessionId === state.sessionId;
-                    return (
-                      <button
-                        key={session.sessionId}
-                        type="button"
-                        role="option"
-                        aria-selected={current}
-                        className={styles.historyOption}
-                        disabled={state.status === 'thinking' || state.status === 'starting'}
-                        onClick={() => {
-                          // X40: the picked session closes the menu even when
-                          // the store ignores the click (current session).
-                          setHistoryMenu(false);
-                          void store.loadSession(session.sessionId, docId);
-                        }}
-                        data-testid={`chat-session-${session.sessionId}`}
-                      >
-                        <span className={styles.historyTitle}>
-                          {session.title === '' ? t('chatSessionUntitled') : session.title}
-                        </span>
-                        <span className={styles.historyTime}>
-                          {sessionTime(session.updatedAt, lang)}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            ) : null}
-          </div>
+            <Menu
+              open={historyMenu}
+              anchorRef={historyButton}
+              items={historyEntries}
+              onClose={() => setHistoryMenu(false)}
+              ariaLabel={t('chatHistory')}
+              testId="chat-history-menu"
+              className={styles.historyMenu}
+            />
+          </>
         )}
         <button
           type="button"
-          className={ui.iconBtn}
+          className={`${ui.iconBtn} ${styles.headBtn}`}
           onClick={() => void store.newChat(docId)}
           disabled={!canStart || state.status === 'starting' || state.status === 'thinking'}
           title={t('chatNew')}
@@ -1322,19 +1290,20 @@ export function ChatPanel({
         >
           <Icon name="plus" size={15} />
         </button>
+        {state.status === 'thinking' ? (
+          <button
+            type="button"
+            className={`${ui.iconBtn} ${styles.headBtn}`}
+            onClick={() => void store.cancel()}
+            title={t('chatCancel')}
+            aria-label={t('chatCancel')}
+          >
+            <Icon name="stop" size={14} />
+          </button>
+        ) : null}
         <button
           type="button"
-          className={`${ui.iconBtn} ${styles.stop}`}
-          onClick={() => void store.cancel()}
-          disabled={state.status !== 'thinking'}
-          title={t('chatCancel')}
-          aria-label={t('chatCancel')}
-        >
-          <Icon name="stop" size={14} />
-        </button>
-        <button
-          type="button"
-          className={ui.iconBtn}
+          className={`${ui.iconBtn} ${styles.headBtn}`}
           onClick={onToggle}
           title={t('collapse')}
           aria-label={t('collapse')}
