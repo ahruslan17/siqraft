@@ -21,6 +21,10 @@ export interface FakeAgentServer {
 export interface FakeAgentServerOptions {
   /** Writes a custom model profile; `false` leaves the chat without a model. */
   readonly model?: boolean;
+  /** Models written into the custom profile; defaults to `['fake-model']`. */
+  readonly models?: readonly string[];
+  /** Seeds the OpenCode key in the server's in-memory secret store. */
+  readonly opencodeKey?: string;
   /** Set to `false` to boot with no package, like a fresh remote workspace. */
   readonly package?: boolean;
 }
@@ -39,14 +43,15 @@ export async function startFakeAgentServer(
   const agentsDir = join(dataDir, 'siqraft');
   await mkdir(join(agentsDir, 'agent'), { recursive: true });
   if (options.model !== false) {
+    const models = options.models === undefined ? ['fake-model'] : [...options.models];
     await writeFile(
       join(agentsDir, 'agent', 'settings.json'),
       `${JSON.stringify(
         {
           custom: {
             baseURL: 'http://127.0.0.1:9/v1',
-            models: ['fake-model'],
-            selectedModel: 'fake-model',
+            models,
+            selectedModel: models[0],
           },
           websearch: { enabled: true },
         },
@@ -84,6 +89,11 @@ export async function startFakeAgentServer(
     delete env['SIQRAFT_PROVIDER_KEY'];
   } else {
     env['SIQRAFT_PROVIDER_KEY'] = 'test-provider-key';
+  }
+  if (options.opencodeKey === undefined) {
+    delete env['SIQRAFT_OPENCODE_API_KEY'];
+  } else {
+    env['SIQRAFT_OPENCODE_API_KEY'] = options.opencodeKey;
   }
   const serveArgs =
     options.package === false
