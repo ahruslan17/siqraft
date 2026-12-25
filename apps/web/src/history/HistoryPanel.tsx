@@ -22,6 +22,7 @@ export interface HistoryPanelProps {
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
   readonly onRevertGroup: (group: string) => Promise<boolean>;
+  readonly onClose?: () => void;
 }
 
 interface FilterOption {
@@ -40,10 +41,6 @@ function firstNodeId(pkg: PackageJson, group: HistoryGroup): string | null {
     }
   }
   return null;
-}
-
-function authorLabel(author: string, user: string): string {
-  return author === 'user' ? user : author === 'cli' ? 'CLI' : agentName(author);
 }
 
 type Translate = ReturnType<typeof useT>['t'];
@@ -65,6 +62,7 @@ export function HistoryPanel({
   selectedId,
   onSelect,
   onRevertGroup,
+  onClose,
 }: HistoryPanelProps) {
   const { t, lang } = useT();
   const [filter, setFilter] = useState('all');
@@ -116,139 +114,151 @@ export function HistoryPanel({
     }
   };
 
-  const date = new Date().toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US');
-
   return (
     <section className={`${ui.pane} ${styles.pane}`} data-testid="history-panel">
-      <div className={ui.paneHead}>
-        <div className={styles.heading}>
-          <Icon name="clock" size={15} />
-          <span className={styles.title}>{t('historyTitle')}</span>
-          <span className={styles.date}>{date}</span>
-        </div>
-        <div className={ui.seg} role="group" aria-label={t('historyFilter')}>
-          {filters.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              className={filter === option.key ? ui.isActive : ''}
-              aria-pressed={filter === option.key}
-              onClick={() => setFilter(option.key)}
-            >
-              {option.label}
-            </button>
-          ))}
+      <div className={styles.head}>
+        <div className={styles.headInner}>
+          <div className={styles.headText}>
+            <h1 className={styles.title}>{t('historyTitle')}</h1>
+            <div className={styles.sub}>{t('historyChanges', { count: history.length })}</div>
+          </div>
+          {onClose === undefined ? null : (
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={ui.iconBtn}
+                onClick={onClose}
+                title={t('historyClose')}
+                aria-label={t('historyClose')}
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       <div className={styles.body}>
-        {visible.length === 0 ? (
-          <p className={styles.empty}>{t('historyEmpty')}</p>
-        ) : (
-          <div className={styles.list} role="list">
-            {visible.map((group) => {
-              const selectable = firstNodeId(pkg, group);
-              const isSelected =
-                selectable !== null &&
-                (selectable === selectedId ||
-                  group.entries.some((entry) =>
-                    entry.changed.some((ref) => refNodeId(pkg, ref) === selectedId),
-                  ));
-              const isAgent = group.kind === 'agent';
-              const first = group.entries[0];
-              const title =
-                first === undefined
-                  ? ''
-                  : isAgent && group.label !== undefined
-                    ? t('historyAgentTurnLabel', { label: group.label })
-                    : group.entries.length > 1
-                      ? isAgent
-                        ? t('historyAgentTurn')
-                        : t('historyGroup', { count: group.entries.length })
-                      : entryTitle(t, first);
-              const labels = first === undefined ? [] : changedLabels(pkg, first);
-              const summary = first === undefined ? null : changeSummary(first);
-              const nodeLine = group.entries.length === 1 ? labels.join(', ') : '';
-              const detail =
-                group.entries.length > 1
-                  ? t('historyChanges', { count: group.entries.length })
-                  : (summary ?? t('historyChanges', { count: 1 }));
-              const isReverted = reverted.has(group.id);
-              const select = (): void => {
-                if (selectable !== null) {
-                  onSelect(selectable);
-                }
-              };
-              return (
-                <article
-                  key={group.id}
-                  className={`${styles.row} ${isAgent ? styles.rowAgent : ''} ${
-                    isSelected ? styles.rowSelected : ''
-                  }`}
-                  role="listitem"
-                  data-testid={`history-group-${group.id}`}
+        <div className={styles.column}>
+          <div className={styles.filters}>
+            <div className={ui.seg} role="group" aria-label={t('historyFilter')}>
+              {filters.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  className={filter === option.key ? ui.isActive : ''}
+                  aria-pressed={filter === option.key}
+                  onClick={() => setFilter(option.key)}
                 >
-                  <span className={styles.time}>{timeOf(group.lastSeq)}</span>
-                  <div
-                    className={styles.main}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={title}
-                    onClick={select}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        select();
-                      }
-                    }}
-                  >
-                    <span className={`${styles.who} ${styles[group.kind]}`}>
-                      {authorLabel(group.author, t('historyUser'))}
-                    </span>
-                    <span className={styles.text}>
-                      <span className={styles.entryTitle}>{title}</span>
-                      {group.entries.length > 1 ? (
-                        <ul className={styles.ops}>
-                          {group.entries.map((entry) => (
-                            <li key={entry.seq}>
-                              <span className={styles.dot}>·</span>
-                              <span>{entryLine(t, pkg, entry)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <>
-                          {nodeLine === '' ? null : <span className={styles.sub}>{nodeLine}</span>}
-                          <span className={styles.sub}>{detail}</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className={`${ui.btnSmall} ${ui.btnGhost}`}
-                    disabled={isReverted || pending === group.id}
-                    onClick={() => void revert(group)}
-                    data-testid={`history-revert-${group.id}`}
-                  >
-                    <Icon name="undo" size={12} />
-                    {isReverted
-                      ? t('historyReverted')
-                      : isAgent
-                        ? t('historyRevertTurn')
-                        : t('historyRevert')}
-                  </button>
-                </article>
-              );
-            })}
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
-      </div>
 
-      <div className={styles.footer}>
-        <div className={ui.hint}>
-          <Icon name="info" size={14} />
-          <span>{t('historyHint')}</span>
+          {visible.length === 0 ? (
+            <p className={styles.empty}>{t('historyEmpty')}</p>
+          ) : (
+            <div className={styles.list} role="list">
+              {visible.map((group) => {
+                const selectable = firstNodeId(pkg, group);
+                const isSelected =
+                  selectable !== null &&
+                  (selectable === selectedId ||
+                    group.entries.some((entry) =>
+                      entry.changed.some((ref) => refNodeId(pkg, ref) === selectedId),
+                    ));
+                const isAgent = group.kind === 'agent';
+                const first = group.entries[0];
+                const title =
+                  first === undefined
+                    ? ''
+                    : isAgent && group.label !== undefined
+                      ? t('historyAgentTurnLabel', { label: group.label })
+                      : group.entries.length > 1
+                        ? isAgent
+                          ? t('historyAgentTurn')
+                          : t('historyGroup', { count: group.entries.length })
+                        : entryTitle(t, first);
+                const labels = first === undefined ? [] : changedLabels(pkg, first);
+                const summary = first === undefined ? null : changeSummary(first);
+                const nodeLine = group.entries.length === 1 ? labels.join(', ') : '';
+                const detail =
+                  group.entries.length > 1
+                    ? t('historyChanges', { count: group.entries.length })
+                    : (summary ?? t('historyChanges', { count: 1 }));
+                const isReverted = reverted.has(group.id);
+                const select = (): void => {
+                  if (selectable !== null) {
+                    onSelect(selectable);
+                  }
+                };
+                return (
+                  <article
+                    key={group.id}
+                    className={styles.group}
+                    role="listitem"
+                    data-testid={`history-group-${group.id}`}
+                  >
+                    <div className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}>
+                      <div
+                        className={styles.main}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={title}
+                        onClick={select}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            select();
+                          }
+                        }}
+                      >
+                        {isAgent ? (
+                          <span className={styles.agentMark} title={agentName(group.author)}>
+                            <Icon name="sparkle" size={14} />
+                          </span>
+                        ) : null}
+                        <span className={styles.entryTitle}>{title}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className={`${ui.btnGhost} ${styles.revert}`}
+                        disabled={isReverted || pending === group.id}
+                        onClick={() => void revert(group)}
+                        data-testid={`history-revert-${group.id}`}
+                      >
+                        <Icon name="undo" size={12} />
+                        {isReverted
+                          ? t('historyReverted')
+                          : isAgent
+                            ? t('historyRevertTurn')
+                            : t('historyRevert')}
+                      </button>
+                      <span className={styles.time}>{timeOf(group.lastSeq)}</span>
+                    </div>
+
+                    {group.entries.length > 1 ? (
+                      <ul className={styles.details}>
+                        {group.entries.map((entry) => (
+                          <li key={entry.seq}>{entryLine(t, pkg, entry)}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className={styles.details}>
+                        {nodeLine === '' ? null : (
+                          <div className={styles.detailLine}>{nodeLine}</div>
+                        )}
+                        <div className={styles.detailLine}>{detail}</div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          <p className={styles.hint}>{t('historyHint')}</p>
         </div>
       </div>
     </section>

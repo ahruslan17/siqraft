@@ -219,7 +219,7 @@ describe('HistoryPanel', () => {
     );
 
     expect(screen.getAllByText('test').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Пользователь').length).toBeGreaterThan(0);
+    expect(screen.getByTitle('test')).toBeTruthy();
     expect(screen.getByText('Все авторы')).toBeTruthy();
     expect(screen.getAllByText(/Переименован раунд/u).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Раунд/u).length).toBeGreaterThan(0);
