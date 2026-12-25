@@ -143,11 +143,7 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
               <button type="button" className={ui.btnGhost} autoFocus onClick={flow.closeDialog}>
                 {t('cancel')}
               </button>
-              <button
-                type="button"
-                className={ui.btnDanger}
-                onClick={flow.confirmOverwrite}
-              >
+              <button type="button" className={ui.btnDanger} onClick={flow.confirmOverwrite}>
                 {t('changedOnDiskConfirm')}
               </button>
             </div>

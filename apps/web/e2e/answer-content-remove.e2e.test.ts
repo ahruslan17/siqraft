@@ -109,7 +109,6 @@ async function startServer(): Promise<Server> {
   };
 }
 
-
 /** Block controls are quiet until hover/focus-within (RD07). */
 async function clickBlockButton(page: Page, testId: string): Promise<void> {
   const button = page.getByTestId(testId);

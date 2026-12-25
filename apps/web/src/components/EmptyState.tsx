@@ -49,9 +49,7 @@ export function EmptyState({ canOpenFile, recents, onNew, onOpenFile }: EmptySta
           )}
         </div>
 
-        <div className={styles.hint}>
-          {canOpenFile ? t('emptyHint') : t('openRemoteHint')}
-        </div>
+        <div className={styles.hint}>{canOpenFile ? t('emptyHint') : t('openRemoteHint')}</div>
       </div>
     </div>
   );

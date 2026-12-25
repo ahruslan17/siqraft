@@ -30,9 +30,9 @@ async function selectQuestion(page: Page, text: string, price: number): Promise<
   await expect(page.getByTestId('question-price')).toHaveValue(String(price));
 }
 
-async function screenshot(page: Page, name: string): Promise<void> {
+async function screenshot(page: Page, name: string, ticket = 'RD05'): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await writeShot(page, artifactDir('RD05'), name);
+  await writeShot(page, artifactDir(ticket), name);
 }
 
 test('RD05 main screen, light and dark', async ({ page }) => {
@@ -70,4 +70,12 @@ test('RD05 expanded search with query, light', async ({ page }) => {
   await expect(page.locator('mark').first()).toBeVisible();
   await expect(page.getByTestId('tree-panel')).toContainText('Совпадений:');
   await writeShot(page, artifactDir('RD05'), 'search-light.png');
+});
+
+test('RDP1 tree on multi-round fixture, light', async ({ page }) => {
+  await prepare(page, 'light');
+  await page.goto('/');
+  await openDemoPackage(page);
+  await selectQuestion(page, 'Какой пражский замок', 500);
+  await screenshot(page, 'tree-light.png', 'RDP1');
 });
