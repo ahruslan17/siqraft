@@ -33,14 +33,14 @@ async function selectQuestion(page: Page, text: string, price: number): Promise<
 
 async function scrollEditorToBottom(page: Page): Promise<void> {
   await page.getByTestId('question-editor').evaluate((editor) => {
-    const body = editor.children[1];
-    if (body instanceof HTMLElement) {
-      body.scrollTop = body.scrollHeight;
+    if (editor instanceof HTMLElement) {
+      editor.scrollTop = editor.scrollHeight;
     }
   });
 }
 
 async function screenshot(page: Page, name: string): Promise<void> {
+  await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await writeShot(page, artifactDir('RD08'), name);
 }

@@ -280,7 +280,7 @@ export function QuestionEditor({
               placeholder={t('commentPlaceholder')}
               multiline
               autoGrow
-              rows={2}
+              rows={1}
               onCommit={(value) => setInfo('comments', value)}
               inputClassName={`${ui.field} ${styles.infoTextarea}`}
               id="question-comment"
@@ -300,7 +300,7 @@ export function QuestionEditor({
               placeholder={t('showmanCommentPlaceholder')}
               multiline
               autoGrow
-              rows={2}
+              rows={1}
               onCommit={(value) => setInfo('showmanComments', value)}
               inputClassName={`${ui.field} ${styles.infoTextarea}`}
               id="question-showman-comment"
@@ -315,7 +315,7 @@ export function QuestionEditor({
               value={question.info.sources.join(', ')}
               placeholder={t('sourcesPlaceholder')}
               onCommit={(value) => setInfo('sources', value)}
-              inputClassName={ui.field}
+              inputClassName={`${ui.field} ${styles.infoInput}`}
               id="question-sources"
               testId="question-sources"
               ariaLabel={t('sources')}
@@ -327,7 +327,7 @@ export function QuestionEditor({
               value={question.info.authors.join(', ')}
               placeholder={t('authorsPlaceholder')}
               onCommit={(value) => setInfo('authors', value)}
-              inputClassName={ui.field}
+              inputClassName={`${ui.field} ${styles.infoInput}`}
               id="question-authors"
               testId="question-authors"
               ariaLabel={t('authors')}
