@@ -8,6 +8,7 @@
 .sectionLabel {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+  font-weight: 500;
   color: var(--text-dim);
 }
 

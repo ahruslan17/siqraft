@@ -29,22 +29,9 @@ export function AnswerOptions({ values, onCommit }: AnswerOptionsProps) {
   };
 
   return (
-    <div className={ui.card}>
-      <div className={ui.cardHead}>
-        {t('answerOptions')}
-        <span className={styles.cardActions}>
-          <button
-            type="button"
-            className={ui.btnSmall}
-            onClick={() => setDraft((current) => [...current, ''])}
-            data-testid="add-answer-option"
-          >
-            <Icon name="plus" size={12} />
-            {t('add')}
-          </button>
-        </span>
-      </div>
-      <div className={ui.cardBody}>
+    <section className={styles.answerSection}>
+      <div className={styles.sectionLabel}>{t('answerOptions')}</div>
+      {draft.length > 0 ? (
         <div className={styles.answers}>
           {draft.map((value, index) => (
             <div key={`option-${index}`} className={styles.option}>
@@ -72,7 +59,7 @@ export function AnswerOptions({ values, onCommit }: AnswerOptionsProps) {
               />
               <button
                 type="button"
-                className={ui.iconBtn}
+                className={`${ui.iconBtn} ${styles.rowAction}`}
                 title={t('remove')}
                 aria-label={t('remove')}
                 data-testid={`remove-answer-option-${index}`}
@@ -83,8 +70,16 @@ export function AnswerOptions({ values, onCommit }: AnswerOptionsProps) {
             </div>
           ))}
         </div>
-        <div className={styles.optionHint}>{t('answerOptionsHint')}</div>
-      </div>
-    </div>
+      ) : null}
+      <button
+        type="button"
+        className={styles.addText}
+        onClick={() => setDraft((current) => [...current, ''])}
+        data-testid="add-answer-option"
+      >
+        + {t('add')}
+      </button>
+      <div className={styles.optionHint}>{t('answerOptionsHint')}</div>
+    </section>
   );
 }
