@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderItem, openHeaderMenu } from './test-utils/header.js';
+import { selectInline } from './test-utils/inline-select.js';
 
 /**
  * D06: undo/redo through hotkeys and the history panel against mockup screen
@@ -164,24 +166,24 @@ async function openHistoryWithEdits(page: Page): Promise<void> {
   await selectQuestion(page, 'Какой пражский замок');
 
   await commitPrice(page, 400);
-  await page.getByTestId('question-type').selectOption('secret');
-  await expect(page.getByTestId('question-type')).toHaveValue('secret');
+  await selectInline(page, 'question-type', 'secret');
+  await expect(page.getByTestId('question-type')).toHaveText('Секрет');
   await commitComment(page, 'Вопрос для вечерней игры.');
   await blur(page);
 
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect(page.getByTestId('question-price')).toHaveValue('400');
-  await expect(page.getByTestId('question-type')).toHaveValue('');
+  await expect(page.getByTestId('question-type')).toHaveText('Обычный');
   await page.keyboard.press('Control+Shift+z');
-  await expect(page.getByTestId('question-type')).toHaveValue('secret');
+  await expect(page.getByTestId('question-type')).toHaveText('Секрет');
 
   await seedAgentTurn(page, 4);
   await page.getByRole('button', { name: 'Свернуть' }).click();
   await expect(page.getByRole('button', { name: 'Развернуть' })).toBeVisible();
-  await page.getByTestId('history-button').click();
+  await clickHeaderItem(page, 'history-button');
   await expect(page.getByTestId('history-panel')).toBeVisible();
-  await expect(page.getByTestId(/history-group-/u).first()).toContainText('Claude Code');
+  await expect(page.getByTestId(/history-group-/u).first()).toContainText('Ход агента «demo turn»');
 }
 
 test('undo and redo with hotkeys and the history panel, light theme', async ({ page }) => {
@@ -204,17 +206,20 @@ test('undo button follows the journal and history selection', async ({ page }) =
   await openDemoPackage(page);
   await selectQuestion(page, 'На какой реке стоит Прага?');
 
-  const undo = page.getByTestId('undo-button');
-  await expect(undo).toBeDisabled();
+  await openHeaderMenu(page);
+  await expect(page.getByTestId('undo-button')).toBeDisabled();
+  await page.keyboard.press('Escape');
   await commitPrice(page, 250);
   await commitComment(page, 'Проверено.');
-  await expect(undo).toBeEnabled();
-
-  await undo.click();
-  await expect(page.getByTestId('redo-button')).toBeEnabled();
+  await openHeaderMenu(page);
+  await expect(page.getByTestId('undo-button')).toBeEnabled();
+  await page.getByTestId('undo-button').click();
   await expect(page.getByTestId('question-comment')).toHaveValue('');
+  await openHeaderMenu(page);
+  await expect(page.getByTestId('redo-button')).toBeEnabled();
+  await page.keyboard.press('Escape');
 
-  await page.getByTestId('history-button').click();
+  await clickHeaderItem(page, 'history-button');
   const firstGroup = page.getByTestId(/history-group-/u).first();
   await expect(firstGroup).toBeVisible();
   await firstGroup.getByRole('button').first().click();

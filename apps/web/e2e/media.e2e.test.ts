@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderItem } from './test-utils/header.js';
 
 /**
  * D05: a question with an image and a sound, plus the media list against
@@ -54,7 +55,7 @@ test('question with an image and a sound', async ({ page }) => {
 test('media list, light theme', async ({ page }) => {
   await prepare(page, 'light');
   await openDemoPackage(page);
-  await page.getByTestId('show-media').click();
+  await clickHeaderItem(page, 'show-media');
   await expect(page.getByTestId('media-panel')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-prague.png')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-zamek.png')).toContainText('Не используется');
@@ -66,7 +67,7 @@ test('media list, light theme', async ({ page }) => {
 test('media list, dark theme', async ({ page }) => {
   await prepare(page, 'dark');
   await openDemoPackage(page);
-  await page.getByTestId('show-media').click();
+  await clickHeaderItem(page, 'show-media');
   await expect(page.getByTestId('media-panel')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-prague.png')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-orloj.jpg')).toContainText('Файл отсутствует');

@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from '../demo-package.js';
 import { artifactDir, ensureDir } from './artifacts.js';
+import { clickHeaderItem } from './header.js';
 
 /**
  * H04 acceptance shots: model connection settings and the grouped model
@@ -172,7 +173,7 @@ test('H04 model connection shots', async ({ page }) => {
   await shot(page, '01-chat-no-model.png');
 
   // 02: empty settings.
-  await page.getByTestId('settings-open').click();
+  await clickHeaderItem(page, 'settings-open');
   await expect(page.getByRole('dialog', { name: 'Подключение модели' })).toBeVisible();
   await expect(page.getByText('Подписка OpenCode')).toBeVisible();
   await shot(page, '02-settings-empty.png');
@@ -219,7 +220,7 @@ test('H04 model connection shots', async ({ page }) => {
   // 07: the settings screen in English.
   await prepare(page, 'light', 'en');
   await page.reload();
-  await page.getByTestId('settings-open').click();
+  await clickHeaderItem(page, 'settings-open');
   await expect(page.getByRole('dialog', { name: 'Model connection' })).toBeVisible();
   await expect(page.getByText('OpenCode subscription')).toBeVisible();
   await shot(page, '07-settings-en.png');

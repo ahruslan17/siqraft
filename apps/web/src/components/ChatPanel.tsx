@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -20,6 +19,7 @@ import type { SelectedNode } from '../store/nodes.js';
 import ui from '../styles/ui.module.css';
 import { buildIndex, type TreeRow } from '../tree/model.js';
 import { Icon } from './Icon.js';
+import { Menu, type MenuEntry } from './Menu.js';
 import { Markdown } from '../chat/markdown.js';
 import {
   MAX_ATTACHMENTS,
@@ -38,7 +38,7 @@ import {
 } from '../chat/chat-store.js';
 import { PermissionDialog } from '../chat/permission/PermissionDialog.js';
 import { useStickyScroll } from '../chat/scroll.js';
-import { QUICK_TASKS, quickTaskText } from '../chat/templates.js';
+import { QUICK_TASKS, quickTaskText, type QuickTaskId } from '../chat/templates.js';
 import type {
   ChatItem,
   ChatNodeRef,
@@ -173,16 +173,17 @@ function problemMessage(problem: AttachmentProblem): {
   }
 }
 
-function planIcon(status: PlanStatus): 'check' | 'clock' | 'x' | 'list' {
+function planIcon(status: PlanStatus): 'check' | 'x' | 'alertCircle' | null {
   switch (status) {
     case 'completed':
       return 'check';
-    case 'in_progress':
-      return 'clock';
     case 'cancelled':
       return 'x';
+    case 'failed':
+      return 'alertCircle';
+    case 'in_progress':
     case 'pending':
-      return 'list';
+      return null;
   }
 }
 
@@ -196,18 +197,6 @@ function toolStatusClass(status: ToolStatus): string {
       return styles.toolActive ?? '';
     case 'pending':
       return styles.toolPending ?? '';
-  }
-}
-
-function toolStatusIcon(status: ToolStatus): 'check' | 'alertCircle' | 'clock' {
-  switch (status) {
-    case 'completed':
-      return 'check';
-    case 'failed':
-      return 'alertCircle';
-    case 'in_progress':
-    case 'pending':
-      return 'clock';
   }
 }
 
@@ -497,25 +486,76 @@ function toolDetail(
   return null;
 }
 
+/** A tool input value as one quiet detail line, or `null` for nested data. */
+function detailValue(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value === '' ? null : value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts = value
+      .map(detailValue)
+      .filter((part): part is string => part !== null && part !== '');
+    return parts.length === 0 ? null : parts.join(', ');
+  }
+  const ref = nodeRefOf(value);
+  if (ref !== null) {
+    return ref.path ?? ref.id ?? null;
+  }
+  return null;
+}
+
+function toolInputLines(input: unknown): string[] {
+  const record = recordOf(input);
+  if (record === null) {
+    return [];
+  }
+  const lines: string[] = [];
+  for (const [key, value] of Object.entries(record)) {
+    const text = detailValue(value);
+    if (text !== null) {
+      lines.push(`${key}: ${text}`);
+    }
+  }
+  return lines;
+}
+
+function toolDetailLines(item: ToolChatItem): readonly string[] {
+  const output = recordOf(item.rawOutput);
+  const error = output === null ? null : textValue(output['error']);
+  if (error !== null) {
+    return [`error: ${error}`];
+  }
+  const content = contentTexts(item.rawContent)
+    .flatMap((text) => text.split(/\r?\n/u))
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== '');
+  return content.length === 0 ? toolInputLines(item.rawInput) : content;
+}
+
 function PlanCard({ item }: { readonly item: PlanChatItem }) {
-  const { t } = useT();
   return (
-    <div className={styles.plan}>
-      <div className={styles.planHead}>
-        <Icon name="list" size={12} />
-        {t('chatPlanTitle')}
-      </div>
-      <ol className={styles.planList}>
-        {item.entries.map((entry, index) => (
+    <ol className={styles.planList}>
+      {item.entries.map((entry, index) => {
+        const icon = planIcon(entry.status);
+        return (
           <li key={index} className={`${styles.planItem} ${styles[`plan_${entry.status}`] ?? ''}`}>
             <span className={styles.planStatus}>
-              <Icon name={planIcon(entry.status)} size={12} />
+              {entry.status === 'in_progress' ? (
+                <span className={styles.spinner} />
+              ) : entry.status === 'pending' ? (
+                <span className={styles.planDot} />
+              ) : icon === null ? null : (
+                <Icon name={icon} size={12} />
+              )}
             </span>
             <span>{entry.content}</span>
           </li>
-        ))}
-      </ol>
-    </div>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -527,11 +567,14 @@ interface ToolCardProps {
 
 function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
   const { t, lang } = useT();
+  const [expanded, setExpanded] = useState(false);
   const command = commandNameFromToolName(item.name);
   const toolLabelText = toolLabel(command, item, t, lang);
   const detail = toolDetail(item, index, t, lang);
   const detailRow =
     detail === null || detail.node === null ? undefined : findRow(index, detail.node);
+  const summary = command === 'apply' ? toolLabelText : null;
+  const detailLines = expanded ? toolDetailLines(item) : [];
   const statusLabel = t(
     item.status === 'completed'
       ? 'chatToolDone'
@@ -544,31 +587,56 @@ function ToolCard({ item, index, onSelectNode }: ToolCardProps) {
 
   return (
     <div className={`${styles.tool} ${toolStatusClass(item.status)}`} data-testid="chat-tool-card">
-      <span className={styles.toolIcon}>
-        <Icon name="layers" size={12} />
-      </span>
-      {toolLabelText === null ? (
-        <span className={styles.toolName}>{command}</span>
-      ) : (
-        <span className={styles.toolLabel}>{toolLabelText}</span>
-      )}
-      {detail === null ? null : detailRow === undefined ? (
-        <span className={styles.toolArg} title={detail.text}>
-          → {detail.text}
+      <button
+        type="button"
+        className={styles.toolRow}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className={styles.toolCommand}>{command}</span>
+        {detail === null ? null : (
+          <>
+            <span className={styles.toolSep} aria-hidden="true">
+              ·
+            </span>
+            <span className={styles.toolArg} title={detail.text}>
+              {detail.text}
+            </span>
+          </>
+        )}
+        <span className={styles.toolStatus} title={statusLabel}>
+          {item.status === 'in_progress' ? (
+            <span className={styles.spinner} />
+          ) : item.status === 'pending' ? (
+            <span className={styles.planDot} />
+          ) : (
+            <Icon name={item.status === 'failed' ? 'alertCircle' : 'check'} size={12} />
+          )}
         </span>
-      ) : (
-        <button
-          type="button"
-          className={styles.toolArgButton}
-          onClick={() => onSelectNode(detailRow.node.id)}
-          title={t('chatOpenNode')}
-        >
-          → {detail.text}
-        </button>
+      </button>
+      {summary === null ? null : <div className={styles.toolSummary}>{summary}</div>}
+      {!expanded ? null : (
+        <div className={styles.toolDetails} data-testid="chat-tool-details">
+          {toolLabelText === null || command === 'apply' ? null : <div>{toolLabelText}</div>}
+          {detail === null ? null : detailRow === undefined ? (
+            <div>{detail.text}</div>
+          ) : (
+            <button
+              type="button"
+              className={styles.toolNode}
+              onClick={() => onSelectNode(detailRow.node.id)}
+              title={t('chatOpenNode')}
+            >
+              → {detail.text}
+            </button>
+          )}
+          {detailLines.map((line, lineIndex) => (
+            <div key={lineIndex} className={styles.toolDetailText}>
+              {line}
+            </div>
+          ))}
+        </div>
       )}
-      <span className={styles.toolStatus} title={statusLabel}>
-        <Icon name={toolStatusIcon(item.status)} size={12} />
-      </span>
     </div>
   );
 }
@@ -578,11 +646,13 @@ function MessageItem({
   index,
   onSelectNode,
   agentName,
+  showAgentLabel,
 }: {
   readonly item: ChatItem;
   readonly index: ReturnType<typeof buildIndex>;
   readonly onSelectNode: (id: string) => void;
   readonly agentName: string;
+  readonly showAgentLabel: boolean;
 }) {
   const { t } = useT();
 
@@ -590,20 +660,37 @@ function MessageItem({
     case 'user':
       return (
         <div className={`${styles.msg} ${styles.userMsg}`}>
-          <div className={styles.who}>{t('chatYou')}</div>
           <div className={`${styles.bubble} ${styles.userBubble}`}>
-            {item.text === '' ? null : item.text}
+            {item.text === '' ? null : <div className={styles.userText}>{item.text}</div>}
+            {item.mentions.length === 0 ? null : (
+              <div className={styles.userChips} data-testid="chat-message-mentions">
+                {item.mentions.map((mention) => (
+                  <span
+                    key={mention.path}
+                    className={styles.messageChip}
+                    data-testid="chat-message-mention"
+                  >
+                    @{mention.label}
+                  </span>
+                ))}
+              </div>
+            )}
             {item.attachments.length === 0 ? null : (
               <div className={styles.historyAttachments} data-testid="chat-message-attachments">
                 {item.attachments.map((attachment) => (
-                  <img
+                  <span
                     key={attachment.id}
-                    className={styles.historyThumb}
-                    src={attachment.url}
-                    alt={attachment.name}
+                    className={`${styles.messageChip} ${styles.attachmentChip}`}
                     title={`${attachment.name} · ${formatAttachmentSize(attachment.size)}`}
-                    data-testid="chat-message-attachment"
-                  />
+                  >
+                    <img
+                      className={styles.historyThumb}
+                      src={attachment.url}
+                      alt={attachment.name}
+                      data-testid="chat-message-attachment"
+                    />
+                    <span className={styles.attachmentName}>{attachment.name}</span>
+                  </span>
                 ))}
               </div>
             )}
@@ -612,12 +699,14 @@ function MessageItem({
       );
     case 'agent':
       return (
-        <div className={styles.msg}>
-          <div className={styles.who}>
-            <Icon name="sparkle" size={12} />
-            {agentName}
-          </div>
-          <div className={styles.bubble}>
+        <div className={`${styles.msg} ${styles.agentMsg}`}>
+          {showAgentLabel ? (
+            <div className={styles.who}>
+              <Icon name="sparkle" size={12} />
+              {agentName}
+            </div>
+          ) : null}
+          <div className={styles.agentText}>
             <Markdown text={item.text} />
           </div>
         </div>
@@ -635,8 +724,10 @@ function MessageItem({
       return <ToolCard item={item} index={index} onSelectNode={onSelectNode} />;
     case 'notice':
       return (
-        <div className={styles.notice} role="status">
-          <Icon name="info" size={12} />
+        <div
+          className={`${styles.notice} ${item.tone === 'error' ? styles.noticeError : ''}`}
+          role="status"
+        >
           {t(item.text)}
         </div>
       );
@@ -658,6 +749,7 @@ export function ChatPanel({
   const state = useChatState(store);
   const { attach, showJump, jumpToBottom } = useStickyScroll();
   const [draft, setDraft] = useState('');
+  const [slashMenu, setSlashMenu] = useState(false);
   const [mentions, setMentions] = useState<readonly MentionView[]>([]);
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [activeMention, setActiveMention] = useState(0);
@@ -676,8 +768,9 @@ export function ChatPanel({
   /** X25: hosted model may not understand images; the turn waits for an answer. */
   const [imageWarning, setImageWarning] = useState(false);
   const confirmedImageModels = useRef<Set<string>>(new Set());
-  /** X40: outside clicks close the history menu. */
-  const historyPicker = useRef<HTMLDivElement>(null);
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [attachmentIo] = useState(browserAttachmentIo);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -882,6 +975,22 @@ export function ChatPanel({
     });
     return ends;
   }, [state.items]);
+  const turns = useMemo(() => {
+    const result: { items: { item: ChatItem; index: number }[]; group: string | null }[] = [];
+    state.items.forEach((item, index) => {
+      const current = result[result.length - 1];
+      if (current === undefined || item.kind === 'user') {
+        result.push({ items: [{ item, index }], group: null });
+      } else {
+        current.items.push({ item, index });
+      }
+    });
+    for (const turn of result) {
+      const last = turn.items[turn.items.length - 1];
+      turn.group = last === undefined ? null : (turnEnds.get(last.index) ?? null);
+    }
+    return result;
+  }, [state.items, turnEnds]);
 
   const revertTurn = async (group: string): Promise<void> => {
     if (reverting !== null || reverted.has(group)) {
@@ -899,6 +1008,19 @@ export function ChatPanel({
   useEffect(() => {
     void store.loadSettings();
   }, [store]);
+
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (textarea === null) {
+      return;
+    }
+    const line = 20;
+    const max = line * 8;
+    textarea.style.height = 'auto';
+    const next = Math.min(Math.max(textarea.scrollHeight, line), max);
+    textarea.style.height = `${String(next)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > max ? 'auto' : 'hidden';
+  }, [draft]);
 
   const chooseMention = (row: TreeRow): void => {
     const current = mention ?? mentionAt(draft, draft.length);
@@ -920,6 +1042,15 @@ export function ChatPanel({
   const removeMention = (path: string): void => {
     setMentions((existing) => existing.filter((candidate) => candidate.path !== path));
   };
+
+  const chooseQuickTask = useCallback(
+    (id: QuickTaskId): void => {
+      setSlashMenu(false);
+      setDraft(quickTaskText(id, lang, node));
+      void store.startIfNeeded(docId);
+    },
+    [docId, lang, node, store],
+  );
 
   const submit = useCallback(
     (sendAnyway = false): void => {
@@ -953,6 +1084,7 @@ export function ChatPanel({
         ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ path: m.path })) }),
       };
       setDraft('');
+      setSlashMenu(false);
       setMention(null);
       setMentions([]);
       setPending([]);
@@ -965,6 +1097,7 @@ export function ChatPanel({
           node === null && mentions.length === 0 ? undefined : context,
           docId,
           sentAttachments,
+          sentMentions,
         )
         .then((accepted) => {
           // X24: a rejected turn must not lose the images the user picked.
@@ -1012,12 +1145,6 @@ export function ChatPanel({
         void store.denyPermission();
         return;
       }
-      // X40: the history menu is dismissed before anything else reacts.
-      if (historyMenu) {
-        event.preventDefault();
-        setHistoryMenu(false);
-        return;
-      }
       if (current.status === 'thinking') {
         event.preventDefault();
         void store.cancel();
@@ -1027,42 +1154,10 @@ export function ChatPanel({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, store, historyMenu]);
-
-  // X40: a click outside the history picker closes its menu.
-  useEffect(() => {
-    if (!open || !historyMenu) {
-      return;
-    }
-    const onMouseDown = (event: MouseEvent): void => {
-      if (historyPicker.current?.contains(event.target as Node | null) === true) {
-        return;
-      }
-      setHistoryMenu(false);
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-    };
-  }, [open, historyMenu]);
+  }, [open, store]);
 
   if (!open) {
-    return (
-      <aside className={`${ui.pane} ${styles.chat} ${styles.chatCollapsed}`}>
-        <div className={styles.rail}>
-          <button
-            type="button"
-            className={ui.iconBtn}
-            onClick={onToggle}
-            title={t('expand')}
-            aria-label={t('expand')}
-          >
-            <Icon name="chat" size={15} />
-          </button>
-          <span className={styles.railLabel}>{t('chat')}</span>
-        </div>
-      </aside>
-    );
+    return null;
   }
 
   const modelGroups = state.models;
@@ -1082,74 +1177,102 @@ export function ChatPanel({
     selectedModel === null
       ? (state.selectedModel ?? undefined)
       : `${selectedModel.group.name} · ${selectedModel.model.id}`;
+  const modelName = state.hasModel ? currentModelName : undefined;
+  const modelText =
+    modelName ?? (state.sessionId === null ? t('chatModelNone') : t('chatModelConnected'));
+  const modelMuted = modelName === undefined && state.sessionId === null;
+
+  const quickEntries: MenuEntry[] = QUICK_TASKS.map((task) => ({
+    id: task.id,
+    label: t(task.labelKey),
+    disabled: composerDisabled,
+    onSelect: () => chooseQuickTask(task.id),
+  }));
+
+  const historyEntries: MenuEntry[] =
+    state.sessionsLoading || !state.sessionsLoaded
+      ? [{ id: 'loading', label: t('chatLoading'), disabled: true, onSelect: () => {} }]
+      : state.sessions.length === 0
+        ? [
+            {
+              id: 'empty',
+              label: t('chatSessionsEmpty'),
+              disabled: true,
+              onSelect: () => {},
+            },
+          ]
+        : state.sessions.map((session) => ({
+            id: session.sessionId,
+            label: session.title === '' ? t('chatSessionUntitled') : session.title,
+            meta: sessionTime(session.updatedAt, lang),
+            disabled: state.status === 'thinking' || state.status === 'starting',
+            testId: `chat-session-${session.sessionId}`,
+            onSelect: () => {
+              void store.loadSession(session.sessionId, docId);
+            },
+          }));
 
   return (
     <aside className={`${ui.pane} ${styles.chat}`}>
       <div className={styles.head}>
-        <div className={styles.grow}>
-          <div className={styles.agent}>
-            <Icon name="sparkle" size={15} />
-            <span className={styles.agentTitle}>{t('agent')}</span>
-            <div className={styles.modelPicker}>
-              <button
-                type="button"
-                className={styles.agentSelect}
-                disabled={state.unavailable || !state.hasModel}
-                onClick={() => setModelMenu((value) => !value)}
-                aria-label={t('chatModel')}
-                aria-haspopup="listbox"
-                aria-expanded={modelMenu}
-                title={modelTitle}
-                data-testid="chat-model"
-              >
-                <span className={styles.modelName}>{currentModelName ?? t('chatModelNone')}</span>
-                <Icon name="chevron" size={12} />
-              </button>
-              {modelMenu && state.hasModel ? (
-                <div className={styles.modelMenu} role="listbox" aria-label={t('chatModel')}>
-                  {modelGroups.length === 0 ? (
-                    <div className={styles.modelEmpty}>{t('chatModelNone')}</div>
-                  ) : (
-                    modelGroups.map((group) => (
-                      <div key={group.id} className={styles.modelGroup}>
-                        <div className={styles.modelGroupName}>{group.name}</div>
-                        {group.models.map((model) => (
-                          <button
-                            key={model.id}
-                            type="button"
-                            role="option"
-                            aria-selected={model.id === state.selectedModel}
-                            className={`${styles.modelOption} ${
-                              model.id === state.selectedModel ? styles.modelOptionActive : ''
-                            }`}
-                            onClick={() => {
-                              store.selectModel(model.id);
-                              setModelMenu(false);
-                            }}
-                          >
-                            {model.name}
-                          </button>
-                        ))}
-                      </div>
-                    ))
-                  )}
-                </div>
-              ) : null}
-            </div>
+        <div className={styles.agent}>
+          <span className={styles.agentTitle}>{t('agent')}</span>
+          {state.sessionId === null ? null : (
+            <span className={styles.statusDot} title={t('chatConnected')} />
+          )}
+          <div className={styles.modelPicker}>
+            <button
+              type="button"
+              className={`${styles.agentSelect} ${modelMuted ? styles.agentSelectEmpty : ''}`}
+              disabled={state.unavailable || !state.hasModel}
+              onClick={() => setModelMenu((value) => !value)}
+              aria-label={t('chatModel')}
+              aria-haspopup="listbox"
+              aria-expanded={modelMenu}
+              title={modelTitle}
+              data-testid="chat-model"
+            >
+              <span className={styles.modelName}>{modelText}</span>
+            </button>
+            {modelMenu && state.hasModel ? (
+              <div className={styles.modelMenu} role="listbox" aria-label={t('chatModel')}>
+                {modelGroups.length === 0 ? (
+                  <div className={styles.modelEmpty}>{t('chatModelNone')}</div>
+                ) : (
+                  modelGroups.map((group) => (
+                    <div key={group.id} className={styles.modelGroup}>
+                      <div className={styles.modelGroupName}>{group.name}</div>
+                      {group.models.map((model) => (
+                        <button
+                          key={model.id}
+                          type="button"
+                          role="option"
+                          aria-selected={model.id === state.selectedModel}
+                          className={`${styles.modelOption} ${
+                            model.id === state.selectedModel ? styles.modelOptionActive : ''
+                          }`}
+                          onClick={() => {
+                            store.selectModel(model.id);
+                            setModelMenu(false);
+                          }}
+                        >
+                          {model.name}
+                        </button>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
 
-        {state.sessionId === null ? null : (
-          <span className={styles.connected} title={t('chatConnected')}>
-            <span className={styles.connectedDot} />
-          </span>
-        )}
-
         {state.unavailable ? null : (
-          <div className={styles.historyPicker} ref={historyPicker}>
+          <>
             <button
+              ref={historyButton}
               type="button"
-              className={ui.iconBtn}
+              className={`${ui.iconBtn} ${styles.headBtn}`}
               onClick={() => {
                 const next = !historyMenu;
                 setHistoryMenu(next);
@@ -1160,54 +1283,26 @@ export function ChatPanel({
               disabled={docId === null}
               title={t('chatHistory')}
               aria-label={t('chatHistory')}
-              aria-haspopup="listbox"
+              aria-haspopup="menu"
               aria-expanded={historyMenu}
               data-testid="chat-history"
             >
               <Icon name="clock" size={15} />
             </button>
-            {historyMenu ? (
-              <div className={styles.historyMenu} role="listbox" aria-label={t('chatHistory')}>
-                {state.sessionsLoading ? (
-                  <div className={styles.historyEmpty}>{t('chatLoading')}</div>
-                ) : !state.sessionsLoaded ? null : state.sessions.length === 0 ? (
-                  <div className={styles.historyEmpty}>{t('chatSessionsEmpty')}</div>
-                ) : (
-                  state.sessions.map((session) => {
-                    const current = session.sessionId === state.sessionId;
-                    return (
-                      <button
-                        key={session.sessionId}
-                        type="button"
-                        role="option"
-                        aria-selected={current}
-                        className={styles.historyOption}
-                        disabled={state.status === 'thinking' || state.status === 'starting'}
-                        onClick={() => {
-                          // X40: the picked session closes the menu even when
-                          // the store ignores the click (current session).
-                          setHistoryMenu(false);
-                          void store.loadSession(session.sessionId, docId);
-                        }}
-                        data-testid={`chat-session-${session.sessionId}`}
-                      >
-                        <span className={styles.historyTitle}>
-                          {session.title === '' ? t('chatSessionUntitled') : session.title}
-                        </span>
-                        <span className={styles.historyTime}>
-                          {sessionTime(session.updatedAt, lang)}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            ) : null}
-          </div>
+            <Menu
+              open={historyMenu}
+              anchorRef={historyButton}
+              items={historyEntries}
+              onClose={() => setHistoryMenu(false)}
+              ariaLabel={t('chatHistory')}
+              testId="chat-history-menu"
+              className={styles.historyMenu}
+            />
+          </>
         )}
         <button
           type="button"
-          className={ui.iconBtn}
+          className={`${ui.iconBtn} ${styles.headBtn}`}
           onClick={() => void store.newChat(docId)}
           disabled={!canStart || state.status === 'starting' || state.status === 'thinking'}
           title={t('chatNew')}
@@ -1215,19 +1310,20 @@ export function ChatPanel({
         >
           <Icon name="plus" size={15} />
         </button>
+        {state.status === 'thinking' ? (
+          <button
+            type="button"
+            className={`${ui.iconBtn} ${styles.headBtn}`}
+            onClick={() => void store.cancel()}
+            title={t('chatCancel')}
+            aria-label={t('chatCancel')}
+          >
+            <Icon name="stop" size={14} />
+          </button>
+        ) : null}
         <button
           type="button"
-          className={`${ui.iconBtn} ${styles.stop}`}
-          onClick={() => void store.cancel()}
-          disabled={state.status !== 'thinking'}
-          title={t('chatCancel')}
-          aria-label={t('chatCancel')}
-        >
-          <Icon name="stop" size={14} />
-        </button>
-        <button
-          type="button"
-          className={ui.iconBtn}
+          className={`${ui.iconBtn} ${styles.headBtn}`}
           onClick={onToggle}
           title={t('collapse')}
           aria-label={t('collapse')}
@@ -1250,49 +1346,70 @@ export function ChatPanel({
         <div className={styles.messagesContent}>
           {state.unavailable ? (
             <div className={styles.placeholder}>
-              <div className={styles.placeholderLogo}>
-                <Icon name="sparkle" size={18} />
-              </div>
+              <span className={styles.placeholderIcon}>
+                <Icon name="sparkle" size={20} />
+              </span>
               <div className={styles.placeholderTitle}>{t('chatInProcessTitle')}</div>
               <div className={styles.placeholderText}>{t('chatInProcess')}</div>
             </div>
           ) : !state.hasModel && state.settingsLoaded ? (
             <div className={styles.placeholder} data-testid="chat-connect-model">
-              <div className={styles.placeholderLogo}>
-                <Icon name="sparkle" size={18} />
-              </div>
+              <span className={styles.placeholderIcon}>
+                <Icon name="sparkle" size={20} />
+              </span>
               <div className={styles.placeholderTitle}>{t('chatNoModelTitle')}</div>
               <div className={styles.placeholderText}>{t('chatNoModelText')}</div>
               <button type="button" className={ui.btnPrimary} onClick={onOpenSettings}>
-                <Icon name="settings" size={13} />
                 {t('chatConnectModel')}
               </button>
             </div>
           ) : state.items.length === 0 ? (
-            <div className={styles.placeholder}>
-              <div className={styles.placeholderLogo}>
-                <Icon name="sparkle" size={18} />
+            <div className={styles.emptyChat}>
+              <div className={styles.emptyChatTitle}>{t('chatWhatToDo')}</div>
+              <div className={styles.quickList} aria-label={t('quickTasks')}>
+                {QUICK_TASKS.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    className={styles.quickRow}
+                    disabled={composerDisabled}
+                    onClick={() => chooseQuickTask(task.id)}
+                  >
+                    <Icon name="sparkle" size={14} />
+                    {t(task.labelKey)}
+                  </button>
+                ))}
               </div>
-              <div className={styles.placeholderTitle}>{agentName}</div>
-              <div className={styles.placeholderText}>{t('chatEmpty')}</div>
             </div>
           ) : (
-            state.items.map((item, itemIndex) => {
-              const group = turnEnds.get(itemIndex);
-              const done = group !== undefined && reverted.has(group);
+            turns.map((turn) => {
+              const first = turn.items[0];
+              const group = turn.group;
+              const done = group !== null && reverted.has(group);
+              let agentSeen = false;
               return (
-                <Fragment key={item.id}>
-                  <MessageItem
-                    item={item}
-                    index={index}
-                    onSelectNode={onSelectNode}
-                    agentName={agentName}
-                  />
-                  {group === undefined ? null : (
+                <div key={first?.item.id ?? 0} className={styles.turn}>
+                  {turn.items.map(({ item }) => {
+                    const showAgentLabel = item.kind === 'agent' && !agentSeen;
+                    if (item.kind === 'agent') {
+                      agentSeen = true;
+                    }
+                    return (
+                      <MessageItem
+                        key={item.id}
+                        item={item}
+                        index={index}
+                        onSelectNode={onSelectNode}
+                        agentName={agentName}
+                        showAgentLabel={showAgentLabel}
+                      />
+                    );
+                  })}
+                  {group === null ? null : (
                     <div className={styles.turnRevert}>
                       <button
                         type="button"
-                        className={`${ui.btnSmall} ${ui.btnGhost}`}
+                        className={`${ui.btnGhost} ${styles.turnRevertButton}`}
                         disabled={reverting === group || done}
                         onClick={() => void revertTurn(group)}
                         data-testid={`chat-revert-${group}`}
@@ -1302,7 +1419,7 @@ export function ChatPanel({
                       </button>
                     </div>
                   )}
-                </Fragment>
+                </div>
               );
             })
           )}
@@ -1334,24 +1451,8 @@ export function ChatPanel({
             {t('chatJumpLatest')}
           </button>
         ) : null}
-        <div className={styles.tasks} aria-label={t('quickTasks')}>
-          {QUICK_TASKS.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              className={ui.chip}
-              disabled={composerDisabled}
-              onClick={() => {
-                setDraft(quickTaskText(task.id, lang, node));
-                void store.startIfNeeded(docId);
-              }}
-            >
-              {t(task.labelKey)}
-            </button>
-          ))}
-        </div>
-
         <div
+          ref={composerRef}
           className={`${styles.composer} ${dragActive ? styles.dropActive : ''}`}
           data-testid="chat-composer"
           onDragEnter={onDragEnter}
@@ -1445,75 +1546,69 @@ export function ChatPanel({
               ))}
             </div>
           )}
-          <div className={styles.composerRow}>
-            <textarea
-              value={draft}
-              placeholder={t('composerPlaceholder')}
-              disabled={composerDisabled}
-              onChange={(event) => {
-                const value = event.target.value;
-                setDraft(value);
-                setMention(mentionAt(value, event.target.selectionStart));
-                setActiveMention(0);
-              }}
-              onPaste={pasteFiles}
-              onKeyDown={(event) => {
-                if (mention !== null && mentionMatches.length > 0) {
-                  if (event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    setActiveMention((current) => (current + 1) % mentionMatches.length);
-                    return;
-                  }
-                  if (event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    setActiveMention(
-                      (current) => (current - 1 + mentionMatches.length) % mentionMatches.length,
-                    );
-                    return;
-                  }
-                  if (event.key === 'Enter' || event.key === 'Tab') {
-                    const row = mentionMatches[activeMention] ?? mentionMatches[0];
-                    if (row !== undefined) {
-                      event.preventDefault();
-                      chooseMention(row);
-                      return;
-                    }
-                  }
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    setMention(null);
-                    return;
-                  }
-                }
-                if (event.key === 'Enter' && !event.shiftKey) {
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={draft}
+            placeholder={t('composerPlaceholder')}
+            disabled={composerDisabled}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft(value);
+              setMention(mentionAt(value, event.target.selectionStart));
+              setActiveMention(0);
+              setSlashMenu(value.startsWith('/'));
+            }}
+            onPaste={pasteFiles}
+            onKeyDown={(event) => {
+              if (mention !== null && mentionMatches.length > 0) {
+                if (event.key === 'ArrowDown') {
                   event.preventDefault();
-                  submit();
+                  setActiveMention((current) => (current + 1) % mentionMatches.length);
+                  return;
                 }
-              }}
-              aria-label={t('composerPlaceholder')}
-            />
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  setActiveMention(
+                    (current) => (current - 1 + mentionMatches.length) % mentionMatches.length,
+                  );
+                  return;
+                }
+                if (event.key === 'Enter' || event.key === 'Tab') {
+                  const row = mentionMatches[activeMention] ?? mentionMatches[0];
+                  if (row !== undefined) {
+                    event.preventDefault();
+                    chooseMention(row);
+                    return;
+                  }
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setMention(null);
+                  return;
+                }
+              }
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                if (slashMenu) {
+                  return;
+                }
+                submit();
+              }
+            }}
+            aria-label={t('composerPlaceholder')}
+          />
+          <div className={styles.composerBar}>
             <button
               type="button"
-              className={styles.send}
-              onClick={() => submit()}
-              disabled={composerDisabled || attaching || !canSend || imageBlocked}
-              title={imageBlocked ? t('chatImageModelOff') : t('send')}
-              aria-label={t('send')}
-            >
-              <Icon name="send" size={14} />
-            </button>
-          </div>
-          <div className={styles.composerTools}>
-            <button
-              type="button"
-              className={styles.attachBtn}
+              className={`${ui.iconBtn} ${styles.composerBtn}`}
               onClick={() => fileInput.current?.click()}
               disabled={composerDisabled || attaching || pending.length >= MAX_ATTACHMENTS}
               title={t('chatAttach')}
               aria-label={t('chatAttach')}
               data-testid="chat-attach-button"
             >
-              <Icon name="paperclip" size={13} />
+              <Icon name="paperclip" size={15} />
             </button>
             <input
               ref={fileInput}
@@ -1526,20 +1621,21 @@ export function ChatPanel({
             />
             {selectedChip === null ? null : (
               <span
-                className={`${ui.chipAccent} ${styles.mention}`}
+                className={styles.mention}
                 data-testid="chat-selected-node"
-                title={t('chatMentionSelected')}
+                title={t('mention')}
               >
-                <Icon name="list" size={10} />@{selectedChip}
+                @{selectedChip}
               </span>
             )}
             {mentions.map((item) => (
               <span
                 key={item.path}
-                className={`${ui.chipAccent} ${styles.mention}`}
+                className={styles.mention}
                 data-testid="chat-mention-chip"
+                title={t('mention')}
               >
-                <Icon name="list" size={10} />@{item.label}
+                @{item.label}
                 <button
                   type="button"
                   className={styles.mentionRemove}
@@ -1551,9 +1647,28 @@ export function ChatPanel({
                 </button>
               </span>
             ))}
-            <span className={styles.mentionHint}>{t('mention')} · @</span>
+            <button
+              type="button"
+              className={`${ui.iconBtn} ${styles.composerBtn} ${styles.send} ${
+                canSend ? styles.sendActive : ''
+              }`}
+              onClick={() => submit()}
+              disabled={composerDisabled || attaching || !canSend || imageBlocked}
+              title={imageBlocked ? t('chatImageModelOff') : t('send')}
+              aria-label={t('send')}
+            >
+              <Icon name="arrowUp" size={16} />
+            </button>
           </div>
         </div>
+        <Menu
+          open={slashMenu && !composerDisabled}
+          anchorRef={composerRef}
+          items={quickEntries}
+          onClose={() => setSlashMenu(false)}
+          ariaLabel={t('quickTasks')}
+          testId="chat-quick-menu"
+        />
       </div>
       {permission === null ? null : (
         <PermissionDialog

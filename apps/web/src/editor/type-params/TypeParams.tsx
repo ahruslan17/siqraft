@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { Issue, OpCall, Question } from '@siqraft/core';
 
 import { Icon } from '../../components/Icon.js';
+import { InlineSelect } from '../../components/InlineSelect.js';
 import { useT, type MessageKey } from '../../i18n/index.js';
-import ui from '../../styles/ui.module.css';
 import { CommitField } from '../CommitField.js';
 import {
   completionModeOf,
@@ -57,7 +57,7 @@ function isParamLimitIssue(issue: Issue): boolean {
  * Type-specific parameters for a question (D09). Fields appear only for the
  * parameters that `question.setTypeParams` (C10) allows for the current type;
  * switching the type is handled by `question.setType`, which drops the
- * parameters of the previous type.
+ * parameters of the previous type. Types without parameters render nothing.
  */
 export function TypeParams({ question, issues, onApply }: TypeParamsProps) {
   const { t, issueText } = useT();
@@ -105,62 +105,68 @@ export function TypeParams({ question, issues, onApply }: TypeParamsProps) {
     setParam({ price: next }, 'price');
   };
 
+  const hasParams =
+    isSecretType(question.type) ||
+    question.type === 'stake' ||
+    question.type === 'stakeAll' ||
+    question.type === 'forAll';
+  if (!hasParams) {
+    return null;
+  }
+
   const price = priceSetOf(question);
   const paramIssues = issues.filter(isParamLimitIssue);
+  const selectionOptions = SELECTION_MODES.map((mode) => ({
+    value: mode,
+    label: t(SELECTION_LABEL[mode]),
+  }));
+  const stakeOptions = [
+    { value: '', label: t('paramDefault') },
+    ...STAKE_VISIBILITIES.map((visibility) => ({
+      value: visibility,
+      label: t(STAKE_LABEL[visibility]),
+    })),
+  ];
+  const completionOptions = [
+    { value: '', label: t('paramDefault') },
+    { value: 'firstCorrect', label: t('completionFirstCorrect') },
+  ];
 
   return (
-    <div className={ui.card} data-testid="type-params">
-      <div className={ui.cardHead}>{t('typeParams')}</div>
-      <div className={ui.cardBody}>
-        <div className={styles.hint}>
-          <Icon name="info" size={14} />
-          <span>{t(HINT_KEY[question.type] ?? 'typeParamsNoneHint')}</span>
-        </div>
+    <div className={styles.params} data-testid="type-params">
+      <div className={styles.hint}>{t(HINT_KEY[question.type] ?? 'typeParamsNoneHint')}</div>
 
-        {isSecretType(question.type) ? (
-          <div className={styles.grid2}>
-            {hasThemeParam(question.type) ? (
-              <div className={styles.field}>
-                <label htmlFor="type-param-theme">{t('theme')}</label>
-                <CommitField
-                  value={themeOf(question)}
-                  onCommit={commitTheme}
-                  inputClassName={styles.input}
-                  id="type-param-theme"
-                  testId="type-param-theme"
-                  ariaLabel={t('theme')}
-                />
-              </div>
-            ) : null}
-            <div className={styles.field}>
-              <label htmlFor="type-param-selection-mode">{t('selectionMode')}</label>
-              <select
-                id="type-param-selection-mode"
-                className={styles.select}
-                value={selectionModeOf(question) ?? 'any'}
-                data-testid="type-param-selection-mode"
-                onChange={(event) =>
-                  setParam({ selectionMode: event.target.value }, 'selectionMode')
-                }
-              >
-                {SELECTION_MODES.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {t(SELECTION_LABEL[mode])}
-                  </option>
-                ))}
-              </select>
+      {isSecretType(question.type) ? (
+        <>
+          {hasThemeParam(question.type) ? (
+            <div className={styles.row}>
+              <label className={styles.label} htmlFor="type-param-theme">
+                {t('theme')}
+              </label>
+              <CommitField
+                value={themeOf(question)}
+                onCommit={commitTheme}
+                inputClassName={styles.input}
+                id="type-param-theme"
+                testId="type-param-theme"
+                ariaLabel={t('theme')}
+              />
             </div>
+          ) : null}
+          <div className={styles.row}>
+            <span className={styles.label}>{t('selectionMode')}</span>
+            <InlineSelect
+              value={selectionModeOf(question) ?? 'any'}
+              options={selectionOptions}
+              onChange={(next) => setParam({ selectionMode: next }, 'selectionMode')}
+              ariaLabel={t('selectionMode')}
+              testId="type-param-selection-mode"
+            />
           </div>
-        ) : null}
-
-        {isSecretType(question.type) ? (
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>
-              {t('priceSet')}
-              <span className={styles.formatTag}>numberSet</span>
-            </span>
-            <div className={styles.typepanel}>
-              <div className={styles.priceField}>
+          <div className={styles.row}>
+            <span className={styles.label}>{t('priceSet')}</span>
+            <div className={styles.priceValues}>
+              <span className={styles.priceField}>
                 <label htmlFor="type-param-price-min">{t('priceMinimum')}</label>
                 <CommitField
                   value={String(price?.minimum ?? question.price)}
@@ -172,8 +178,8 @@ export function TypeParams({ question, issues, onApply }: TypeParamsProps) {
                   testId="type-param-price-min"
                   ariaLabel={t('priceMinimum')}
                 />
-              </div>
-              <div className={styles.priceField}>
+              </span>
+              <span className={styles.priceField}>
                 <label htmlFor="type-param-price-max">{t('priceMaximum')}</label>
                 <CommitField
                   value={String(price?.maximum ?? question.price)}
@@ -185,8 +191,8 @@ export function TypeParams({ question, issues, onApply }: TypeParamsProps) {
                   testId="type-param-price-max"
                   ariaLabel={t('priceMaximum')}
                 />
-              </div>
-              <div className={styles.priceField}>
+              </span>
+              <span className={styles.priceField}>
                 <label htmlFor="type-param-price-step">{t('priceStep')}</label>
                 <CommitField
                   value={String(price?.step ?? 0)}
@@ -198,78 +204,58 @@ export function TypeParams({ question, issues, onApply }: TypeParamsProps) {
                   testId="type-param-price-step"
                   ariaLabel={t('priceStep')}
                 />
-              </div>
+              </span>
             </div>
             {priceError !== null ? (
               <div className={styles.fieldError} role="alert" data-testid="type-params-price-error">
-                <Icon name="alertCircle" size={12} />
+                <Icon name="alertCircle" size={14} />
                 {priceError}
               </div>
             ) : null}
           </div>
-        ) : null}
+        </>
+      ) : null}
 
-        {question.type === 'stake' || question.type === 'stakeAll' ? (
-          <div className={styles.field}>
-            <label htmlFor="type-param-stake-visibility">{t('stakeVisibility')}</label>
-            <select
-              id="type-param-stake-visibility"
-              className={styles.select}
-              value={stakeVisibilityOf(question) ?? ''}
-              data-testid="type-param-stake-visibility"
-              onChange={(event) =>
-                setParam(
-                  {
-                    stakeVisibility: event.target.value === '' ? null : event.target.value,
-                  },
-                  'stakeVisibility',
-                )
-              }
-            >
-              <option value="">{t('paramDefault')}</option>
-              {STAKE_VISIBILITIES.map((visibility) => (
-                <option key={visibility} value={visibility}>
-                  {t(STAKE_LABEL[visibility])}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
+      {question.type === 'stake' || question.type === 'stakeAll' ? (
+        <div className={styles.row}>
+          <span className={styles.label}>{t('stakeVisibility')}</span>
+          <InlineSelect
+            value={stakeVisibilityOf(question) ?? ''}
+            options={stakeOptions}
+            onChange={(next) =>
+              setParam({ stakeVisibility: next === '' ? null : next }, 'stakeVisibility')
+            }
+            ariaLabel={t('stakeVisibility')}
+            testId="type-param-stake-visibility"
+          />
+        </div>
+      ) : null}
 
-        {question.type === 'forAll' ? (
-          <div className={styles.field}>
-            <label htmlFor="type-param-completion-mode">{t('completionMode')}</label>
-            <select
-              id="type-param-completion-mode"
-              className={styles.select}
-              value={completionModeOf(question) ?? ''}
-              data-testid="type-param-completion-mode"
-              onChange={(event) =>
-                setParam(
-                  {
-                    completionMode: event.target.value === '' ? null : event.target.value,
-                  },
-                  'completionMode',
-                )
-              }
-            >
-              <option value="">{t('paramDefault')}</option>
-              <option value="firstCorrect">{t('completionFirstCorrect')}</option>
-            </select>
-          </div>
-        ) : null}
+      {question.type === 'forAll' ? (
+        <div className={styles.row}>
+          <span className={styles.label}>{t('completionMode')}</span>
+          <InlineSelect
+            value={completionModeOf(question) ?? ''}
+            options={completionOptions}
+            onChange={(next) =>
+              setParam({ completionMode: next === '' ? null : next }, 'completionMode')
+            }
+            ariaLabel={t('completionMode')}
+            testId="type-param-completion-mode"
+          />
+        </div>
+      ) : null}
 
-        {paramIssues.length > 0 ? (
-          <ul className={styles.issueList}>
-            {paramIssues.map((issue, index) => (
-              <li key={`${issue.code}-${index}`} className={styles.issue}>
-                <Icon name="alertCircle" size={12} />
-                <span>{issueText(issue)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      {paramIssues.length > 0 ? (
+        <ul className={styles.issueList}>
+          {paramIssues.map((issue, index) => (
+            <li key={`${issue.code}-${index}`} className={styles.issue}>
+              <Icon name="alertCircle" size={14} />
+              <span>{issueText(issue)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

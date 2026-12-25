@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderItem } from './test-utils/header.js';
 import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
@@ -131,7 +132,7 @@ async function stopServer(): Promise<void> {
 }
 
 function composer(page: Page) {
-  return page.getByLabel('Задание агенту. @ — упомянуть узел');
+  return page.getByLabel('Спросите агента… @ — узел');
 }
 
 async function openChat(page: Page): Promise<void> {
@@ -157,7 +158,7 @@ test.afterEach(async () => {
 test('model image checkbox, pre-send block and hosted warning', async ({ page }) => {
   await openChat(page);
 
-  await page.getByRole('button', { name: 'Подключение модели' }).click();
+  await clickHeaderItem(page, 'settings-open');
   const checkbox = page.getByRole('checkbox', { name: 'Модель понимает картинки' });
   await expect(checkbox).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -183,7 +184,7 @@ test('model image checkbox, pre-send block and hosted warning', async ({ page })
   await page.evaluate(() => document.fonts.ready);
   await capture(page, 'X25', '03-blocked-custom.png');
 
-  await page.getByRole('button', { name: 'Подключение модели' }).click();
+  await clickHeaderItem(page, 'settings-open');
   await page.getByRole('checkbox', { name: 'Модель понимает картинки' }).click();
   await expect(page.getByRole('checkbox', { name: 'Модель понимает картинки' })).toBeChecked();
   await page.getByRole('button', { name: 'Закрыть' }).click();

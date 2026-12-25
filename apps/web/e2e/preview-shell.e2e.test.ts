@@ -42,11 +42,11 @@ async function screenshot(page: Page, name: string): Promise<void> {
   await capture(page, 'PV03', name);
 }
 
-test('preview button is disabled without an open document', async ({ page }) => {
+test('preview controls are hidden without an open document', async ({ page }) => {
   await prepare(page);
   await page.goto('/');
-  await expect(page.getByTestId('preview-button')).toBeDisabled();
-  await expect(page.getByTestId('preview-menu-button')).toBeDisabled();
+  await expect(page.getByTestId('preview-button')).toHaveCount(0);
+  await expect(page.getByTestId('preview-menu-button')).toHaveCount(0);
 });
 
 test('opens from a question node, navigates and Esc returns to the same node', async ({ page }) => {

@@ -15,6 +15,7 @@ import {
   answerMediaPackageBytes,
 } from './answer-content-fixture.js';
 import { artifactDir, capture, ensureDir, shotsEnabled } from './test-utils/artifacts.js';
+import { clickHeaderMenuItem } from './test-utils/header.js';
 
 /**
  * X18: the «Содержимое ответа» block. The fixture carries text, an image and a
@@ -190,7 +191,7 @@ test('empty answer content stays a compact row', async ({ page }) => {
   await openFixture(page);
 
   await page.locator('[data-kind="question"]').filter({ hasText: EMPTY_QUESTION_TEXT }).click();
-  await expect(page.getByTestId('answer-content-empty')).toContainText('Добавить медиа к ответу');
+  await expect(page.getByTestId('answer-content-empty')).toContainText('+ Медиа к ответу');
   await expect(page.getByTestId('answer-content-dropzone')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 
@@ -216,7 +217,7 @@ test('added answer image survives save and reopen and passes the oracle', async 
     await expect(page.locator('img[data-testid^="answer-content-media-"]')).toHaveCount(2);
 
     const before = statSync(server.packagePath).mtimeMs;
-    await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await clickHeaderMenuItem(page, 'Сохранить');
     await expect
       .poll(() => statSync(server.packagePath).mtimeMs, { timeout: 15_000 })
       .toBeGreaterThan(before);

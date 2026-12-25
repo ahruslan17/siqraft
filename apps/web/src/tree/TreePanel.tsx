@@ -4,6 +4,7 @@ import type { Issue, OpCall, SearchMatch, TreeNode } from '@siqraft/core';
 import type { MethodResult, PackageJson } from '@siqraft/protocol';
 
 import { Icon } from '../components/Icon.js';
+import { Menu, type MenuEntry } from '../components/Menu.js';
 import { useT } from '../i18n/index.js';
 import { opErrorText } from '../i18n/op-errors.js';
 import ui from '../styles/ui.module.css';
@@ -15,6 +16,7 @@ import {
   duplicateCalls,
   findQuestion,
   issueCounts,
+  packageLabel,
   visibleRows,
 } from './model.js';
 
@@ -38,8 +40,6 @@ interface MenuState {
 
 const SEARCH_DELAY_MS = 120;
 const TOAST_MS = 4000;
-const MENU_WIDTH = 196;
-const MENU_HEIGHT = 196;
 
 function nodeRef(id: string): { id: string } {
   return { id };
@@ -65,6 +65,8 @@ export function TreePanel({
 }: TreePanelProps) {
   const { t } = useT();
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -72,7 +74,8 @@ export function TreePanel({
   const [toast, setToast] = useState<string | null>(null);
   const [searchIds, setSearchIds] = useState<ReadonlySet<string> | null>(null);
   const [cursor, setCursor] = useState(0);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const normalized = query.trim().toLowerCase();
 
@@ -165,22 +168,36 @@ export function TreePanel({
   );
 
   useEffect(() => {
-    if (menu === null) {
+    if (!searchOpen) {
       return;
     }
-    const close = (): void => setMenu(null);
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        close();
+    searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (searchOpen) {
+        searchInputRef.current?.focus();
+      } else {
+        setSearchOpen(true);
       }
     };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('click', close);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menu]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [searchOpen]);
 
   const selected = selectedId === null ? undefined : index.byId.get(selectedId);
   const targetRoundId =
@@ -352,9 +369,7 @@ export function TreePanel({
   const openMenu = (event: MouseEvent<HTMLElement>, id: string): void => {
     event.preventDefault();
     onSelect(id);
-    const x = Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8));
-    const y = Math.max(8, Math.min(event.clientY, window.innerHeight - MENU_HEIGHT - 8));
-    setMenu({ id, x, y });
+    setMenu({ id, x: event.clientX, y: event.clientY });
   };
 
   const nextMatch = (): void => {
@@ -379,181 +394,224 @@ export function TreePanel({
 
   const menuRow = menu === null ? undefined : index.byId.get(menu.id);
   const confirmRow = confirmId === null ? undefined : index.byId.get(confirmId);
+  const packageTitle = packageLabel(tree?.title ?? pkg.name, t('untitledPack'));
+  const addEntries: readonly MenuEntry[] = [
+    {
+      id: 'add-round',
+      label: t('addRound'),
+      testId: 'tree-add-round',
+      onSelect: () => void addRound(),
+    },
+    {
+      id: 'add-theme',
+      label: t('addTheme'),
+      testId: 'tree-add-theme',
+      disabled: targetRoundId === null,
+      title: targetRoundId === null ? t('needRound') : undefined,
+      onSelect: () => void addTheme(),
+    },
+    {
+      id: 'add-question',
+      label: t('addQuestion'),
+      testId: 'tree-add-question',
+      disabled: targetThemeId === null,
+      title: targetThemeId === null ? t('needTheme') : undefined,
+      onSelect: () => void addQuestion(),
+    },
+  ];
+  const rowMenuEntries: readonly MenuEntry[] =
+    menu === null || menuRow === undefined
+      ? []
+      : [
+          ...(menuRow.node.kind === 'round' || menuRow.node.kind === 'theme'
+            ? [
+                {
+                  id: 'rename',
+                  label: t('rename'),
+                  onSelect: () => setRenamingId(menu.id),
+                } satisfies MenuEntry,
+              ]
+            : []),
+          ...(menuRow.node.kind === 'round'
+            ? [
+                {
+                  id: 'add-theme',
+                  label: t('addTheme'),
+                  icon: 'plus',
+                  onSelect: () => void addTheme(menu.id),
+                } satisfies MenuEntry,
+              ]
+            : []),
+          ...(menuRow.node.kind === 'theme'
+            ? [
+                {
+                  id: 'add-question',
+                  label: t('addQuestion'),
+                  icon: 'plus',
+                  onSelect: () => void addQuestion(menu.id),
+                } satisfies MenuEntry,
+              ]
+            : []),
+          ...(menuRow.node.kind === 'question'
+            ? [
+                {
+                  id: 'duplicate',
+                  label: t('duplicate'),
+                  onSelect: () => void duplicate(menu.id),
+                } satisfies MenuEntry,
+              ]
+            : []),
+          {
+            id: 'move-up',
+            label: t('moveUp'),
+            disabled: menuRow.index === 0,
+            onSelect: () => void move(menu.id, -1),
+          },
+          {
+            id: 'move-down',
+            label: t('moveDown'),
+            disabled: menuRow.index >= menuRow.siblings - 1,
+            onSelect: () => void move(menu.id, 1),
+          },
+          {
+            id: 'remove',
+            label: t('remove'),
+            danger: true,
+            onSelect: () => requestDelete(menu.id),
+          },
+        ];
 
   return (
     <aside className={`${ui.pane} ${styles.panel}`} data-testid="tree-panel">
-      <div className={styles.search}>
-        <div className={ui.searchField}>
-          <Icon name="search" size={13} />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                nextMatch();
-              } else if (event.key === 'Escape') {
-                setQuery('');
-              }
-            }}
-            placeholder={t('treeSearch')}
-            aria-label={t('treeSearch')}
-          />
+      <div className={styles.head}>
+        <div className={styles.headRow}>
+          {searchOpen ? (
+            <div className={`${ui.searchField} ${styles.searchField}`}>
+              <Icon name="search" size={14} />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={query}
+                autoFocus
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    nextMatch();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setQuery('');
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder={t('treeSearch')}
+                aria-label={t('treeSearch')}
+              />
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={styles.packageButton}
+                onClick={() => {
+                  if (tree !== null) {
+                    onSelect(tree.id);
+                  }
+                }}
+                title={packageTitle}
+                data-testid="tree-package"
+              >
+                {packageTitle}
+              </button>
+              <button
+                type="button"
+                className={ui.iconBtn}
+                onClick={() => setSearchOpen(true)}
+                title={t('treeSearch')}
+                aria-label={t('treeSearch')}
+                data-testid="tree-search-open"
+              >
+                <Icon name="search" size={16} />
+              </button>
+              <button
+                type="button"
+                className={ui.iconBtn}
+                ref={addButtonRef}
+                onClick={() => setAddMenuOpen((open) => !open)}
+                title={t('add')}
+                aria-label={t('add')}
+                aria-haspopup="menu"
+                aria-expanded={addMenuOpen}
+                data-testid="tree-add"
+              >
+                <Icon name="plus" size={16} />
+              </button>
+              <Menu
+                open={addMenuOpen}
+                anchorRef={addButtonRef}
+                items={addEntries}
+                onClose={() => setAddMenuOpen(false)}
+                ariaLabel={t('add')}
+                testId="tree-add-menu"
+              />
+            </>
+          )}
         </div>
-        {matchedIds !== null ? (
+        {searchOpen && matchedIds !== null ? (
           <div className={styles.searchMeta}>{t('treeMatchCount', { count: matchedIds.size })}</div>
         ) : null}
-        {agentChangedIds.size > 0 ? (
-          <button
-            type="button"
-            className={`${ui.btnSmall} ${styles.verifyAll}`}
-            onClick={onVerifyAll}
-            title={t('agentVerifyAllTitle')}
-            data-testid="agent-verify-all"
-          >
-            <Icon name="check" size={12} />
-            {t('agentVerifyAll', { count: agentChangedIds.size })}
-          </button>
-        ) : null}
       </div>
+
+      {agentChangedIds.size > 0 ? (
+        <button
+          type="button"
+          className={`${ui.btnSmall} ${styles.verifyAll}`}
+          onClick={onVerifyAll}
+          title={t('agentVerifyAllTitle')}
+          data-testid="agent-verify-all"
+        >
+          <Icon name="check" size={12} />
+          {t('agentVerifyAll', { count: agentChangedIds.size })}
+        </button>
+      ) : null}
 
       <div className={`${ui.paneBody} ${styles.list}`}>
         {tree === null ? null : rows.length === 0 ? (
-          <p className={styles.empty}>{t('treeNoMatches')}</p>
+          <p className={styles.empty}>
+            {tree.children.length === 0 ? t('treeEmpty') : t('treeNoMatches')}
+          </p>
         ) : (
-          <>
-            <Tree
-              rows={rows}
-              index={index}
-              selectedId={selectedId}
-              collapsed={collapsed}
-              query={normalized}
-              counts={counts}
-              agentChangedIds={agentChangedIds}
-              renamingId={renamingId}
-              onSelect={onSelect}
-              onToggle={toggle}
-              onStartRename={setRenamingId}
-              onCommitRename={(id, name) => void commitRename(id, name)}
-              onCancelRename={() => setRenamingId(null)}
-              onDelete={requestDelete}
-              onContextMenu={openMenu}
-            />
-            {tree.children.length === 0 ? <p className={styles.empty}>{t('treeEmpty')}</p> : null}
-          </>
+          <Tree
+            rows={rows}
+            index={index}
+            selectedId={selectedId}
+            collapsed={collapsed}
+            query={normalized}
+            counts={counts}
+            agentChangedIds={agentChangedIds}
+            renamingId={renamingId}
+            onSelect={onSelect}
+            onToggle={toggle}
+            onStartRename={setRenamingId}
+            onCommitRename={(id, name) => void commitRename(id, name)}
+            onCancelRename={() => setRenamingId(null)}
+            onDelete={requestDelete}
+            onContextMenu={openMenu}
+          />
         )}
       </div>
 
-      <div className={styles.foot}>
-        <button type="button" className={ui.btnSmall} onClick={() => void addRound()}>
-          <Icon name="plus" size={12} />
-          {t('addRound')}
-        </button>
-        <button
-          type="button"
-          className={ui.btnSmall}
-          onClick={() => void addTheme()}
-          disabled={targetRoundId === null}
-          title={targetRoundId === null ? t('needRound') : undefined}
-        >
-          <Icon name="plus" size={12} />
-          {t('addTheme')}
-        </button>
-        <button
-          type="button"
-          className={ui.btnSmall}
-          onClick={() => void addQuestion()}
-          disabled={targetThemeId === null}
-          title={targetThemeId === null ? t('needTheme') : undefined}
-        >
-          <Icon name="plus" size={12} />
-          {t('addQuestion')}
-        </button>
-      </div>
-
-      {menu !== null && menuRow !== undefined ? (
-        <div
-          ref={menuRef}
-          className={styles.menu}
-          role="menu"
-          aria-label={t('treeMenu')}
-          style={{ left: menu.x, top: menu.y }}
-        >
-          {menuRow.node.kind === 'round' || menuRow.node.kind === 'theme' ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={() => setRenamingId(menu.id)}
-            >
-              {t('rename')}
-            </button>
-          ) : null}
-          {menuRow.node.kind === 'round' ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={() => void addTheme(menu.id)}
-            >
-              <Icon name="plus" size={12} />
-              {t('addTheme')}
-            </button>
-          ) : null}
-          {menuRow.node.kind === 'theme' ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={() => void addQuestion(menu.id)}
-            >
-              <Icon name="plus" size={12} />
-              {t('addQuestion')}
-            </button>
-          ) : null}
-          {menuRow.node.kind === 'question' ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={() => void duplicate(menu.id)}
-            >
-              {t('duplicate')}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            role="menuitem"
-            className={styles.menuItem}
-            disabled={menuRow.index === 0}
-            onClick={() => void move(menu.id, -1)}
-          >
-            {t('moveUp')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={styles.menuItem}
-            disabled={menuRow.index >= menuRow.siblings - 1}
-            onClick={() => void move(menu.id, 1)}
-          >
-            {t('moveDown')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={`${styles.menuItem} ${styles.menuDanger}`}
-            onClick={() => requestDelete(menu.id)}
-          >
-            {t('remove')}
-          </button>
-        </div>
-      ) : null}
+      <Menu
+        open={menu !== null && menuRow !== undefined}
+        anchorPoint={menu === null ? { x: 0, y: 0 } : { x: menu.x, y: menu.y }}
+        items={rowMenuEntries}
+        onClose={() => setMenu(null)}
+        ariaLabel={t('treeMenu')}
+      />
 
       {confirmRow !== undefined ? (
         <div
-          className={styles.overlay}
+          className={ui.overlay}
           role="presentation"
           onClick={() => setConfirmId(null)}
           onKeyDown={(event) => {
@@ -563,16 +621,17 @@ export function TreePanel({
           }}
         >
           <div
-            className={styles.dialog}
+            className={ui.dialog}
             role="dialog"
             aria-modal="true"
             aria-labelledby="tree-delete-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div id="tree-delete-title" className={styles.dialogTitle}>
+            <div id="tree-delete-title" className={ui.dialogTitle}>
+              <Icon name="alertCircle" size={16} className={styles.titleIcon ?? ''} />
               {t('deleteTitle')}
             </div>
-            <p className={styles.dialogBody}>
+            <p className={ui.dialogBody}>
               {confirmRow.node.kind === 'round'
                 ? t('deleteRoundBody', {
                     name: confirmRow.node.title,
@@ -583,10 +642,10 @@ export function TreePanel({
                     count: confirmRow.node.children.length,
                   })}
             </p>
-            <div className={styles.dialogActions}>
+            <div className={ui.dialogActions}>
               <button
                 type="button"
-                className={ui.btnSmall}
+                className={ui.btnGhost}
                 autoFocus
                 onClick={() => setConfirmId(null)}
               >
@@ -594,7 +653,7 @@ export function TreePanel({
               </button>
               <button
                 type="button"
-                className={`${ui.btnSmall} ${ui.btnDanger}`}
+                className={ui.btnDanger}
                 onClick={() => void remove(confirmRow.node.id)}
               >
                 {t('deleteConfirm')}

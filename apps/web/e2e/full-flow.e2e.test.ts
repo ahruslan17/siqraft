@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 import { artifactDir, capture, ensureDir, shotsEnabled } from './test-utils/artifacts.js';
+import { clickHeaderItem, clickHeaderMenuItem } from './test-utils/header.js';
 import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
@@ -224,14 +225,17 @@ async function commitField(page: Page, testId: string, value: string): Promise<v
 }
 
 async function addManualQuestion(page: Page): Promise<void> {
-  await page.getByTestId('tree-panel').getByRole('button', { name: 'Раунд', exact: true }).click();
+  await page.getByTestId('tree-add').click();
+  await page.getByTestId('tree-add-round').click();
   await expect(page.getByTestId('tree-round-r1')).toBeVisible();
 
-  await page.getByTestId('tree-panel').getByRole('button', { name: 'Тема', exact: true }).click();
+  await page.getByTestId('tree-add').click();
+  await page.getByTestId('tree-add-theme').click();
   await expect(page.getByTestId('tree-theme-r1.t1')).toBeVisible();
   await commitField(page, 'theme-name', 'Прага');
   await expect(page.getByTestId('tree-theme-r1.t1')).toContainText('Прага');
-  await page.getByTestId('tree-panel').getByRole('button', { name: 'Вопрос', exact: true }).click();
+  await page.getByTestId('tree-add').click();
+  await page.getByTestId('tree-add-question').click();
 
   await expect(page.getByTestId('question-editor')).toBeVisible();
   await expect(page.getByTestId('tree-question-r1.t1.q1')).toBeVisible();
@@ -252,12 +256,12 @@ async function openChat(page: Page): Promise<void> {
   await expect(page.getByTestId('chat-model')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
-  await expect(page.getByLabel('Задание агенту. @ — упомянуть узел')).toBeEnabled();
+  await expect(page.getByLabel('Спросите агента… @ — узел')).toBeEnabled();
 }
 
 /** Types the task, mentions the manual theme through `@` and sends the turn. */
 async function sendTask(page: Page): Promise<void> {
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill(TASK);
   await composer.press('End');
@@ -339,7 +343,7 @@ test('human and agent produce a compatible .siq through the UI', async ({ page }
   await commitField(page, 'package-name', PACKAGE_NAME);
   await expect(page.locator('header')).toContainText(`${PACKAGE_NAME}.siq`);
   await commitField(page, 'package-authors', PACKAGE_AUTHOR);
-  await expect(page.locator('header')).toContainText(PACKAGE_AUTHOR);
+  await expect(page.getByTestId('package-authors')).toHaveValue(PACKAGE_AUTHOR);
   await shot(page, '01-package-metadata.png');
 
   await addManualQuestion(page);
@@ -354,14 +358,14 @@ test('human and agent produce a compatible .siq through the UI', async ({ page }
   await shot(page, '03-agent-turn.png');
 
   // 4. The tree carries the agent badge and history carries the task label.
-  await page.getByTestId('history-button').click();
+  await clickHeaderItem(page, 'history-button');
   const history = page.getByTestId('history-panel');
   await expect(history).toBeVisible();
   await expect(
     history.getByTestId(/history-group-/u).filter({ hasText: `Ход агента «${TASK}»` }),
   ).toHaveCount(1);
   await shot(page, '04-history-agent-turn.png');
-  await page.getByTestId('history-button').click();
+  await clickHeaderItem(page, 'history-button');
   await expect(history).toHaveCount(0);
 
   // 5. Revert the turn: agent nodes go away, the manual question stays.
@@ -392,7 +396,7 @@ test('human and agent produce a compatible .siq through the UI', async ({ page }
   await shot(page, '06-verified-question.png');
 
   const savedPath = join(dataDir, 'full-flow.siq');
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await clickHeaderMenuItem(page, 'Сохранить');
   const saveDialog = page.getByRole('dialog', { name: 'Куда сохранить пакет?' });
   await expect(saveDialog).toBeVisible();
   await saveDialog.locator('#save-path').fill(savedPath);

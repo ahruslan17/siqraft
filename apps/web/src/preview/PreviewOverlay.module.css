@@ -13,7 +13,7 @@
   --stage-dim: #9fb0c9;
   --stage-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
   --gold: #f4c45e;
-  --gold-soft: rgba(244, 196, 94, 0.16);
+  --gold-wash: rgba(244, 196, 94, 0.16);
 
   position: fixed;
   inset: 0;
@@ -418,7 +418,7 @@
   padding: 6px 11px;
   border: 1px solid rgba(244, 196, 94, 0.35);
   border-radius: 999px;
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
   font-size: 12px;
   white-space: nowrap;
@@ -498,7 +498,7 @@
 
 .priceCell:hover {
   border-color: rgba(244, 196, 94, 0.55);
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
 }
 
@@ -719,7 +719,7 @@
   padding: 6px 14px;
   border: 1px solid rgba(244, 196, 94, 0.34);
   border-radius: 999px;
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
   font-family: var(--stage-mono);
   font-size: 13px;
@@ -1058,7 +1058,7 @@
   padding: 6px 11px;
   border: 1px solid rgba(244, 196, 94, 0.42);
   border-radius: 999px;
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
   font-family: var(--stage-mono);
   font-size: 10.5px;
@@ -1248,7 +1248,7 @@
   padding: 3px 8px;
   border: 1px solid rgba(244, 196, 94, 0.38);
   border-radius: 999px;
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
   font-size: 10px;
   letter-spacing: 0.12em;
@@ -1416,7 +1416,7 @@
   padding: 6px 12px;
   border: 1px solid rgba(244, 196, 94, 0.42);
   border-radius: 999px;
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
   font-family: var(--stage-mono);
   font-size: 10.5px;
@@ -1541,7 +1541,7 @@
 
 .warningsToggle[data-tone='warning'] {
   border-color: rgba(244, 196, 94, 0.42);
-  background: var(--gold-soft);
+  background: var(--gold-wash);
   color: var(--gold);
 }
 

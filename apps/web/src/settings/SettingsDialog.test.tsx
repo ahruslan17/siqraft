@@ -96,7 +96,7 @@ describe('SettingsDialog', () => {
         apiKey: null,
       });
     });
-    expect(await screen.findByLabelText('Модель по умолчанию')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Модель по умолчанию/u })).toBeTruthy();
     expect(screen.getAllByTestId('settings-key-storage')[0]?.textContent).toBe(
       'Ключ хранится в системном хранилище ключей.',
     );
@@ -109,8 +109,10 @@ describe('SettingsDialog', () => {
 
     await user.type(await screen.findByLabelText('Base URL'), 'http://127.0.0.1:8080/v1');
     await user.click(screen.getByRole('button', { name: 'Проверить и сохранить' }));
-    await screen.findByLabelText('Модель по умолчанию');
-    await user.selectOptions(screen.getByLabelText('Модель по умолчанию'), 'qwen-big');
+    const trigger = await screen.findByRole('button', { name: /^Модель по умолчанию/u });
+    expect(trigger.getAttribute('aria-label')).toBe('Модель по умолчанию: Qwen Local');
+    await user.click(trigger);
+    await user.click(screen.getByRole('menuitem', { name: 'Qwen Big' }));
     await waitFor(() => {
       expect(backend['settings.setDefaultModel']).toHaveBeenCalledWith({ model: 'qwen-big' });
     });

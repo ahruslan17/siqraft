@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './test-utils/artifacts.js';
+import { selectInline } from './test-utils/inline-select.js';
 
 /**
  * D08: the package, round and theme editors against mockup screen 03. Review
@@ -9,6 +10,8 @@ import { capture } from './test-utils/artifacts.js';
 const FIXTURE = decodeURIComponent(
   new URL('../../../fixtures/si/test.siq', import.meta.url).pathname,
 );
+
+const LOGO = '[alliance]  King of Baking Kim Tak Goo E17-0-47-21-574.jpg';
 
 async function prepare(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -50,8 +53,9 @@ test('package, round and theme editors, light theme', async ({ page }) => {
   await page.getByTestId('package-tag-input').fill('Чехия');
   await page.getByTestId('package-tag-input').press('Enter');
   await expect(page.getByTestId('package-tag-1')).toContainText('Чехия');
-  await page.getByTestId('package-logo').selectOption({ index: 1 });
-  await expect(page.getByTestId('package-logo')).not.toHaveValue('');
+  await selectInline(page, 'package-logo', LOGO);
+  await expect(page.getByTestId('package-logo')).toContainText(LOGO);
+  await expect(page.getByTestId('package-logo-preview')).toBeVisible();
   await screenshot(page, '03-package-light.png');
 
   await page.getByTestId('tree-theme-r1.t1').click();
@@ -64,7 +68,7 @@ test('package, round and theme editors, light theme', async ({ page }) => {
   await commit(page, 'round-comment', 'Разминочный раунд о Праге.');
   await screenshot(page, '03-round-light.png');
 
-  await page.getByTestId('round-type').selectOption('final');
+  await selectInline(page, 'round-type', 'final');
   await expect(page.getByTestId('round-final-hint')).toBeVisible();
   await screenshot(page, '03-round-final-light.png');
 });

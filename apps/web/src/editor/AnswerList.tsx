@@ -56,34 +56,20 @@ export function AnswerList({ side, values, onCommit }: AnswerListProps) {
   const canRemove = side === 'wrong' || draft.length > 1;
 
   return (
-    <div className={ui.card}>
-      <div className={ui.cardHead}>
+    <section className={styles.answerSection}>
+      <div className={styles.sectionLabel}>
         {side === 'right' ? t('rightAnswers') : t('wrongAnswers')}
-        <span className={styles.cardActions}>
-          <button
-            type="button"
-            className={ui.btnSmall}
-            onClick={add}
-            data-testid={`add-${side}-answer`}
-          >
-            <Icon name="plus" size={12} />
-            {t('add')}
-          </button>
-        </span>
       </div>
-      <div className={ui.cardBody}>
+      {draft.length > 0 ? (
         <div className={styles.answers}>
           {draft.map((value, index) => (
             <div
               key={`${side}-${index}`}
               className={[
                 styles.answer,
-                side === 'right' ? styles.answerOk : styles.answerBad,
+                side === 'right' ? styles.answerRight : styles.answerWrong,
               ].join(' ')}
             >
-              <span className={styles.answerMark}>
-                <Icon name={side === 'right' ? 'check' : 'x'} size={13} />
-              </span>
               <input
                 type="text"
                 className={styles.answerInput}
@@ -101,7 +87,7 @@ export function AnswerList({ side, values, onCommit }: AnswerListProps) {
               />
               <button
                 type="button"
-                className={ui.iconBtn}
+                className={`${ui.iconBtn} ${styles.rowAction}`}
                 title={t('remove')}
                 aria-label={t('remove')}
                 data-testid={`remove-${side}-answer-${index}`}
@@ -113,7 +99,15 @@ export function AnswerList({ side, values, onCommit }: AnswerListProps) {
             </div>
           ))}
         </div>
-      </div>
-    </div>
+      ) : null}
+      <button
+        type="button"
+        className={styles.addText}
+        onClick={add}
+        data-testid={`add-${side}-answer`}
+      >
+        + {t('add')}
+      </button>
+    </section>
   );
 }

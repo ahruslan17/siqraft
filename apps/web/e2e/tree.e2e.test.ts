@@ -88,7 +88,9 @@ test('tree search with highlight, light theme', async ({ page }) => {
   await page.goto('/');
   await openDemoPackage(page);
   await selectQuestion(page, 'На какой реке стоит Прага?', 200);
+  await page.getByTestId('tree-search-open').click();
   await page.getByRole('searchbox', { name: 'Поиск по дереву' }).fill('Прага');
   await expect(page.locator('mark').first()).toBeVisible();
+  await expect(page.getByTestId('tree-panel')).toContainText('Совпадений:');
   await capture(page, 'D02', '03-tree-search-light.png');
 });

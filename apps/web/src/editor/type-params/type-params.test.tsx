@@ -64,10 +64,32 @@ async function commitNumber(
   await user.tab();
 }
 
+const TYPE_LABEL: Readonly<Record<string, string>> = {
+  '': 'Обычный',
+  stake: 'Ставка',
+  stakeAll: 'Ставка для всех',
+  secret: 'Секрет',
+  secretPublicPrice: 'Секрет (цена известна)',
+  secretNoQuestion: 'Секрет без вопроса',
+  noRisk: 'Без риска',
+  forAll: 'Для всех',
+};
+
+async function selectInline(
+  user: ReturnType<typeof userEvent.setup>,
+  testId: string,
+  value: string,
+): Promise<void> {
+  await user.click(screen.getByTestId(testId));
+  await user.click(await screen.findByTestId(`${testId}-option-${value}`));
+}
+
 async function selectType(user: ReturnType<typeof userEvent.setup>, type: string): Promise<void> {
-  await user.selectOptions(screen.getByTestId('question-type'), type);
+  await selectInline(user, 'question-type', type);
   await waitFor(() => {
-    expect(screen.getByTestId<HTMLSelectElement>('question-type').value).toBe(type);
+    expect(screen.getByTestId('question-type').getAttribute('aria-label')).toBe(
+      `Тип вопроса: ${TYPE_LABEL[type] ?? ''}`,
+    );
   });
 }
 
@@ -97,7 +119,7 @@ describe('TypeParams', () => {
       expect(themeOf(questionOf(store))).toBe('Прага');
     });
 
-    await user.selectOptions(screen.getByTestId('type-param-selection-mode'), 'exceptCurrent');
+    await selectInline(user, 'type-param-selection-mode', 'exceptCurrent');
     await waitFor(() => {
       expect(selectionModeOf(questionOf(store))).toBe('exceptCurrent');
     });
@@ -134,7 +156,7 @@ describe('TypeParams', () => {
     expect(await screen.findByTestId('type-param-stake-visibility')).toBeTruthy();
     expect(screen.queryByTestId('type-param-theme')).toBeNull();
 
-    await user.selectOptions(screen.getByTestId('type-param-stake-visibility'), 'hidden');
+    await selectInline(user, 'type-param-stake-visibility', 'hidden');
     await waitFor(() => {
       expect(stakeVisibilityOf(questionOf(store))).toBe('hidden');
     });
@@ -150,15 +172,15 @@ describe('TypeParams', () => {
     const { store } = await setup();
 
     await selectType(user, 'forAll');
-    const completion = await screen.findByTestId('type-param-completion-mode');
+    await screen.findByTestId('type-param-completion-mode');
     expect(screen.queryByTestId('type-param-stake-visibility')).toBeNull();
 
-    await user.selectOptions(completion, 'firstCorrect');
+    await selectInline(user, 'type-param-completion-mode', 'firstCorrect');
     await waitFor(() => {
       expect(completionModeOf(questionOf(store))).toBe('firstCorrect');
     });
 
-    await user.selectOptions(screen.getByTestId('type-param-completion-mode'), '');
+    await selectInline(user, 'type-param-completion-mode', '');
     await waitFor(() => {
       expect(completionModeOf(questionOf(store))).toBeUndefined();
     });
@@ -173,7 +195,7 @@ describe('TypeParams', () => {
     const theme = screen.getByTestId('type-param-theme');
     await user.type(theme, 'Прага');
     await user.tab();
-    await user.selectOptions(screen.getByTestId('type-param-selection-mode'), 'any');
+    await selectInline(user, 'type-param-selection-mode', 'any');
     await commitNumber(user, 'type-param-price-min', '100');
     await waitFor(() => {
       expect(themeOf(questionOf(store))).toBe('Прага');
@@ -196,13 +218,13 @@ describe('TypeParams', () => {
 
     await selectType(user, 'noRisk');
     await waitFor(() => {
+      expect(screen.queryByTestId('type-params')).toBeNull();
       expect(screen.queryByTestId('type-param-theme')).toBeNull();
       expect(screen.queryByTestId('type-param-selection-mode')).toBeNull();
       expect(screen.queryByTestId('type-param-price-min')).toBeNull();
       expect(screen.queryByTestId('type-param-stake-visibility')).toBeNull();
       expect(screen.queryByTestId('type-param-completion-mode')).toBeNull();
     });
-    expect(screen.getByTestId('type-params').textContent).toContain('нет обязательных параметров');
     expect(store.getState().error).toBeNull();
   });
 

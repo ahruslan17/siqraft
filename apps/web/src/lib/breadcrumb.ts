@@ -27,9 +27,9 @@ export function findQuestionContext(pkg: PackageJson, id: string): QuestionConte
   return null;
 }
 
-/** Breadcrumb from the mockup: round name / theme name / price, not the path. */
+/** Breadcrumb from the redesign mockup: round name / theme name, not the path. */
 export function questionBreadcrumb(context: QuestionContext): string {
-  return [context.roundName, context.themeName, String(context.question.price)].join(' / ');
+  return [context.roundName, context.themeName].join(' / ');
 }
 
 /** The same breadcrumb for any node id; `null` when the node is not in the package. */
@@ -44,12 +44,8 @@ export function nodeBreadcrumb(pkg: PackageJson, id: string): string | null {
       }
       for (const question of theme.questions) {
         if (question.id === id) {
-          return questionBreadcrumb({
-            question,
-            path: '',
-            roundName: round.name,
-            themeName: theme.name,
-          });
+          // History labels keep the D00 price suffix; editor crumbs use the RD06 form.
+          return [round.name, theme.name, String(question.price)].join(' / ');
         }
       }
     }

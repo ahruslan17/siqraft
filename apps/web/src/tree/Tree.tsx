@@ -6,13 +6,7 @@ import { useT } from '../i18n/index.js';
 import type { MessageKey } from '../i18n/index.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import styles from './TreePanel.module.css';
-import {
-  highlightParts,
-  packageLabel,
-  type IssueCount,
-  type TreeIndex,
-  type TreeRow,
-} from './model.js';
+import { highlightParts, type IssueCount, type TreeIndex, type TreeRow } from './model.js';
 
 export interface TreeProps {
   readonly rows: readonly TreeRow[];
@@ -189,12 +183,22 @@ export function Tree({
     <div className={styles.tree} role="tree" aria-label={t('treeLabel')} onKeyDown={handleKeyDown}>
       {rows.map((row) => {
         const { node } = row;
-        const isPackage = node.kind === 'package';
         const isContainer = node.children.length > 0;
         const isOpen = isContainer && !collapsed.has(node.id);
         const isSelected = node.id === activeId;
         const count = counts.get(node.path);
-        const title = isPackage ? packageLabel(node.title, t('untitledPack')) : node.title;
+        const title = node.title;
+        const childCount = questionCount(row);
+        const hasFlags =
+          node.kind === 'question' &&
+          node.flags.some((flag) =>
+            flag === 'special'
+              ? node.type !== undefined &&
+                TYPE_ICON[node.type] !== undefined &&
+                TYPE_LABEL[node.type] !== undefined
+              : FLAG_ICON[flag] !== undefined,
+          );
+        const hasBadges = agentChangedIds.has(node.id) || count !== undefined || hasFlags;
 
         return (
           <div
@@ -209,11 +213,11 @@ export function Tree({
             role="treeitem"
             aria-level={row.level}
             aria-selected={isSelected}
-            {...(isContainer && !isPackage ? { 'aria-expanded': isOpen } : {})}
+            {...(isContainer ? { 'aria-expanded': isOpen } : {})}
             tabIndex={isSelected ? 0 : -1}
             data-node-id={node.id}
             data-kind={node.kind}
-            data-testid={isPackage ? 'tree-package' : `tree-${node.kind}-${node.path}`}
+            data-testid={`tree-${node.kind}-${node.path}`}
             className={[
               styles.node,
               styles[
@@ -223,17 +227,9 @@ export function Tree({
               isSelected ? styles.nodeSelected : '',
             ].join(' ')}
             onClick={() => onSelect(node.id)}
-            onContextMenu={(event) => {
-              if (!isPackage) {
-                onContextMenu(event, node.id);
-              }
-            }}
+            onContextMenu={(event) => onContextMenu(event, node.id)}
           >
-            {isPackage ? (
-              <span className={styles.caret} aria-hidden="true">
-                <Icon name="pack" size={13} />
-              </span>
-            ) : isContainer ? (
+            {isContainer ? (
               <span
                 className={isOpen ? `${styles.caret} ${styles.caretOpen}` : styles.caret}
                 onClick={(event) => {
@@ -288,64 +284,64 @@ export function Tree({
 
             {node.kind === 'round' ? (
               <>
-                <span className={styles.count}>
-                  {' · '}
-                  {questionCount(row)}
-                </span>
+                {childCount > 0 ? <span className={styles.count}>{childCount}</span> : null}
                 {node.type === 'final' ? (
                   <span className={styles.finalBadge}>{t('final')}</span>
                 ) : null}
               </>
             ) : null}
 
-            {node.kind === 'theme' ? (
-              <span className={styles.count}>{questionCount(row)}</span>
+            {node.kind === 'theme' && childCount > 0 ? (
+              <span className={styles.count}>{childCount}</span>
             ) : null}
 
-            <span className={styles.badges}>
-              {agentChangedIds.has(node.id) ? (
-                <span
-                  className={styles.agentBadge}
-                  title={t('agentBadgeTitle')}
-                  data-testid={`agent-badge-${node.path}`}
-                >
-                  {t('agentBadge')}
-                </span>
-              ) : null}
+            {hasBadges ? (
+              <span className={styles.badges}>
+                {agentChangedIds.has(node.id) ? (
+                  <span
+                    className={styles.agentBadge}
+                    title={t('agentBadgeTitle')}
+                    data-testid={`agent-badge-${node.path}`}
+                  >
+                    {t('agentBadge')}
+                  </span>
+                ) : null}
 
-              {count !== undefined ? (
-                <span
-                  className={
-                    count.errors > 0
-                      ? `${styles.issueCount} ${styles.issueError}`
-                      : `${styles.issueCount} ${styles.issueWarn}`
-                  }
-                  title={t('issueBadge', { count: count.errors + count.warnings })}
-                >
-                  {count.errors + count.warnings}
-                </span>
-              ) : null}
+                {count !== undefined ? (
+                  <span
+                    className={
+                      count.errors > 0
+                        ? `${styles.issueCount} ${styles.issueError}`
+                        : `${styles.issueCount} ${styles.issueWarn}`
+                    }
+                    title={t('issueBadge', { count: count.errors + count.warnings })}
+                  >
+                    {count.errors + count.warnings}
+                  </span>
+                ) : null}
 
-              {node.kind === 'question'
-                ? node.flags.map((flag) => {
-                    if (flag === 'special') {
-                      const typeIcon = node.type === undefined ? undefined : TYPE_ICON[node.type];
-                      const typeLabel = node.type === undefined ? undefined : TYPE_LABEL[node.type];
-                      return typeIcon === undefined || typeLabel === undefined ? null : (
-                        <span key={flag} title={t(typeLabel)}>
-                          <Icon name={typeIcon} size={12} />
+                {node.kind === 'question'
+                  ? node.flags.map((flag) => {
+                      if (flag === 'special') {
+                        const typeIcon = node.type === undefined ? undefined : TYPE_ICON[node.type];
+                        const typeLabel =
+                          node.type === undefined ? undefined : TYPE_LABEL[node.type];
+                        return typeIcon === undefined || typeLabel === undefined ? null : (
+                          <span key={flag} title={t(typeLabel)}>
+                            <Icon name={typeIcon} size={14} />
+                          </span>
+                        );
+                      }
+                      const mapped = FLAG_ICON[flag];
+                      return mapped === undefined ? null : (
+                        <span key={flag} title={t(mapped.label)}>
+                          <Icon name={mapped.icon} size={14} />
                         </span>
                       );
-                    }
-                    const mapped = FLAG_ICON[flag];
-                    return mapped === undefined ? null : (
-                      <span key={flag} title={t(mapped.label)}>
-                        <Icon name={mapped.icon} size={12} />
-                      </span>
-                    );
-                  })
-                : null}
-            </span>
+                    })
+                  : null}
+              </span>
+            ) : null}
           </div>
         );
       })}

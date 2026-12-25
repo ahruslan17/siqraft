@@ -44,7 +44,7 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
 
   return (
     <div
-      className={styles.overlay}
+      className={ui.overlay}
       role="presentation"
       onClick={flow.closeDialog}
       onKeyDown={(event) => {
@@ -54,14 +54,16 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
       }}
     >
       <div
-        className={styles.dialog}
+        className={ui.dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="save-dialog-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <div id="save-dialog-title" className={styles.title}>
-          <Icon name={dialog.kind === 'path' ? 'save' : 'alertCircle'} size={15} />
+        <div id="save-dialog-title" className={ui.dialogTitle}>
+          {dialog.kind === 'path' ? null : (
+            <Icon name="alertCircle" size={16} className={styles.titleIcon ?? ''} />
+          )}
           {title}
         </div>
 
@@ -72,13 +74,13 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
               flow.submitPath();
             }}
           >
-            <p className={styles.body}>{t('savePathBody')}</p>
+            <p className={ui.dialogBody}>{t('savePathBody')}</p>
             <label className={styles.label} htmlFor="save-path">
               {t('savePathLabel')}
             </label>
             <input
               id="save-path"
-              className={styles.input}
+              className={ui.field}
               value={dialog.value}
               placeholder={t('savePathPlaceholder')}
               autoFocus
@@ -91,11 +93,11 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
                 {t('savePathAbsolute')}
               </div>
             ) : null}
-            <div className={styles.actions}>
-              <button type="button" className={ui.btnSmall} onClick={flow.closeDialog}>
+            <div className={ui.dialogActions}>
+              <button type="button" className={ui.btnGhost} onClick={flow.closeDialog}>
                 {t('cancel')}
               </button>
-              <button type="submit" className={`${ui.btnSmall} ${ui.btnPrimary}`}>
+              <button type="submit" className={ui.btnPrimary}>
                 {t('saveConfirm')}
               </button>
             </div>
@@ -104,7 +106,7 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
 
         {dialog.kind === 'validation' ? (
           <>
-            <p className={styles.body}>
+            <p className={ui.dialogBody}>
               {t('saveErrorBody', {
                 count: dialog.issues.filter((issue) => issue.severity === 'error').length,
               })}
@@ -119,15 +121,11 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
                   </li>
                 ))}
             </ul>
-            <div className={styles.actions}>
-              <button type="button" className={ui.btnSmall} autoFocus onClick={flow.closeDialog}>
+            <div className={ui.dialogActions}>
+              <button type="button" className={ui.btnGhost} autoFocus onClick={flow.closeDialog}>
                 {t('cancel')}
               </button>
-              <button
-                type="button"
-                className={`${ui.btnSmall} ${ui.btnDanger}`}
-                onClick={flow.confirmErrors}
-              >
+              <button type="button" className={ui.btnDanger} onClick={flow.confirmErrors}>
                 {t('saveAnyway')}
               </button>
             </div>
@@ -136,20 +134,16 @@ export function SaveDialogs({ flow }: SaveDialogsProps) {
 
         {dialog.kind === 'changedOnDisk' ? (
           <>
-            <p className={styles.body}>
+            <p className={ui.dialogBody}>
               {dialog.path === null
                 ? t('changedOnDiskNoPath')
                 : t('changedOnDiskBody', { path: dialog.path })}
             </p>
-            <div className={styles.actions}>
-              <button type="button" className={ui.btnSmall} autoFocus onClick={flow.closeDialog}>
+            <div className={ui.dialogActions}>
+              <button type="button" className={ui.btnGhost} autoFocus onClick={flow.closeDialog}>
                 {t('cancel')}
               </button>
-              <button
-                type="button"
-                className={`${ui.btnSmall} ${ui.btnDanger}`}
-                onClick={flow.confirmOverwrite}
-              >
+              <button type="button" className={ui.btnDanger} onClick={flow.confirmOverwrite}>
                 {t('changedOnDiskConfirm')}
               </button>
             </div>

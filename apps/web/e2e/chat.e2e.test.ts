@@ -183,13 +183,15 @@ async function runTurn(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Сделай вопрос про Прагу');
   await composer.press('Enter');
 
-  await expect(page.getByText('План агента')).toBeVisible();
-  await expect(page.getByText('Добавил вопрос', { exact: true })).toBeVisible();
+  await expect(page.getByText('Прочитать структуру пакета')).toBeVisible();
+  await expect(page.getByText('Добавить вопрос про Прагу')).toBeVisible();
+  await expect(page.getByText('Проверить результат')).toBeVisible();
+  await expect(page.getByText('question_add', { exact: true })).toBeVisible();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
@@ -206,7 +208,7 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Сделай вопрос про Прагу');
   await composer.press('Enter');
@@ -222,7 +224,7 @@ async function runPermission(page: Page, theme: 'light' | 'dark'): Promise<void>
 
   await page.getByRole('button', { name: 'Разрешить один раз' }).click();
   await expect(page.getByText('Добавил вопрос про Прагу в тему и проверил пакет.')).toBeVisible();
-  await expect(page.getByText('Добавил вопрос', { exact: true })).toBeVisible();
+  await expect(page.getByText('question_add', { exact: true })).toBeVisible();
 }
 
 async function stopServer(): Promise<void> {
@@ -274,7 +276,7 @@ test('feed stays pinned while streaming and keeps its place after a tree click',
   await expect(page.getByRole('button', { name: 'Новый чат' })).toBeEnabled();
   await page.getByRole('button', { name: 'Новый чат' }).click();
 
-  const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+  const composer = page.getByLabel('Спросите агента… @ — узел');
   await expect(composer).toBeEnabled();
   await composer.fill('Расскажи подробно');
   await composer.press('Enter');

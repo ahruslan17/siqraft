@@ -14,6 +14,7 @@ import type {
   ChatAttachmentInput,
   ChatBackend,
   ChatError,
+  ChatMentionView,
   ChatItem,
   ChatNodeRef,
   ChatState,
@@ -53,6 +54,7 @@ const PLAN_STATUSES: ReadonlySet<string> = new Set([
   'in_progress',
   'completed',
   'cancelled',
+  'failed',
 ]);
 
 function messageOf(error: unknown): string {
@@ -403,6 +405,7 @@ export class ChatStore {
     context?: MethodParams<'agent.prompt'>['context'],
     docId?: string | null,
     attachments: readonly ChatAttachmentInput[] = [],
+    mentions: readonly ChatMentionView[] = [],
   ): Promise<boolean> {
     const prompt = text.trim();
     if ((prompt === '' && attachments.length === 0) || this.state.unavailable) {
@@ -444,6 +447,7 @@ export class ChatStore {
       kind: 'user',
       id: promptId,
       text: prompt,
+      mentions: mentions.map((mention) => ({ path: mention.path, label: mention.label })),
       attachments: attachments.map((attachment) => ({
         id: attachment.id,
         name: attachment.name,
@@ -616,7 +620,14 @@ export class ChatStore {
     if (this.promptEcho !== null && this.promptEcho.includes(text)) {
       return;
     }
-    this.append({ kind: 'user', id: this.takeId(), text, attachments: [], group: null });
+    this.append({
+      kind: 'user',
+      id: this.takeId(),
+      text,
+      mentions: [],
+      attachments: [],
+      group: null,
+    });
   }
 
   /** Pins the closed journal group to the user message that started the turn. */

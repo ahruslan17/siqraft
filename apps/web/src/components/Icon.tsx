@@ -30,7 +30,10 @@ export type IconName =
   | 'redo'
   | 'settings'
   | 'edit'
-  | 'paperclip';
+  | 'paperclip'
+  | 'moreHorizontal'
+  | 'arrowUp'
+  | 'arrowDown';
 
 const PATHS: Record<IconName, string> = {
   chevron: '<path d="m9 18 6-6-6-6"/>',
@@ -71,6 +74,10 @@ const PATHS: Record<IconName, string> = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   paperclip:
     '<path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.5-9.5a4 4 0 0 1 5.7 5.7l-9.6 9.5a2 2 0 0 1-2.8-2.8l8.9-8.9"/>',
+  moreHorizontal:
+    '<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  arrowUp: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  arrowDown: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
 };
 
 export interface IconProps {

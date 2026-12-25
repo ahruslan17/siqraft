@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderItem } from './test-utils/header.js';
 import { prepareFakeOpencode } from './test-utils/opencode-agent.js';
 
 /**
@@ -180,7 +181,7 @@ async function stopServer(): Promise<void> {
 }
 
 function composer(page: Page) {
-  return page.getByLabel('Задание агенту. @ — упомянуть узел');
+  return page.getByLabel('Спросите агента… @ — узел');
 }
 
 async function openChat(page: Page): Promise<void> {
@@ -223,18 +224,18 @@ test('an attached image becomes package media and validates', async ({ page }) =
   ).toBeVisible();
   // The question row proves `question_set_content` accepted the stored name: a
   // made-up media name would have failed with `media.notFound`.
-  await expect(messages).toContainText('Изменил содержимое вопроса');
+  await expect(messages).toContainText('question_set_content');
   await expect(messages).toContainText('0 ошибок');
   await expect(page.getByText('Агент думает…')).toHaveCount(0);
 
-  await page.getByTestId('show-media').click();
+  await clickHeaderItem(page, 'show-media');
   const card = page.getByTestId(`media-card-Images-${MEDIA_NAME}`);
   await expect(card).toBeVisible();
   // The package file keeps the bytes `media_add` read from the attachment; the
-  // usage label shows the question the agent put the name into.
+  // usage counter shows the agent referenced the file once.
   await expect(card).toContainText('КБ');
   await expect(card).not.toContainText('МБ');
-  await expect(card).toContainText('Прага · 100');
+  await expect(card).toContainText('используется 1 раз');
   await page.evaluate(() => document.fonts.ready);
   await capture(page, 'X26', '01-chat-image-in-package.png');
 });

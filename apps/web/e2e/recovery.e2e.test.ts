@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
 import { capture } from './test-utils/artifacts.js';
+import { clickHeaderMenuItem } from './test-utils/header.js';
 
 /**
  * X20b: a real server is killed with SIGKILL after edits, restarted on the same
@@ -240,8 +241,8 @@ test.describe('X20b recovery banner', () => {
       await page.evaluate(() => document.fonts.ready);
       await capture(page, 'X20b', 'recovery-banner.png');
 
-      // The same banner in the dark theme: the button cycles light → dark.
-      await page.getByRole('button', { name: /^Тема:/ }).click();
+      // The same banner in the dark theme: the menu item cycles light → dark.
+      await clickHeaderMenuItem(page, /^Тема:/u);
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       await page.evaluate(() => document.fonts.ready);
       await capture(page, 'X20b', 'recovery-banner-dark.png');
@@ -254,13 +255,18 @@ test.describe('X20b recovery banner', () => {
         .filter({ hasText: 'Какой пражский замок' })
         .click();
       await expect(page.getByTestId('question-price')).toHaveValue('777');
-      await expect(page.getByText('не сохранено', { exact: true })).toBeVisible();
+      const saveStatus = page.getByTestId('autosave-status');
+      await expect(saveStatus).toBeVisible();
+      await expect(saveStatus).toHaveAttribute('title', 'не сохранено');
 
       // Restore the pathless document; it opens from the journal alone and,
       // having no path, waits for the first save before autosaving (X21).
       await draftRow.getByTestId('recovery-restore').click();
       await expect(page.getByTestId('tree-panel')).toContainText('Draft round');
-      await expect(page.getByTestId('autosave-status')).toContainText('Сохраните пакет');
+      await expect(page.getByTestId('autosave-status')).toHaveAttribute(
+        'title',
+        /Сохраните пакет/u,
+      );
       await expect(banner).toBeHidden();
     } finally {
       await server.stop();

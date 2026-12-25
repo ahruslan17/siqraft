@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes, demoPackageWithIssuesBytes } from './demo-package.js';
 import { writeShot } from './test-utils/artifacts.js';
+import { clickHeaderItem } from './test-utils/header.js';
 import { startDemoServer, type DemoServer } from './test-utils/serve.js';
 
 /**
@@ -83,7 +84,7 @@ test('media list with unused and missing files', async ({ page }) => {
   await page.goto('/');
   await openPackage(page, demoPackageBytes(), 'demo.siq');
   await page.getByRole('button', { name: 'Свернуть' }).click();
-  await page.getByTestId('show-media').click();
+  await clickHeaderItem(page, 'show-media');
   await expect(page.getByTestId('media-panel')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-prague.png')).toBeVisible();
   await expect(page.getByTestId('media-card-Images-zamek.png')).toContainText('Не используется');
@@ -138,7 +139,7 @@ test.describe('chat with the agent', () => {
     await agent.selectOption({ label: AGENT_NAME });
     await page.getByRole('button', { name: 'Новый чат' }).click();
 
-    const composer = page.getByLabel('Задание агенту. @ — упомянуть узел');
+    const composer = page.getByLabel('Спросите агента… @ — узел');
     await expect(composer).toBeEnabled();
     await composer.fill('Сделай вопрос про Прагу');
     await composer.press('Enter');

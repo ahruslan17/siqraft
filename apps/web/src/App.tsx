@@ -224,6 +224,8 @@ export function App() {
           onUndo={undo}
           onRedo={redo}
           onToggleHistory={toggleHistory}
+          chatOpen={chatOpen}
+          onToggleChat={() => setChatOpen((open) => !open)}
           onValidate={handleValidate}
           onPreview={setPreviewStart}
           onToggleTheme={() => setThemeMode(nextThemeMode(themeMode))}
@@ -298,6 +300,7 @@ export function App() {
                   selectedId={state.selectedId}
                   onSelect={(id) => docStore.select(id)}
                   onRevertGroup={revertGroup}
+                  onClose={() => setHistoryOpen(false)}
                 />
               ) : view === 'media' && state.docId !== null ? (
                 <MediaPanel

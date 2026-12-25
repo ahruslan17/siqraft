@@ -8,6 +8,7 @@ import { CREDIT_BLOCK_EN, CREDIT_BLOCK_RU, readPackage } from '@siqraft/core';
 import { expect, test, type Page } from '@playwright/test';
 
 import { demoPackageBytes } from './demo-package.js';
+import { clickHeaderItem, clickHeaderMenuItem } from './test-utils/header.js';
 import { capture } from './test-utils/artifacts.js';
 
 /**
@@ -361,7 +362,7 @@ test.describe('R-CREDIT-4 global credit setting', () => {
       await page.goto(server.url);
       await expect(page.getByTestId('tree-panel')).toContainText('Раунд 1');
 
-      await page.getByTestId('settings-open').click();
+      await clickHeaderItem(page, 'settings-open');
       const switchOff = page.getByRole('checkbox', {
         name: /Добавлять подпись Siqraft/u,
       });
@@ -422,7 +423,7 @@ test.describe('R-CREDIT-4 global credit setting', () => {
     try {
       await prepare(page, 'ru');
       await page.goto(server.url);
-      await page.getByTestId('settings-open').click();
+      await clickHeaderItem(page, 'settings-open');
       await expect(
         page.getByRole('checkbox', { name: /Добавлять подпись Siqraft/u }),
       ).toBeVisible();
@@ -430,8 +431,8 @@ test.describe('R-CREDIT-4 global credit setting', () => {
       await screenshot(page, 'settings-credit-ru.png');
 
       await page.getByRole('button', { name: 'Закрыть' }).click();
-      await page.getByRole('button', { name: 'EN', exact: true }).click();
-      await page.getByTestId('settings-open').click();
+      await clickHeaderMenuItem(page, /^Язык:/u);
+      await clickHeaderItem(page, 'settings-open');
       await expect(page.getByRole('checkbox', { name: /Add the Siqraft credit/u })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await screenshot(page, 'settings-credit-en.png');

@@ -82,32 +82,29 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
   };
 
   return (
-    <div className={styles.overlay} role="presentation" onClick={onClose}>
+    <div className={ui.overlay} role="presentation" onClick={onClose}>
       <div
-        className={styles.dialog}
+        className={ui.dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-title"
         onClick={(event) => event.stopPropagation()}
       >
         <div className={styles.head}>
-          <div className={styles.logo}>
-            <Icon name="pack" size={20} />
-          </div>
           <div className={styles.identity}>
-            <h2 id="about-title" className={styles.title}>
+            <h2 id="about-title" className={ui.dialogTitle}>
               {t('appName')}
             </h2>
             <p className={styles.tagline}>{t('aboutDescription')}</p>
           </div>
           <button
             type="button"
-            className={styles.close}
+            className={ui.iconBtn}
             onClick={onClose}
             title={t('close')}
             aria-label={t('close')}
           >
-            <Icon name="x" size={14} />
+            <Icon name="x" size={15} />
           </button>
         </div>
 

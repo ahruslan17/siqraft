@@ -3,11 +3,10 @@ import type { ReactNode } from 'react';
 import type { OpCall, Round, Theme } from '@siqraft/core';
 import type { PackageJson } from '@siqraft/protocol';
 
-import { Icon } from '../components/Icon.js';
+import type { UiBackend } from '../backend/types.js';
 import { useT } from '../i18n/index.js';
 import type { SelectedNode } from '../store/nodes.js';
 import type { DocStore } from '../store/store.js';
-import ui from '../styles/ui.module.css';
 import { PackageEditor } from './PackageEditor.js';
 import { RoundEditor } from './RoundEditor.js';
 import styles from './QuestionEditor.module.css';
@@ -24,6 +23,7 @@ const TAB_LABEL = {
 
 export interface StructureEditorProps {
   readonly store: DocStore;
+  readonly backend: UiBackend;
   /** Open document id: keys the package editor so a document switch remounts it. */
   readonly docId: string;
   readonly pkg: PackageJson;
@@ -53,7 +53,7 @@ function firstTheme(pkg: PackageJson): { round: Round; theme: Theme } | undefine
  * active tab follows the selected node; other tabs resolve the closest round,
  * theme or the package itself so nothing is unreachable.
  */
-export function StructureEditor({ store, docId, pkg, selected }: StructureEditorProps) {
+export function StructureEditor({ store, backend, docId, pkg, selected }: StructureEditorProps) {
   const { t } = useT();
   const [tab, setTab] = useState<Tab>(initialTab(selected.kind));
   const [images, setImages] = useState<readonly string[]>([]);
@@ -104,14 +104,34 @@ export function StructureEditor({ store, docId, pkg, selected }: StructureEditor
   const roundTarget =
     selectedRound ?? pkg.rounds.find((round) => round.themes[0] !== undefined) ?? pkg.rounds[0];
 
+  const crumbs =
+    tab === 'package'
+      ? pkg.name
+      : tab === 'round'
+        ? (roundTarget?.name ?? pkg.name)
+        : themeTarget === undefined
+          ? pkg.name
+          : `${themeTarget.round.name} / ${themeTarget.theme.name}`;
+
   const body = ((): ReactNode => {
     if (tab === 'package') {
-      return <PackageEditor key={docId} pkg={pkg} images={images} onApply={onApply} />;
+      return (
+        <PackageEditor
+          key={docId}
+          pkg={pkg}
+          images={images}
+          backend={backend}
+          docId={docId}
+          onApply={onApply}
+        />
+      );
     }
     if (tab === 'round') {
       return roundTarget === undefined ? (
         <div className={styles.body}>
-          <div className={structure.empty}>{t('noRounds')}</div>
+          <div className={structure.column}>
+            <div className={structure.empty}>{t('noRounds')}</div>
+          </div>
         </div>
       ) : (
         <RoundEditor
@@ -125,7 +145,9 @@ export function StructureEditor({ store, docId, pkg, selected }: StructureEditor
     }
     return themeTarget === undefined ? (
       <div className={styles.body}>
-        <div className={structure.empty}>{t('noThemes')}</div>
+        <div className={structure.column}>
+          <div className={structure.empty}>{t('noThemes')}</div>
+        </div>
       </div>
     ) : (
       <ThemeEditor
@@ -140,24 +162,24 @@ export function StructureEditor({ store, docId, pkg, selected }: StructureEditor
   })();
 
   return (
-    <main className={styles.main}>
-      <div className={styles.head}>
-        <div className={styles.title}>
-          <Icon name="layers" size={14} />
-          <span className={styles.dim}>{t('structureTitle')}</span>
-        </div>
-        <div className={structure.cardActions}>
-          {(['theme', 'round', 'package'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={item === tab ? ui.btnPrimary : ui.btn}
-              data-testid={`structure-tab-${item}`}
-              onClick={() => setTab(item)}
-            >
-              {t(TAB_LABEL[item])}
-            </button>
-          ))}
+    <main className={structure.shell}>
+      <div className={structure.head}>
+        <div className={structure.headInner}>
+          <div className={structure.crumbs}>{crumbs}</div>
+          <div className={structure.tabs}>
+            {(['theme', 'round', 'package'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={item === tab ? `${structure.tab} ${structure.tabActive}` : structure.tab}
+                aria-pressed={item === tab}
+                data-testid={`structure-tab-${item}`}
+                onClick={() => setTab(item)}
+              >
+                {t(TAB_LABEL[item])}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {body}

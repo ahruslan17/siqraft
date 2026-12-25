@@ -3,6 +3,7 @@ import type { OpenCodeModels, SecretStorage, SettingsView } from '@siqraft/proto
 
 import { BackendError, type UiBackend } from '../backend/types.js';
 import { Icon } from '../components/Icon.js';
+import { InlineSelect } from '../components/InlineSelect.js';
 import { useT } from '../i18n/index.js';
 import { plural } from '../i18n/lang.js';
 import type { MessageKey } from '../i18n/ru.js';
@@ -263,16 +264,16 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
     settings === null ? '' : (settings.custom.selectedModel ?? settings.custom.models[0] ?? '');
 
   return (
-    <div className={styles.overlay} role="presentation" onClick={onClose}>
+    <div className={ui.overlay} role="presentation" onClick={onClose}>
       <div
-        className={styles.dialog}
+        className={`${ui.dialog} ${styles.dialogWide}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
         onClick={(event) => event.stopPropagation()}
       >
         <div className={styles.head}>
-          <h2 id="settings-title" className={styles.title}>
+          <h2 id="settings-title" className={ui.dialogTitle}>
             <Icon name="settings" size={16} />
             {t('settingsTitle')}
           </h2>
@@ -304,14 +305,20 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
 
           {settings === null ? null : (
             <>
-              <section className={styles.card} data-testid="settings-opencode">
-                <div className={styles.cardHead}>
-                  <div>
-                    <div className={styles.cardTitle}>{t('settingsOpenCodeTitle')}</div>
-                    <div className={styles.cardHint}>{t('settingsOpenCodeHint')}</div>
+              <section className={styles.section} data-testid="settings-opencode">
+                <div className={styles.sectionHead}>
+                  <div className={styles.sectionHeadText}>
+                    <div className={styles.sectionTitle}>{t('settingsOpenCodeTitle')}</div>
+                    <div className={styles.hint}>{t('settingsOpenCodeHint')}</div>
                   </div>
                   {settings.opencode.hasKey ? (
-                    <span className={styles.connected}>
+                    <span
+                      className={
+                        openCodeError === null
+                          ? styles.status
+                          : `${styles.status} ${styles.statusStale}`
+                      }
+                    >
                       <span className={styles.dot} />
                       {openCodeError === null
                         ? t('settingsConnected')
@@ -343,7 +350,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                   <>
                     <div className={styles.row}>
                       <input
-                        className={styles.input}
+                        className={`${ui.field} ${styles.field}`}
                         type={openCodeShown ? 'text' : 'password'}
                         value={opencodeKey}
                         placeholder={t('settingsOpenCodePlaceholder')}
@@ -352,7 +359,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                       />
                       <button
                         type="button"
-                        className={ui.btnSmall}
+                        className={ui.btnGhost}
                         onClick={() => setOpenCodeShown((value) => !value)}
                         title={openCodeShown ? t('hide') : t('show')}
                         aria-label={openCodeShown ? t('hide') : t('show')}
@@ -391,15 +398,19 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 )}
               </section>
 
-              <section className={styles.card} data-testid="settings-custom">
-                <div className={styles.cardHead}>
-                  <div>
-                    <div className={styles.cardTitle}>{t('settingsCustomTitle')}</div>
-                    <div className={styles.cardHint}>{t('settingsCustomHint')}</div>
+              <section className={styles.section} data-testid="settings-custom">
+                <div className={styles.sectionHead}>
+                  <div className={styles.sectionHeadText}>
+                    <div className={styles.sectionTitle}>{t('settingsCustomTitle')}</div>
+                    <div className={styles.hint}>{t('settingsCustomHint')}</div>
                   </div>
                   {settings.custom.hasKey || settings.custom.models.length > 0 ? (
                     <span
-                      className={`${styles.connected} ${customError === null ? '' : styles.stale}`}
+                      className={
+                        customError === null
+                          ? styles.status
+                          : `${styles.status} ${styles.statusStale}`
+                      }
                     >
                       <span className={styles.dot} />
                       {customError === null ? t('settingsConnected') : t('settingsConnectedStale')}
@@ -410,7 +421,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 <label className={styles.label}>
                   {t('settingsBaseURL')}
                   <input
-                    className={styles.input}
+                    className={`${ui.field} ${styles.field}`}
                     value={baseURL}
                     placeholder="http://127.0.0.1:8080/v1"
                     onChange={(event) => setBaseURL(event.target.value)}
@@ -421,7 +432,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                   {t('settingsCustomKey')}
                   <div className={styles.row}>
                     <input
-                      className={styles.input}
+                      className={`${ui.field} ${styles.field}`}
                       type={customVisible ? 'text' : 'password'}
                       value={customKey}
                       placeholder={t('settingsCustomKeyOptional')}
@@ -430,7 +441,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     />
                     <button
                       type="button"
-                      className={ui.btnSmall}
+                      className={ui.btnGhost}
                       onClick={() => setCustomVisible((value) => !value)}
                     >
                       {customVisible ? t('hide') : t('show')}
@@ -470,22 +481,28 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 </div>
 
                 {settings.custom.models.length > 0 ? (
-                  <label className={styles.label}>
-                    {t('settingsDefaultModel')}
-                    <select
-                      className={styles.input}
-                      value={settings.custom.selectedModel ?? settings.custom.models[0] ?? ''}
-                      disabled={busy !== null}
-                      onChange={(event) => void saveDefaultModel(event.target.value)}
-                      aria-label={t('settingsDefaultModel')}
+                  <div className={styles.label}>
+                    <span className={styles.labelText}>{t('settingsDefaultModel')}</span>
+                    <div
+                      className={busy !== null ? styles.selectDisabled : undefined}
+                      onClickCapture={(event) => {
+                        if (busy !== null) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                        }
+                      }}
                     >
-                      {settings.custom.models.map((model) => (
-                        <option key={model} value={model}>
-                          {modelDisplayName(model)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <InlineSelect
+                        value={settings.custom.selectedModel ?? settings.custom.models[0] ?? ''}
+                        options={settings.custom.models.map((model) => ({
+                          value: model,
+                          label: modelDisplayName(model),
+                        }))}
+                        onChange={(model) => void saveDefaultModel(model)}
+                        ariaLabel={t('settingsDefaultModel')}
+                      />
+                    </div>
+                  </div>
                 ) : null}
                 {settings.custom.models.length === 0 ? null : (
                   <label className={styles.toggle}>
@@ -499,9 +516,9 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                       aria-label={t('settingsImageSupport')}
                       data-testid="settings-image-model"
                     />
-                    <span>
-                      <span className={styles.cardTitle}>{t('settingsImageSupport')}</span>
-                      <span className={styles.cardHint}>{t('settingsImageSupportHint')}</span>
+                    <span className={styles.toggleText}>
+                      <span className={styles.toggleName}>{t('settingsImageSupport')}</span>
+                      <span className={styles.toggleHint}>{t('settingsImageSupportHint')}</span>
                     </span>
                   </label>
                 )}
@@ -517,7 +534,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 )}
               </section>
 
-              <section className={styles.card} data-testid="settings-websearch">
+              <section className={styles.section} data-testid="settings-websearch">
                 <label className={styles.toggle}>
                   <input
                     type="checkbox"
@@ -525,9 +542,9 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     disabled={websearchBusy}
                     onChange={(event) => void toggleWebsearch(event.target.checked)}
                   />
-                  <span>
-                    <span className={styles.cardTitle}>{t('settingsWebsearch')}</span>
-                    <span className={styles.cardHint}>{t('settingsWebsearchHint')}</span>
+                  <span className={styles.toggleText}>
+                    <span className={styles.toggleName}>{t('settingsWebsearch')}</span>
+                    <span className={styles.toggleHint}>{t('settingsWebsearchHint')}</span>
                   </span>
                 </label>
                 {websearchError === null ? null : (
@@ -537,7 +554,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 )}
               </section>
 
-              <section className={styles.card} data-testid="settings-autosave">
+              <section className={styles.section} data-testid="settings-autosave">
                 <label className={styles.toggle}>
                   <input
                     type="checkbox"
@@ -545,9 +562,9 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     disabled={autosaveBusy}
                     onChange={(event) => void toggleAutosave(event.target.checked)}
                   />
-                  <span>
-                    <span className={styles.cardTitle}>{t('settingsAutosave')}</span>
-                    <span className={styles.cardHint}>{t('settingsAutosaveHint')}</span>
+                  <span className={styles.toggleText}>
+                    <span className={styles.toggleName}>{t('settingsAutosave')}</span>
+                    <span className={styles.toggleHint}>{t('settingsAutosaveHint')}</span>
                   </span>
                 </label>
                 {autosaveError === null ? null : (
@@ -557,7 +574,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                 )}
               </section>
 
-              <section className={styles.card} data-testid="settings-credit">
+              <section className={styles.section} data-testid="settings-credit">
                 <label className={styles.toggle}>
                   <input
                     type="checkbox"
@@ -566,9 +583,9 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
                     onChange={(event) => void toggleCredit(event.target.checked)}
                     aria-label={t('settingsCredit')}
                   />
-                  <span>
-                    <span className={styles.cardTitle}>{t('settingsCredit')}</span>
-                    <span className={styles.cardHint}>{t('settingsCreditHint')}</span>
+                  <span className={styles.toggleText}>
+                    <span className={styles.toggleName}>{t('settingsCredit')}</span>
+                    <span className={styles.toggleHint}>{t('settingsCreditHint')}</span>
                   </span>
                 </label>
                 {creditError === null ? null : (
@@ -579,7 +596,7 @@ export function SettingsDialog({ open, backend, onClose, onChanged }: SettingsDi
               </section>
 
               {persisted ? (
-                <div className={styles.note} role="note">
+                <div className={`${styles.note} ${styles.noteAfterSections}`} role="note">
                   <Icon name="info" size={13} />
                   {t('settingsNotPersisted')}
                 </div>

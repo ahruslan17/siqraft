@@ -22,7 +22,7 @@ import {
   newTextItem,
   questionContentItems,
 } from './helpers.js';
-import styles from './QuestionEditor.module.css';
+import styles from './ContentEditor.module.css';
 
 /** Content parameter edited by `ContentEditor`: the body or the post-answer media. */
 export type ContentParam = 'question' | 'answer';
@@ -52,32 +52,6 @@ const MEDIA_LABEL: Record<MediaKind, MessageKey> = {
   video: 'video',
 };
 
-const CONTENT_ICON: Record<string, IconName> = {
-  text: 'text',
-  image: 'image',
-  audio: 'sound',
-  sound: 'sound',
-  video: 'video',
-  html: 'globe',
-};
-
-const CONTENT_LABEL: Record<string, MessageKey> = {
-  text: 'text',
-  image: 'image',
-  audio: 'sound',
-  sound: 'sound',
-  video: 'video',
-  html: 'html',
-};
-
-function contentIcon(type: string): IconName {
-  return CONTENT_ICON[type] ?? 'text';
-}
-
-function contentLabel(type: string): MessageKey {
-  return CONTENT_LABEL[type] ?? 'contentElement';
-}
-
 function itemsOf(question: Question, param: ContentParam): readonly ContentItem[] {
   return param === 'answer' ? answerContentItems(question) : questionContentItems(question);
 }
@@ -92,6 +66,10 @@ function swap(items: readonly ContentItem[], left: number, right: number): Conte
   next[left] = other;
   next[right] = item;
   return next;
+}
+
+function hasFiles(event: DragEvent<HTMLDivElement>): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
 /**
@@ -118,7 +96,9 @@ export function ContentEditor({
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [addingMedia, setAddingMedia] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const dragDepth = useRef(0);
   const imageInput = useRef<HTMLInputElement>(null);
   const audioInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
@@ -247,6 +227,8 @@ export function ContentEditor({
 
   const dropMedia = (event: DragEvent<HTMLDivElement>): void => {
     event.preventDefault();
+    setDragOver(false);
+    dragDepth.current = 0;
     const files = event.dataTransfer.files;
     const first = files[0];
     if (first === undefined) {
@@ -268,6 +250,25 @@ export function ContentEditor({
     void addMedia(kind, Array.from(files));
   };
 
+  const onDragEnter = (event: DragEvent<HTMLDivElement>): void => {
+    if (!hasFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragOver(true);
+  };
+
+  const onDragLeave = (event: DragEvent<HTMLDivElement>): void => {
+    if (!hasFiles(event)) {
+      return;
+    }
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) {
+      setDragOver(false);
+    }
+  };
+
   if (compactWhenEmpty && items.length === 0 && !expanded) {
     return (
       <button
@@ -276,146 +277,72 @@ export function ContentEditor({
         data-testid="answer-content-empty"
         onClick={() => setExpanded(true)}
       >
-        <Icon name="plus" size={12} />
         {t('addAnswerMedia')}
       </button>
     );
   }
 
+  const isAnswer = param === 'answer';
+  const firstTextIndex = isAnswer ? -1 : items.findIndex((item) => item.type === 'text');
+  const hint = `${t('mediaDropHint')} ${t('mediaLimitHint')}`;
+
   return (
-    <div className={ui.card}>
-      <div className={ui.cardHead}>
-        {t(param === 'answer' ? 'answerContent' : 'questionContent')}
-        <span className={styles.cardActions}>
-          <button
-            type="button"
-            className={ui.btnSmall}
-            onClick={addText}
-            data-testid={`add-${prefix}-text`}
-          >
-            <Icon name="plus" size={12} />
-            {t('addElement')}
-          </button>
-        </span>
-      </div>
+    <div className={styles.editor}>
+      {isAnswer ? <div className={styles.sectionLabel}>{t('answerMediaSection')}</div> : null}
       <div
-        className={ui.cardBody}
+        className={styles.dropzone}
         data-testid={`${prefix}-dropzone`}
+        onDragEnter={onDragEnter}
         onDragOver={(event) => {
           event.preventDefault();
+          if (hasFiles(event)) {
+            setDragOver(true);
+          }
         }}
+        onDragLeave={onDragLeave}
         onDrop={dropMedia}
       >
-        <div className={styles.mediaBar}>
-          <span className={styles.mediaBarLabel}>{t('addMedia')}</span>
-          {MEDIA_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              className={ui.btnSmall}
-              data-testid={`add-${prefix}-${kind}`}
-              disabled={addingMedia}
-              onClick={() => inputFor(kind)?.click()}
-            >
-              <Icon name={MEDIA_ICON[kind]} size={12} />
-              {t(MEDIA_LABEL[kind])}
-            </button>
-          ))}
-          <span className={styles.mediaHint}>{t('mediaDropHint')}</span>
-        </div>
         {mediaError !== null ? (
-          <div className={styles.mediaError} role="alert">
+          <div className={styles.error} role="alert" data-testid={`${prefix}-media-error`}>
             <Icon name="alertCircle" size={13} />
             {mediaError}
           </div>
         ) : null}
         {applyError !== null ? (
-          <div className={styles.mediaError} role="alert" data-testid={`${prefix}-apply-error`}>
+          <div className={styles.error} role="alert" data-testid={`${prefix}-apply-error`}>
             <Icon name="alertCircle" size={13} />
             {applyError}
           </div>
         ) : null}
-        <div className={styles.elements}>
-          {items.map((item, index) => {
-            const category = categoryForType(item.type);
-            const last = index === items.length - 1;
-            return (
-              <div key={`${param}-content-${index}`} className={styles.el}>
-                <span className={styles.elGrip}>
-                  <Icon name="list" size={13} />
-                </span>
-                <span className={styles.elKind}>
-                  <Icon name={contentIcon(item.type)} size={13} />
-                </span>
-                <div className={styles.elBody}>
-                  <span className={styles.elLabel}>{t(contentLabel(item.type))}</span>
-                  {item.type === 'text' ? (
-                    <CommitField
-                      value={item.value}
-                      onCommit={(text) => {
-                        void setText(index, text);
-                      }}
-                      multiline
-                      autoGrow
-                      inputClassName={`${styles.elInput} ${styles.elTextarea}`}
-                      testId={`${prefix}-text-${index}`}
-                      ariaLabel={`${t(param === 'answer' ? 'answerContent' : 'questionContent')} ${index + 1}`}
-                    />
-                  ) : category !== undefined && item.isRef ? (
-                    <div className={styles.elMedia}>
-                      <MediaPreview
-                        backend={backend}
-                        docId={docId}
-                        category={category}
-                        name={item.value}
-                        missingLabel={t('mediaMissingHint')}
-                        testId={`${prefix}-media-${index}`}
-                      />
-                      <span className={styles.elPlate}>{t('fileMedia', { name: item.value })}</span>
-                    </div>
-                  ) : (
-                    <span className={styles.elPlate}>
-                      {item.isRef
-                        ? t('fileMedia', { name: item.value })
-                        : `${t('externalMedia')}: ${item.value}`}
-                    </span>
-                  )}
-                  {last ? null : (
-                    <label className={styles.elTogether}>
-                      <input
-                        type="checkbox"
-                        checked={item.waitForFinish === false}
-                        onChange={() => toggleTogether(index)}
-                        data-testid={`${prefix}-together-${index}`}
-                      />
-                      <span>{t('showTogetherWithNext')}</span>
-                    </label>
-                  )}
-                </div>
-                <span className={styles.elOrder}>
-                  <button
-                    type="button"
-                    className={ui.iconBtn}
-                    title={t('moveUp')}
-                    aria-label={t('moveUp')}
-                    data-testid={`move-up-${prefix}-${index}`}
-                    disabled={index === 0}
-                    onClick={() => moveItem(index, -1)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className={ui.iconBtn}
-                    title={t('moveDown')}
-                    aria-label={t('moveDown')}
-                    data-testid={`move-down-${prefix}-${index}`}
-                    disabled={last}
-                    onClick={() => moveItem(index, 1)}
-                  >
-                    ↓
-                  </button>
-                </span>
+        {items.map((item, index) => {
+          const category = categoryForType(item.type);
+          const last = index === items.length - 1;
+          const isHeading = index === firstTextIndex;
+          return (
+            <div key={`${param}-content-${index}`} className={styles.block}>
+              <div className={styles.controls}>
+                <button
+                  type="button"
+                  className={ui.iconBtn}
+                  title={t('moveUp')}
+                  aria-label={t('moveUp')}
+                  data-testid={`move-up-${prefix}-${index}`}
+                  disabled={index === 0}
+                  onClick={() => moveItem(index, -1)}
+                >
+                  <Icon name="arrowUp" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={ui.iconBtn}
+                  title={t('moveDown')}
+                  aria-label={t('moveDown')}
+                  data-testid={`move-down-${prefix}-${index}`}
+                  disabled={last}
+                  onClick={() => moveItem(index, 1)}
+                >
+                  <Icon name="arrowDown" size={14} />
+                </button>
                 <button
                   type="button"
                   className={ui.iconBtn}
@@ -424,15 +351,101 @@ export function ContentEditor({
                   data-testid={`remove-${prefix}-${index}`}
                   onClick={() => removeItem(index)}
                 >
-                  <Icon name="x" size={13} />
+                  <Icon name="x" size={14} />
                 </button>
               </div>
-            );
-          })}
-        </div>
-        <div className={styles.mediaLimits}>
-          <Icon name="info" size={12} />
-          <span>{t('mediaLimitHint')}</span>
+              {item.type === 'text' ? (
+                <CommitField
+                  value={item.value}
+                  onCommit={(text) => {
+                    void setText(index, text);
+                  }}
+                  multiline
+                  autoGrow
+                  rows={1}
+                  placeholder={t(isHeading ? 'questionTextPlaceholder' : 'contentTextPlaceholder')}
+                  inputClassName={`${ui.field} ${styles.textField} ${
+                    isHeading ? styles.heading : styles.answerText
+                  }`}
+                  testId={`${prefix}-text-${index}`}
+                  ariaLabel={`${t(isAnswer ? 'answerContent' : 'questionContent')} ${index + 1}`}
+                />
+              ) : category !== undefined && item.isRef ? (
+                <div className={styles.media}>
+                  {item.type === 'image' || item.type === 'video' ? (
+                    <div className={styles.mediaFrame}>
+                      <MediaPreview
+                        backend={backend}
+                        docId={docId}
+                        category={category}
+                        name={item.value}
+                        missingLabel={t('mediaMissingHint')}
+                        testId={`${prefix}-media-${index}`}
+                      />
+                    </div>
+                  ) : (
+                    <MediaPreview
+                      backend={backend}
+                      docId={docId}
+                      category={category}
+                      name={item.value}
+                      missingLabel={t('mediaMissingHint')}
+                      testId={`${prefix}-media-${index}`}
+                    />
+                  )}
+                  <span className={styles.caption}>{item.value}</span>
+                </div>
+              ) : (
+                <span className={styles.external}>
+                  {item.isRef
+                    ? t('fileMedia', { name: item.value })
+                    : `${t('externalMedia')}: ${item.value}`}
+                </span>
+              )}
+              {last ? null : (
+                <label
+                  className={`${styles.together} ${
+                    item.waitForFinish === false ? styles.togetherOn : ''
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.waitForFinish === false}
+                    onChange={() => toggleTogether(index)}
+                    data-testid={`${prefix}-together-${index}`}
+                  />
+                  <span>{t('showTogetherWithNext')}</span>
+                </label>
+              )}
+            </div>
+          );
+        })}
+        <div className={styles.addRow} title={hint}>
+          <button
+            type="button"
+            className={styles.addButton}
+            onClick={addText}
+            data-testid={`add-${prefix}-text`}
+          >
+            <Icon name="text" size={14} />
+            {t('text')}
+          </button>
+          {MEDIA_KINDS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className={styles.addButton}
+              data-testid={`add-${prefix}-${kind}`}
+              disabled={addingMedia}
+              onClick={() => inputFor(kind)?.click()}
+            >
+              <Icon name={MEDIA_ICON[kind]} size={14} />
+              {t(MEDIA_LABEL[kind])}
+            </button>
+          ))}
+          <span className={styles.info} title={hint}>
+            <Icon name="info" size={14} />
+          </span>
         </div>
         {MEDIA_KINDS.map((kind) => (
           <input
@@ -449,6 +462,7 @@ export function ContentEditor({
             }}
           />
         ))}
+        {dragOver ? <div className={styles.dropOverlay}>{t('dropToAdd')}</div> : null}
       </div>
     </div>
   );

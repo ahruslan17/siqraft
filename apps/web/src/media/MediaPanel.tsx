@@ -13,6 +13,7 @@ import { bytesToBase64 } from '../backend/base64.js';
 import type { UiBackend } from '../backend/types.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { useT, type MessageKey } from '../i18n/index.js';
+import { plural } from '../i18n/lang.js';
 import ui from '../styles/ui.module.css';
 import {
   categoryForFile,
@@ -86,16 +87,16 @@ function usageLabel(path: string, pkg: PackageJson, t: ReturnType<typeof useT>['
   return `${theme.name} · ${question.price}`;
 }
 
-function usageText(item: PanelItem, pkg: PackageJson, t: ReturnType<typeof useT>['t']): string {
-  if (item.missing) {
-    return t('mediaMissingHint');
-  }
-  if (item.usedBy.length === 0) {
-    return t('mediaUnusedHint');
-  }
-  const first = item.usedBy[0] ?? '';
-  const extra = item.usedBy.length - 1;
-  return extra > 0 ? `${usageLabel(first, pkg, t)} +${extra}` : usageLabel(first, pkg, t);
+function usedText(
+  count: number,
+  lang: ReturnType<typeof useT>['lang'],
+  t: ReturnType<typeof useT>['t'],
+): string {
+  return plural(lang, count, {
+    one: t('mediaUsedOne', { count }),
+    few: t('mediaUsedFew', { count }),
+    many: t('mediaUsedMany', { count }),
+  });
 }
 
 /** Media list and previews for screen 04 of the D00 mockup. */
@@ -273,180 +274,202 @@ export function MediaPanel({ backend, docId, snapshot, issues, seq, onApply }: M
   return (
     <main className={styles.main} data-testid="media-panel">
       <div className={styles.head}>
-        <div className={styles.title}>
-          <Icon name="image" size={15} />
-          {t('mediaTitle')}
-          <span className={styles.dim}>
-            {t('mediaCount', {
-              count: counts.all,
-              size: formatBytes(totalSize, lang),
-            })}
-          </span>
-        </div>
-        <div className={styles.headActions}>
-          <button
-            type="button"
-            className={ui.btnSmall}
-            data-testid="media-add-file"
-            disabled={busy}
-            onClick={() => fileInput.current?.click()}
-          >
-            <Icon name="plus" size={12} />
-            {t('addFile')}
-          </button>
+        <div className={styles.headInner}>
+          <div className={styles.headText}>
+            <h1 className={styles.title}>{t('mediaTitle')}</h1>
+            <div className={styles.sub}>
+              {t('mediaCount', {
+                count: counts.all,
+                size: formatBytes(totalSize, lang),
+              })}
+            </div>
+          </div>
+          <div className={styles.headActions}>
+            <button
+              type="button"
+              className={ui.btnGhost}
+              data-testid="media-add-file"
+              disabled={busy}
+              onClick={() => fileInput.current?.click()}
+            >
+              {t('addFile')}
+            </button>
+          </div>
         </div>
       </div>
 
       <div className={styles.body}>
-        <div className={styles.filters}>
-          {filters.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={filter === item.key ? `${ui.btnSmall} ${ui.btnPrimary}` : ui.btnSmall}
-              data-testid={`media-filter-${item.key}`}
-              onClick={() => setFilter(item.key)}
-            >
-              {item.label} <span className={styles.count}>{item.count}</span>
-            </button>
-          ))}
-        </div>
-
-        {error !== null ? (
-          <div className={styles.error} role="alert">
-            <Icon name="alertCircle" size={13} />
-            {error}
+        <div className={styles.column}>
+          <div className={styles.filters}>
+            {filters.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={
+                  filter === item.key ? `${styles.filter} ${styles.filterActive}` : styles.filter
+                }
+                aria-pressed={filter === item.key}
+                data-testid={`media-filter-${item.key}`}
+                onClick={() => setFilter(item.key)}
+              >
+                {item.label} <span className={styles.count}>{item.count}</span>
+              </button>
+            ))}
           </div>
-        ) : null}
 
-        {visible.length === 0 ? (
-          <div className={styles.empty}>{t('mediaEmpty')}</div>
-        ) : (
-          <div className={styles.grid}>
-            {visible.map((item) => {
-              const key = referenceKey(item.category, item.name);
-              const unused = !item.missing && item.usedBy.length === 0;
-              const tagClass = item.missing
-                ? `${styles.tag} ${styles.tagDanger}`
-                : unused
-                  ? `${styles.tag} ${styles.tagWarn}`
-                  : styles.tag;
-              return (
-                <article
-                  key={key}
-                  className={item.missing ? `${styles.card} ${styles.missingCard}` : styles.card}
-                  data-testid={`media-card-${item.category}-${item.name}`}
-                >
-                  <div className={styles.preview}>
-                    <span className={tagClass}>
-                      {item.missing
-                        ? t('mediaMissingHint')
-                        : unused
-                          ? t('mediaUnusedHint')
-                          : t(CATEGORY_LABEL[item.category])}
-                    </span>
-                    {item.missing ? (
-                      <span className={styles.missingIcon}>
-                        <Icon name={CATEGORY_ICON[item.category]} size={26} />
-                      </span>
-                    ) : (
-                      <MediaPreview
-                        backend={backend}
-                        docId={docId}
-                        category={item.category}
-                        name={item.name}
-                        variant="thumb"
-                        missingLabel={t('mediaMissingHint')}
-                        testId={`media-preview-${item.category}-${item.name}`}
-                      />
-                    )}
-                  </div>
-                  <div className={styles.meta}>
-                    {editing === key ? (
-                      <input
-                        className={styles.renameInput}
-                        value={draftName}
-                        autoFocus
-                        aria-label={t('rename')}
-                        data-testid="media-rename-input"
-                        onChange={(event) => setDraftName(event.target.value)}
-                        onBlur={() => void commitRename(item)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.currentTarget.blur();
-                          }
-                          if (event.key === 'Escape') {
-                            setEditing(null);
-                          }
-                        }}
-                      />
-                    ) : (
-                      <span className={styles.name} title={item.name}>
-                        {item.name}
-                      </span>
-                    )}
-                    <span className={styles.use}>
-                      {item.missing
-                        ? `— · ${t('mediaMissingHint')}`
-                        : `${formatBytes(item.size, lang)} · ${usageText(item, snapshot, t)}`}
-                    </span>
-                    {item.missing ? null : (
-                      <div className={styles.actions}>
-                        <button
-                          type="button"
-                          className={ui.iconBtn}
-                          title={t('rename')}
+          {error !== null ? (
+            <div className={styles.error} role="alert">
+              <Icon name="alertCircle" size={13} />
+              {error}
+            </div>
+          ) : null}
+
+          {items.length === 0 ? (
+            <div className={styles.empty}>
+              <Icon name="image" size={20} className={`${styles.emptyIcon}`} />
+              <div className={styles.emptyTitle}>{t('mediaEmptyTitle')}</div>
+              <p className={styles.emptyText}>{t('mediaEmpty')}</p>
+              <button
+                type="button"
+                className={`${ui.btnPrimary} ${styles.emptyAction}`}
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+              >
+                {t('addFile')}
+              </button>
+            </div>
+          ) : visible.length === 0 ? (
+            <div className={styles.emptyFiltered}>{t('mediaEmpty')}</div>
+          ) : (
+            <div className={styles.grid}>
+              {visible.map((item) => {
+                const key = referenceKey(item.category, item.name);
+                const unused = !item.missing && item.usedBy.length === 0;
+                const metaClass = item.missing
+                  ? `${styles.metaLine} ${styles.metaDanger}`
+                  : unused
+                    ? `${styles.metaLine} ${styles.metaWarn}`
+                    : styles.metaLine;
+                const meta = item.missing
+                  ? `${t(CATEGORY_LABEL[item.category])} · ${t('mediaMissingHint')}`
+                  : `${t(CATEGORY_LABEL[item.category])} · ${formatBytes(item.size, lang)} · ${
+                      unused ? t('mediaUnusedHint') : usedText(item.usedBy.length, lang, t)
+                    }`;
+                return (
+                  <article
+                    key={key}
+                    className={styles.tile}
+                    data-testid={`media-card-${item.category}-${item.name}`}
+                  >
+                    <div
+                      className={
+                        item.missing ? `${styles.preview} ${styles.missingPreview}` : styles.preview
+                      }
+                    >
+                      {item.missing ? (
+                        <span className={styles.missingIcon}>
+                          <Icon name={CATEGORY_ICON[item.category]} size={20} />
+                        </span>
+                      ) : (
+                        <>
+                          <MediaPreview
+                            backend={backend}
+                            docId={docId}
+                            category={item.category}
+                            name={item.name}
+                            variant="thumb"
+                            missingLabel={t('mediaMissingHint')}
+                            testId={`media-preview-${item.category}-${item.name}`}
+                          />
+                          <div className={styles.tileActions}>
+                            <button
+                              type="button"
+                              className={`${ui.iconBtn} ${styles.actionBtn}`}
+                              title={t('rename')}
+                              aria-label={t('rename')}
+                              data-testid={`media-rename-${item.category}-${item.name}`}
+                              disabled={busy}
+                              onClick={() => startRename(item)}
+                            >
+                              <Icon name="edit" size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className={`${ui.iconBtn} ${styles.actionBtn}`}
+                              title={
+                                item.usedBy.length > 0
+                                  ? t('mediaDeleteBlocked', {
+                                      where: item.usedBy
+                                        .map((path) => usageLabel(path, snapshot, t))
+                                        .join(', '),
+                                    })
+                                  : t('remove')
+                              }
+                              aria-label={t('remove')}
+                              data-testid={`media-remove-${item.category}-${item.name}`}
+                              disabled={busy || item.usedBy.length > 0}
+                              onClick={() => void removeItem(item)}
+                            >
+                              <Icon name="x" size={13} />
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <div className={styles.meta}>
+                      {editing === key ? (
+                        <input
+                          className={`${ui.field} ${styles.renameInput}`}
+                          value={draftName}
+                          autoFocus
                           aria-label={t('rename')}
-                          data-testid={`media-rename-${item.category}-${item.name}`}
-                          disabled={busy}
-                          onClick={() => startRename(item)}
-                        >
-                          <Icon name="edit" size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className={ui.iconBtn}
-                          title={
-                            item.usedBy.length > 0
-                              ? t('mediaDeleteBlocked', {
-                                  where: item.usedBy
-                                    .map((path) => usageLabel(path, snapshot, t))
-                                    .join(', '),
-                                })
-                              : t('remove')
+                          data-testid="media-rename-input"
+                          onChange={(event) => setDraftName(event.target.value)}
+                          onBlur={() => void commitRename(item)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.currentTarget.blur();
+                            }
+                            if (event.key === 'Escape') {
+                              setEditing(null);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className={
+                            item.missing ? `${styles.name} ${styles.nameDanger}` : styles.name
                           }
-                          aria-label={t('remove')}
-                          data-testid={`media-remove-${item.category}-${item.name}`}
-                          disabled={busy || item.usedBy.length > 0}
-                          onClick={() => void removeItem(item)}
+                          title={item.name}
                         >
-                          <Icon name="x" size={13} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-
-        {counts.missing > 0 || counts.unused > 0 || missingIssues > 0 ? (
-          <div className={ui.hint} data-testid="media-hint">
-            <Icon name="alertCircle" size={14} />
-            <span>
-              {t('mediaSummary', {
-                missing: counts.missing,
-                unused: counts.unused,
+                          {item.name}
+                        </span>
+                      )}
+                      <span className={metaClass}>{meta}</span>
+                    </div>
+                  </article>
+                );
               })}
-              {counts.missing > 0 ? ` ${t('mediaMissingWarning')}` : ''}
-            </span>
-          </div>
-        ) : null}
+            </div>
+          )}
 
-        <div className={ui.hint}>
-          <Icon name="info" size={14} />
-          <span>{t('mediaLimitHint')}</span>
+          {counts.missing > 0 || counts.unused > 0 || missingIssues > 0 ? (
+            <div className={ui.hint} data-testid="media-hint">
+              <Icon name="alertCircle" size={14} />
+              <span>
+                {t('mediaSummary', {
+                  missing: counts.missing,
+                  unused: counts.unused,
+                })}
+                {counts.missing > 0 ? ` ${t('mediaMissingWarning')}` : ''}
+              </span>
+            </div>
+          ) : null}
+
+          <div className={ui.hint}>
+            <Icon name="info" size={14} />
+            <span>{t('mediaLimitHint')}</span>
+          </div>
         </div>
       </div>
 

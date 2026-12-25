@@ -94,19 +94,28 @@ export function buildIndex(tree: TreeNode | null): TreeIndex {
   return { rows, byId, byPath, children };
 }
 
-/** Rows visible with the current collapse state and search filter. */
+/**
+ * Rows visible with the current collapse state and search filter. The package
+ * root stays in the index (its title is the column header) but never renders
+ * as a row.
+ */
 export function visibleRows(
   index: TreeIndex,
   collapsed: ReadonlySet<string>,
   matchedIds: ReadonlySet<string> | null,
 ): TreeRow[] {
   if (matchedIds === null) {
-    return index.rows.filter((row) => !hasCollapsedAncestor(row, collapsed, index));
+    return index.rows.filter(
+      (row) => row.node.kind !== 'package' && !hasCollapsedAncestor(row, collapsed, index),
+    );
   }
 
   const included = matchedSubtree(index, matchedIds);
   return index.rows.filter(
-    (row) => included.has(row.node.id) && !hasCollapsedAncestor(row, collapsed, index),
+    (row) =>
+      row.node.kind !== 'package' &&
+      included.has(row.node.id) &&
+      !hasCollapsedAncestor(row, collapsed, index),
   );
 }
 

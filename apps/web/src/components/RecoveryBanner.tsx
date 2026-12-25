@@ -23,6 +23,7 @@ type RowMode =
  * X20b: crash recovery journals left by the server. Each row can be replayed
  * (opened dirty) or discarded; discarding asks for confirmation first, and a
  * journal whose file changed after the crash offers a replay over that file.
+ * Restyled without the coloured box in RD12c.
  */
 export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBannerProps) {
   const { t, lang } = useT();
@@ -62,6 +63,9 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
     }
   };
 
+  const restoreClass = `${ui.btnGhost} ${styles.action} ${styles.restore}`;
+  const discardClass = `${ui.btnGhost} ${styles.action} ${styles.discard}`;
+
   return (
     <section
       className={styles.banner}
@@ -69,7 +73,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
       data-testid="recovery-banner"
     >
       <div className={styles.heading}>
-        <Icon name="clock" size={14} />
+        <Icon name="alertCircle" size={16} />
         <span>{t('recoveryTitle')}</span>
       </div>
 
@@ -98,7 +102,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                 <span className={styles.actions}>
                   <button
                     type="button"
-                    className={`${ui.btnSmall} ${ui.btnPrimary}`}
+                    className={restoreClass}
                     disabled={busy}
                     data-testid="recovery-restore"
                     onClick={() => void restore(entry.docId, false)}
@@ -107,7 +111,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   </button>
                   <button
                     type="button"
-                    className={ui.btnSmall}
+                    className={discardClass}
                     disabled={busy}
                     data-testid="recovery-discard"
                     onClick={() => setMode(entry.docId, { kind: 'discard' })}
@@ -122,7 +126,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   <span className={styles.confirm}>{t('recoveryDiscardConfirm', { name })}</span>
                   <button
                     type="button"
-                    className={`${ui.btnSmall} ${ui.btnDanger}`}
+                    className={`${ui.btnGhost} ${styles.action} ${styles.danger}`}
                     disabled={busy}
                     data-testid="recovery-discard-confirm"
                     onClick={() => void discard(entry.docId)}
@@ -131,7 +135,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   </button>
                   <button
                     type="button"
-                    className={ui.btnSmall}
+                    className={discardClass}
                     onClick={() => setMode(entry.docId, { kind: 'idle' })}
                   >
                     {t('recoveryCancel')}
@@ -144,7 +148,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   <span className={styles.confirm}>{t('recoveryChangedOnDisk')}</span>
                   <button
                     type="button"
-                    className={`${ui.btnSmall} ${ui.btnPrimary}`}
+                    className={restoreClass}
                     disabled={busy}
                     data-testid="recovery-overwrite"
                     onClick={() => void restore(entry.docId, true)}
@@ -153,7 +157,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   </button>
                   <button
                     type="button"
-                    className={`${ui.btnSmall} ${ui.btnDanger}`}
+                    className={discardClass}
                     disabled={busy}
                     onClick={() => setMode(entry.docId, { kind: 'discard' })}
                   >
@@ -164,12 +168,12 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
 
               {mode.kind === 'error' ? (
                 <span className={styles.actions}>
-                  <span className={styles.confirm} role="alert">
+                  <span className={styles.error} role="alert">
                     {mode.message}
                   </span>
                   <button
                     type="button"
-                    className={ui.btnSmall}
+                    className={restoreClass}
                     disabled={busy}
                     onClick={() => void restore(entry.docId, false)}
                   >
@@ -177,7 +181,7 @@ export function RecoveryBanner({ recoveries, onRecover, onDiscard }: RecoveryBan
                   </button>
                   <button
                     type="button"
-                    className={`${ui.btnSmall} ${ui.btnDanger}`}
+                    className={discardClass}
                     disabled={busy}
                     onClick={() => setMode(entry.docId, { kind: 'discard' })}
                   >

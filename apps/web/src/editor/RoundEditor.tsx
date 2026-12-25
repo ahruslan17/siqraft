@@ -1,6 +1,7 @@
 import type { OpCall, Round, Theme } from '@siqraft/core';
 
 import { Icon } from '../components/Icon.js';
+import { InlineSelect } from '../components/InlineSelect.js';
 import { useT } from '../i18n/index.js';
 import ui from '../styles/ui.module.css';
 import { CommitField } from './CommitField.js';
@@ -22,7 +23,7 @@ const ROUND_TYPE_KEY = {
 
 /** Round name, type and info, plus the themes of the round (mockup screen 03). */
 export function RoundEditor({ round, themes, onApply, onSelect }: RoundEditorProps) {
-  const { t, count } = useT();
+  const { t } = useT();
   const ref = { id: round.id };
   const group = (field: string): string => `round:${round.id}:${field}`;
 
@@ -43,100 +44,102 @@ export function RoundEditor({ round, themes, onApply, onSelect }: RoundEditorPro
     onApply({ op: 'round.setInfo', params: { node: ref, ...patch } }, group(`info:${field}`));
   };
 
+  const addTheme = (): void => {
+    const name = t('newThemeName', { n: themes.length + 1 });
+    onApply({ op: 'theme.add', params: { round: ref, name } }, group('addTheme'));
+  };
+
+  const typeOptions = (['standart', 'final'] as const).map((type) => ({
+    value: type,
+    label: t(ROUND_TYPE_KEY[type]),
+  }));
+
   return (
     <div className={styles.body} data-testid="round-editor">
-      <div className={ui.card}>
-        <div className={ui.cardBody}>
-          <div className={structure.form}>
-            <div className={styles.grid2}>
-              <div className={styles.field}>
-                <label htmlFor="round-name">{t('name')}</label>
-                <CommitField
-                  value={round.name}
-                  onCommit={(value) =>
-                    onApply(
-                      { op: 'round.rename', params: { round: ref, name: value } },
-                      group('name'),
-                    )
-                  }
-                  inputClassName={styles.input}
-                  id="round-name"
-                  testId="round-name"
-                  ariaLabel={t('name')}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="round-type">{t('roundType')}</label>
-                <select
-                  id="round-type"
-                  className={styles.select}
-                  value={round.type}
-                  data-testid="round-type"
-                  onChange={(event) => setType(event.target.value)}
-                >
-                  {(['standart', 'final'] as const).map((type) => (
-                    <option key={type} value={type}>
-                      {t(ROUND_TYPE_KEY[type])}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="round-comment">{t('comment')}</label>
-              <CommitField
-                value={round.info.comments}
-                multiline
-                rows={2}
-                onCommit={(value) => setInfo('comments', { comments: value })}
-                inputClassName={styles.textarea}
-                id="round-comment"
-                testId="round-comment"
-                ariaLabel={t('comment')}
-              />
-            </div>
-
-            <div className={styles.grid2}>
-              <div className={styles.field}>
-                <label htmlFor="round-sources">{t('sources')}</label>
-                <CommitField
-                  value={round.info.sources.join(', ')}
-                  onCommit={(value) => setInfo('sources', { sources: splitList(value) })}
-                  inputClassName={styles.input}
-                  id="round-sources"
-                  testId="round-sources"
-                  ariaLabel={t('sources')}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="round-authors">{t('authors')}</label>
-                <CommitField
-                  value={round.info.authors.join(', ')}
-                  onCommit={(value) => setInfo('authors', { authors: splitList(value) })}
-                  inputClassName={styles.input}
-                  id="round-authors"
-                  testId="round-authors"
-                  ariaLabel={t('authors')}
-                />
-              </div>
-            </div>
+      <div className={structure.column}>
+        <div className={structure.titleBlock}>
+          <CommitField
+            value={round.name}
+            onCommit={(value) =>
+              onApply({ op: 'round.rename', params: { round: ref, name: value } }, group('name'))
+            }
+            inputClassName={structure.nameInput}
+            id="round-name"
+            testId="round-name"
+            ariaLabel={t('name')}
+          />
+          <div className={structure.meta}>
+            <InlineSelect
+              value={round.type}
+              options={typeOptions}
+              onChange={setType}
+              ariaLabel={t('roundType')}
+              testId="round-type"
+            />
           </div>
         </div>
-      </div>
 
-      {round.type === 'final' ? (
-        <div className={styles.hint} data-testid="round-final-hint">
-          <Icon name="info" size={14} />
-          <span>{t('finalRoundHint')}</span>
-        </div>
-      ) : null}
+        <div className={structure.sections}>
+          <div className={structure.section}>
+            <label className={structure.label} htmlFor="round-comment">
+              {t('comment')}
+            </label>
+            <CommitField
+              value={round.info.comments}
+              placeholder={t('commentPlaceholder')}
+              multiline
+              autoGrow
+              rows={1}
+              onCommit={(value) => setInfo('comments', { comments: value })}
+              inputClassName={`${ui.field} ${structure.fieldTextarea}`}
+              id="round-comment"
+              testId="round-comment"
+              ariaLabel={t('comment')}
+            />
+          </div>
 
-      <div className={ui.card}>
-        <div className={ui.cardHead}>
-          {t('themesLabel')} · {themes.length}
+          <div className={structure.section}>
+            <label className={structure.label} htmlFor="round-sources">
+              {t('sources')}
+            </label>
+            <CommitField
+              value={round.info.sources.join(', ')}
+              placeholder={t('sourcesPlaceholder')}
+              onCommit={(value) => setInfo('sources', { sources: splitList(value) })}
+              inputClassName={`${ui.field} ${structure.fieldText}`}
+              id="round-sources"
+              testId="round-sources"
+              ariaLabel={t('sources')}
+            />
+          </div>
+
+          <div className={structure.section}>
+            <label className={structure.label} htmlFor="round-authors">
+              {t('authors')}
+            </label>
+            <CommitField
+              value={round.info.authors.join(', ')}
+              placeholder={t('authorsPlaceholder')}
+              onCommit={(value) => setInfo('authors', { authors: splitList(value) })}
+              inputClassName={`${ui.field} ${structure.fieldText}`}
+              id="round-authors"
+              testId="round-authors"
+              ariaLabel={t('authors')}
+            />
+          </div>
         </div>
-        <div className={ui.cardBody}>
+
+        {round.type === 'final' ? (
+          <div className={ui.hint} data-testid="round-final-hint">
+            <Icon name="info" size={14} />
+            <span>{t('finalRoundHint')}</span>
+          </div>
+        ) : null}
+
+        <section className={structure.listSection}>
+          <div className={structure.label}>
+            {t('themesLabel')} · {themes.length}
+          </div>
           {themes.length === 0 ? (
             <div className={structure.empty}>{t('noThemes')}</div>
           ) : (
@@ -149,16 +152,20 @@ export function RoundEditor({ round, themes, onApply, onSelect }: RoundEditorPro
                   data-testid={`round-theme-${theme.id}`}
                   onClick={() => onSelect(theme.id)}
                 >
-                  <Icon name="layers" size={13} />
                   <span className={structure.rowText}>{theme.name}</span>
-                  <span className={structure.rowCount}>
-                    {theme.questions.length} {count('question', theme.questions.length)}
-                  </span>
                 </button>
               ))}
             </div>
           )}
-        </div>
+          <button
+            type="button"
+            className={structure.addRow}
+            data-testid="add-round-theme"
+            onClick={addTheme}
+          >
+            + {t('add')}
+          </button>
+        </section>
       </div>
     </div>
   );
