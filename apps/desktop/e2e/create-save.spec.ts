@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { existsSync } from 'node:fs';
 
 import { launchP03App, runOracleCheck, screenshot } from './harness.ts';
+import { clickHeaderItem } from './header.ts';
 
 /** P03: packaged Electron app creates a playable package, saves it and the oracle accepts it. */
 test('new package → round/theme/question → save → oracle check', async () => {
@@ -18,11 +19,14 @@ test('new package → round/theme/question → save → oracle check', async () 
     await page.getByTestId('package-name').blur();
     await screenshot(page, '02-new-package.png');
 
-    await page.getByTestId('tree-panel').getByRole('button', { name: 'Round' }).click();
+    await page.getByTestId('tree-add').click();
+    await page.getByTestId('tree-add-round').click();
     await expect(page.getByTestId('tree-round-r1')).toBeVisible();
-    await page.getByTestId('tree-panel').getByRole('button', { name: 'Theme' }).click();
+    await page.getByTestId('tree-add').click();
+    await page.getByTestId('tree-add-theme').click();
     await expect(page.getByTestId('tree-theme-r1.t1')).toBeVisible();
-    await page.getByTestId('tree-panel').getByRole('button', { name: 'Question' }).click();
+    await page.getByTestId('tree-add').click();
+    await page.getByTestId('tree-add-question').click();
     await expect(page.getByTestId('tree-question-r1.t1.q1')).toBeVisible();
 
     await expect(page.getByTestId('question-editor')).toBeVisible();
@@ -34,7 +38,7 @@ test('new package → round/theme/question → save → oracle check', async () 
     await page.getByTestId('right-answer-0').blur();
     await screenshot(page, '03-question.png');
 
-    await page.getByRole('button', { name: 'Save' }).click();
+    await clickHeaderItem(page, 'save-button');
     await expect.poll(() => existsSync(savePath), { timeout: 30_000 }).toBe(true);
     await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);

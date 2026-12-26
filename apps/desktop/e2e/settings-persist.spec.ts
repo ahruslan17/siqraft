@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import { launchP03App, type LaunchedApp } from './harness.ts';
+import { clickHeaderItem } from './header.ts';
 
 /**
  * X22: without a keyring the desktop app must still keep the key, remember the
@@ -16,6 +17,8 @@ import { launchP03App, type LaunchedApp } from './harness.ts';
 const KEY = 'sk-x22-file-fallback-key';
 const MODEL_A = 'x22-model-a';
 const MODEL_B = 'x22-model-b';
+const MODEL_A_NAME = 'X22 Model A';
+const MODEL_B_NAME = 'X22 Model B';
 
 interface FakeModels {
   readonly baseURL: string;
@@ -81,16 +84,19 @@ test('keeps the file-fallback key and the chosen model across a restart', async 
     launched = firstLaunch;
 
     // --- first launch: enter the key and pick the second model --------------
-    await firstLaunch.page.getByTestId('settings-open').click();
+    await clickHeaderItem(firstLaunch.page, 'settings-open');
     const dialog = firstLaunch.page.getByRole('dialog', { name: 'Model connection' });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('Base URL', { exact: true }).fill(fake.baseURL);
     await dialog.getByLabel('API key', { exact: true }).fill(KEY);
     await dialog.getByRole('button', { name: 'Check and save' }).click();
 
-    const defaultModel = dialog.getByLabel('Default model', { exact: true });
+    const defaultModel = dialog.getByRole('button', { name: /^Default model:/ });
     await expect(defaultModel).toBeVisible({ timeout: 30_000 });
-    await defaultModel.selectOption(MODEL_B);
+    await expect(defaultModel).toContainText(MODEL_A_NAME);
+    await defaultModel.click();
+    await firstLaunch.page.getByRole('menuitem', { name: MODEL_B_NAME, exact: true }).click();
+    await expect(defaultModel).toContainText(MODEL_B_NAME);
 
     // X22: there is no keyring here, so the UI says the key lives in a file.
     const storageNote = dialog.getByTestId('settings-custom-key-storage');
@@ -131,11 +137,13 @@ test('keeps the file-fallback key and the chosen model across a restart', async 
     expect(restarted.custom.hasKey).toBe(true);
     expect(restarted.custom.selectedModel).toBe(MODEL_B);
 
-    await launched.page.getByTestId('settings-open').click();
+    await clickHeaderItem(launched.page, 'settings-open');
     const reopened = launched.page.getByRole('dialog', { name: 'Model connection' });
     await expect(reopened).toBeVisible();
     await expect(reopened.getByText('Connected', { exact: true })).toBeVisible();
-    await expect(reopened.getByLabel('Default model', { exact: true })).toHaveValue(MODEL_B);
+    await expect(
+      reopened.getByRole('button', { name: `Default model: ${MODEL_B_NAME}` }),
+    ).toBeVisible();
     await expect(reopened.getByTestId('settings-custom-key-storage')).toHaveText(
       'The key is stored in a file in the app folder (only you can access it).',
     );
