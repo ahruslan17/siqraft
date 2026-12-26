@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
+import { clickHeaderItem } from './header.ts';
 import {
   H06_ARTIFACTS_DIR,
   H06_FIXTURE,
@@ -183,8 +184,13 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
   const fake = await startFakeModel({ toolDelayMs: 1_200 });
   const realDirs = userOpencodeDirs();
   const realBefore = new Map(realDirs.map((dir) => [dir, JSON.stringify(snapshot(dir))]));
+  // The app autosaves into the opened file, so open a throwaway copy instead
+  // of mutating the repository fixture.
+  const workDir = await mkdtemp(join(tmpdir(), 'siqraft-h06-'));
+  const fixture = join(workDir, 'test.siq');
+  await copyFile(H06_FIXTURE, fixture);
   const launched = await launchP03App({
-    openPath: H06_FIXTURE,
+    openPath: fixture,
     isolatedHome: true,
     // X22: never touch the owner's session keyring from an e2e run; without
     // DBus the app uses the owner-only file fallback, which this spec allows.
@@ -209,22 +215,24 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
     await expect(page.getByTestId('tree-panel')).toContainText('1-й');
 
     // --- settings: connect "Your API" to the fake endpoint -------------------
-    await page.getByTestId('settings-open').click();
+    await clickHeaderItem(page, 'settings-open');
     const dialog = page.getByRole('dialog', { name: 'Model connection' });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('Base URL', { exact: true }).fill(fake.baseURL);
     await dialog.getByLabel('API key', { exact: true }).fill(H06_KEY);
     await dialog.getByRole('button', { name: 'Check and save' }).click();
 
-    const defaultModel = dialog.getByLabel('Default model', { exact: true });
+    const defaultModel = dialog.getByRole('button', {
+      name: `Default model: ${H06_MODEL_NAME}`,
+    });
     await expect(defaultModel).toBeVisible({ timeout: 30_000 });
-    await expect(defaultModel).toHaveValue(H06_MODEL);
+    await expect(defaultModel).toContainText(H06_MODEL_NAME);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('chat-model')).toContainText(H06_MODEL_NAME);
 
     // --- one chat turn ------------------------------------------------------
-    const composer = page.getByPlaceholder('Task for the agent. @ — mention a node');
+    const composer = page.getByPlaceholder('Ask the agent… @ — node');
     await expect(composer).toBeEnabled({ timeout: 30_000 });
     await composer.fill('Добавь тему Президенты мира');
     await composer.press('Enter');
@@ -232,10 +240,12 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
     // The fake model delays each step, so the turn is still running when the
     // apply card is on screen: the screenshot shows the chat mid-turn.
     const applyLabel = `Applied ${H06_APPLY_STEPS.length} steps`;
-    await expect(page.getByText(applyLabel, { exact: true })).toBeVisible({
-      timeout: 180_000,
-    });
-    const applyLink = page.getByRole('button', { name: new RegExp(H06_THEME, 'u') });
+    const applyCard = page.getByTestId('chat-tool-card').filter({ hasText: applyLabel });
+    await expect(applyCard).toBeVisible({ timeout: 180_000 });
+    await applyCard.getByRole('button').first().click();
+    const details = applyCard.getByTestId('chat-tool-details');
+    await expect(details).toBeVisible();
+    const applyLink = details.getByRole('button');
     await expect(applyLink).toHaveAttribute('title', 'Open the node in the tree');
     await expect(applyLink).toContainText(H06_THEME);
     await expect(page.getByText('The agent is thinking…', { exact: true })).toBeVisible();
@@ -244,8 +254,18 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
     const revert = page.getByRole('button', { name: 'Roll back turn' });
     await expect(revert).toBeVisible({ timeout: 240_000 });
 
-    for (const card of ['Read the guide', 'Read the tree', applyLabel, 'Checked the package']) {
-      await expect(page.getByText(card, { exact: true })).toBeVisible();
+    await expect(page.getByTestId('chat-tool-card')).toHaveCount(4);
+    for (const [command, label] of [
+      ['get_guide', 'Read the guide'],
+      ['tree', 'Read the tree'],
+      ['validate', 'Checked the package'],
+    ] as const) {
+      const card = page
+        .getByTestId('chat-tool-card')
+        .filter({ has: page.getByRole('button', { name: new RegExp(`^${command}\\b`, 'u') }) });
+      await expect(card).toHaveCount(1);
+      await card.getByRole('button').first().click();
+      await expect(card).toContainText(label);
     }
 
     // --- the tree got the theme and its five questions ----------------------
@@ -278,6 +298,7 @@ test('bundled OpenCode + scripted model: theme, five questions, turn rollback', 
   } finally {
     await launched.close();
     await fake.close();
+    await rm(workDir, { recursive: true, force: true });
   }
 
   // The real user directories are checked after shutdown. A concurrent agent
