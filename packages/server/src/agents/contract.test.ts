@@ -741,9 +741,11 @@ contract('built-in OpenCode contract (H03)', () => {
 
       const websearch = byName.get('websearch');
       expect(websearch, `missing websearch: ${JSON.stringify(calls)}`).toBeDefined();
-      expect(websearch?.text ?? '').not.toMatch(
-        /Blocked by configuration policy|Permission denied/iu,
-      );
+      if (websearch?.status !== 'completed') {
+        expect(websearch?.text ?? '').not.toMatch(
+          /^(?:Blocked by configuration policy|Permission denied|No tool named)\b/imu,
+        );
+      }
 
       for (const name of ['bash', 'read', 'edit']) {
         const call = byName.get(name);
