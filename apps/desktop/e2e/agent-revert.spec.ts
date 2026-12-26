@@ -15,7 +15,6 @@ import {
 import {
   H06_APPLY_STEPS,
   H06_KEY,
-  H06_MODEL,
   H06_MODEL_NAME,
   H06_THEME,
   startFakeModel,
